@@ -1,4 +1,3 @@
-## 0.5.4
+## 0.5.4.1
 
-- Multi-character destinations: Free company workshop is now Amber's workshop, and Free company estate is new for a bell outside your free company house. Fallbacks go Amber's workshop, free company estate, own estate, then Limsa Lominsa.
-- Multi-character travel now walks to a bell the same reliable way as to doors, and uses it from a little further away.
+- The Amber path is now only used by characters in the Amber free company. Others fall back to their own free company estate in multi-character runs, and submarine travel tells them instead of walking a path that does not fit.

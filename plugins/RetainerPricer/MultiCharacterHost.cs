@@ -156,6 +156,8 @@ internal sealed unsafe class MultiCharacterHost(IDalamudPluginInterface pi, IGam
     private string? TravelWorkshop(DateTimeOffset now, Dalamud.Game.ClientState.Objects.Types.IGameObject? bell)
     {
         if (bell != null) return TryUseBell() ? Arrived() : WalkToBell(bell, now);
+        // Characters outside Amber go straight on to their own free company estate.
+        if (!workshop.IsAmberMember()) return "this character is not in the Amber free company";
         var failure = workshop.Step(now);
         if (failure is null && workshop.Status.Length > 0) Note(workshop.Status);
         return failure;
