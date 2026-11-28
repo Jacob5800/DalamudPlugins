@@ -19,6 +19,9 @@ public sealed class PluginConfig : IPluginConfiguration
     // Kept outside settings profiles and backups: it identifies the player's own characters.
     public bool MultiCharacterEnabled { get; set; }
     public bool MultiCharacterTeleport { get; set; }
+    public bool MultiCharacterEndOn { get; set; }
+    // 0 means the character the run was started on.
+    public ulong MultiCharacterEndOnId { get; set; }
     public MultiCharacterCity MultiCharacterCity { get; set; }
     public List<MultiCharacter> MultiCharacters { get; set; } = [];
 
@@ -76,7 +79,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool RunVentures { get; set; }
     public bool AutoRunVentures { get; set; } = false;
     public bool AutoUpdateExistingListings { get; set; }
-    public bool AutoDesynthesis { get; set; }
+    // Harmless when the desynthesis list is empty: the step only runs when a listed item is carried.
+    public bool AutoDesynthesis { get; set; } = true;
     public bool AutoSellWhitelist { get; set; } = true;
     public bool SalvageWhitelistSeeded { get; set; }
     public bool VoyageExceptionsSeeded { get; set; }

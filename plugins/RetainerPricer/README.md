@@ -163,7 +163,7 @@ By default, park every character within reach of a bell; a character without one
 
 ### Auto Desynthesis
 
-Off by default and never implied by **Automatically run the full sequence**. When **Auto Desynthesis** is ticked in the Automation tab and something on your desynthesis list is carried or in the armoury chest, a sequence finishes the venture steps (so new rewards are included), then, before listing, closes the retainer list, runs desynthesis with its usual settings and prompts, then uses the same summoning bell again and continues. If desynthesis stops early or the bell cannot be reopened, the sequence stops. With nothing to desynthesize, the bell is not left.
+On by default for new users, and it only acts when something on your desynthesis list is carried. When **Auto Desynthesis** is ticked in the Automation tab and something on your desynthesis list is carried or in the armoury chest, a sequence finishes the venture steps (so new rewards are included), then, before listing, closes the retainer list, runs desynthesis with its usual settings and prompts, then uses the same summoning bell again and continues. If desynthesis stops early or the bell cannot be reopened, the sequence stops. With nothing to desynthesize, the bell is not left.
 
 ### Submarines
 

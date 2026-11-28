@@ -36,6 +36,7 @@ internal sealed class MainWindow : Window
     internal Func<bool>? LifestreamLoaded { get; set; }
     /// <summary>The logged-in character is in the Amber free company; its options are only shown then.</summary>
     internal Func<bool>? AmberMember { get; set; }
+    internal Func<ulong>? CurrentContentId { get; set; }
     internal SubmarineController? Submarines { get; set; }
     private bool UiBusy => Submarines?.IsRunning == true || MultiCharacters?.IsRunning == true || controller.Busy || automation.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning;
     private readonly bool isTesting;
@@ -1262,11 +1263,19 @@ internal sealed class MainWindow : Window
         ImGui.TextWrapped(submarines.Status);
     }
 
+    // The character to finish on, if that option is on: a chosen one, or whoever is logged in when the run starts.
+    private MultiCharacter? EndOnCharacter()
+    {
+        if (!config.MultiCharacterEndOn) return null;
+        var id = config.MultiCharacterEndOnId != 0 ? config.MultiCharacterEndOnId : CurrentContentId?.Invoke() ?? 0;
+        return config.MultiCharacters.FirstOrDefault(character => character.ContentId == id);
+    }
+
     private void DrawMultiCharacterButton(MultiCharacterRun run, string id)
     {
         ImGui.BeginDisabled(!run.IsRunning && (UiBusy || ventures.IsRunning || vendor.IsRunning));
         if (ImGui.Button((run.IsRunning ? "Stop multi char sequence" : "Run multi char sequence") + id))
-            dispatch(() => { if (run.IsRunning) run.Stop(); else run.Start(config.MultiCharacters.ToList(), DateTimeOffset.UtcNow); });
+            dispatch(() => { if (run.IsRunning) run.Stop(); else run.Start(config.MultiCharacters.ToList(), DateTimeOffset.UtcNow, EndOnCharacter()); });
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(run.Status);
     }
@@ -1306,6 +1315,22 @@ internal sealed class MainWindow : Window
             }
             DrawNavigationRequirement();
         }
+        var endOn = config.MultiCharacterEndOn;
+        if (ImGui.Checkbox("Log into a character when finished", ref endOn)) { config.MultiCharacterEndOn = endOn; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off by default. After the last character, log into this one. Nothing is run on it unless it is also ticked.");
+        if (config.MultiCharacterEndOn)
+        {
+            var chosen = config.MultiCharacters.FirstOrDefault(character => character.ContentId == config.MultiCharacterEndOnId);
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("Finish on##MultiCharacter", chosen is null ? "The character I started on" : $"{chosen.Name}@{chosen.World}"))
+            {
+                if (ImGui.Selectable("The character I started on", config.MultiCharacterEndOnId == 0)) { config.MultiCharacterEndOnId = 0; save(); }
+                foreach (var character in config.MultiCharacters)
+                    if (ImGui.Selectable($"{character.Name}@{character.World}##end{character.ContentId}", character.ContentId == config.MultiCharacterEndOnId))
+                    { config.MultiCharacterEndOnId = character.ContentId; save(); }
+                ImGui.EndCombo();
+            }
+        }
         MultiCharacter? remove = null;
         foreach (var character in config.MultiCharacters)
         {
@@ -1327,7 +1352,7 @@ internal sealed class MainWindow : Window
         ImGui.BeginDisabled(busy);
         var autoDesynthesis = config.AutoDesynthesis;
         if (ImGui.Checkbox("Auto Desynthesis", ref autoDesynthesis)) { config.AutoDesynthesis = autoDesynthesis; save(); }
-        ImGui.TextWrapped("Off by default and not part of the full sequence unless ticked. After the venture steps and before listing, leaves the bell, desynthesizes the items on your desynthesis list using its settings, then opens the same bell again.");
+        ImGui.TextWrapped("On by default; it only does anything when an item on your desynthesis list is carried. After the venture steps and before listing, leaves the bell, desynthesizes the items on your desynthesis list using its settings, then opens the same bell again.");
         var sellWhitelist = config.AutoSellWhitelist;
         if (ImGui.Checkbox("Sell whitelisted items at the end of a sequence", ref sellWhitelist)) { config.AutoSellWhitelist = sellWhitelist; save(); }
         ImGui.TextWrapped("Sells carried items on your retainer sale whitelist to the NPC through one retainer and reports the gil. Salvaged and Extravagant Salvaged accessories are on the whitelist by default. NPC sales cannot be undone.");

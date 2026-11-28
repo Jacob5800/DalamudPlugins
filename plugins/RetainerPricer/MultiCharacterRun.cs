@@ -47,11 +47,14 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
     private DateTimeOffset? idleSince;
     private bool changeAccepted;
     private int completed, total, sequencesBefore;
+    // The character logged into after the last one; null to stay on the last.
+    private MultiCharacter? endOn;
+    private bool returning;
 
     public bool IsRunning => stage != Stage.Idle;
     public string Status { get; private set; } = "Multi-character run is idle.";
 
-    public void Start(IReadOnlyList<MultiCharacter> characters, DateTimeOffset now)
+    public void Start(IReadOnlyList<MultiCharacter> characters, DateTimeOffset now, MultiCharacter? endOnCharacter = null)
     {
         if (IsRunning) return;
         var chosen = characters.Where(character => character.Included).ToList();
@@ -70,6 +73,8 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
             pending.Enqueue(character);
         total = pending.Count;
         completed = 0;
+        endOn = endOnCharacter;
+        returning = false;
         waitUntil = now;
         stage = Stage.Next;
         Status = $"Starting a run over {total} character(s)...";
@@ -102,7 +107,16 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
         {
             case Stage.Next:
                 if (!pending.TryDequeue(out var next))
-                { stage = Stage.Idle; Status = $"Multi-character run finished. {Tally()}"; return; }
+                {
+                    // Optionally finish on a chosen character: one more login, without running anything there.
+                    if (endOn is { } last && !returning && host.ContentId != last.ContentId)
+                    {
+                        returning = true;
+                        next = last;
+                        Status = $"All characters done. Logging into {last.Label}...";
+                    }
+                    else { stage = Stage.Idle; Status = $"Multi-character run finished. {Tally()}"; return; }
+                }
                 current = next;
                 previousId = host.ContentId;
                 changeAccepted = false;
@@ -118,6 +132,7 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
             case Stage.Settling:
                 if (!host.CharacterReady || host.ContentId != current.ContentId)
                 { Stop($"Stopped: {current.Label} did not stay logged in."); return; }
+                if (returning) { stage = Stage.Idle; Status = $"Multi-character run finished on {current.Label}. {Tally()}"; return; }
                 if (host.BlockedReason is { } blocked) { Stop(blocked); return; }
                 stage = Stage.OpeningBell;
                 deadline = now.AddSeconds(20);

@@ -150,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
         window.MultiCharacters = multiCharacters;
         window.Submarines = submarines;
         window.AmberMember = () => WorkshopEntry.IsAmberCharacter(objects);
+        window.CurrentContentId = () => clientState.IsLoggedIn ? player.ContentId : 0;
         window.LifestreamLoaded = () => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
             string.Equals(plugin.InternalName, "Lifestream", StringComparison.OrdinalIgnoreCase));
         window.MarketboardRoiDiagnostics = () => marketboardRoi.Diagnostics;

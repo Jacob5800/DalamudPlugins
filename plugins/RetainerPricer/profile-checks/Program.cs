@@ -232,7 +232,7 @@ Check(!PriceHistoryFallback.ShouldFetch(Live() with { Listings = [Listing(100,0)
     step.Begin(at);
     for (var i = 0; i < 20 && step.IsRunning; i++) step.Update(at = at.AddSeconds(4));
     Check(!step.Succeeded && !step.IsRunning && !fake.Log.Contains("bell"), "a failed desynthesis stops the sequence");
-    Check(!new PluginConfig().AutoDesynthesis, "automatic desynthesis is off by default");
+    Check(new PluginConfig().AutoDesynthesis, "automatic desynthesis is on by default");
 }
 {
     var broken = new[] { new BrokenPart(0, 6), new BrokenPart(2, 6) };
@@ -352,6 +352,18 @@ Check(!recoverySummary.SkipReasons.ContainsKey("Lookup failed") && recoverySumma
     run.Start([Pick(2)], at);
     for (var i = 0; i < 40 && run.IsRunning; i++) Step(run, 30);
     Check(!run.IsRunning && run.Status.Contains("without logging in"), "a login that never arrives stops the run");
+
+    host = new FakeHost { ContentId = 1 };
+    run = new MultiCharacterRun(host);
+    run.Start([Pick(1), Pick(2), Pick(3, false)], at, Pick(3, false));
+    for (var i = 0; i < 60 && run.IsRunning; i++) Step(run);
+    Check(!run.IsRunning && host.ContentId == 3 && string.Join(",", host.Sequences) == "1,2", "the run finishes on the chosen character without running it");
+
+    host = new FakeHost { ContentId = 1 };
+    run = new MultiCharacterRun(host);
+    run.Start([Pick(1), Pick(2)], at, Pick(2));
+    for (var i = 0; i < 60 && run.IsRunning; i++) Step(run);
+    Check(host.Switches == 1 && host.ContentId == 2, "already on the finishing character, no extra login");
 
     host = new FakeHost { Missing = true };
     run = new MultiCharacterRun(host);
