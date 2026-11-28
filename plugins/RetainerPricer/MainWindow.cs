@@ -34,6 +34,8 @@ internal sealed class MainWindow : Window
     private string desynthesisSnapshotStatus = "";
     internal MultiCharacterRun? MultiCharacters { get; set; }
     internal Func<bool>? LifestreamLoaded { get; set; }
+    /// <summary>The logged-in character is in the Amber free company; its options are only shown then.</summary>
+    internal Func<bool>? AmberMember { get; set; }
     internal SubmarineController? Submarines { get; set; }
     private bool UiBusy => Submarines?.IsRunning == true || MultiCharacters?.IsRunning == true || controller.Busy || automation.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning;
     private readonly bool isTesting;
@@ -1232,7 +1234,8 @@ internal sealed class MainWindow : Window
                 lifestream ? "Requires Lifestream - enabled" : "Requires Lifestream - missing or disabled");
             DrawNavigationRequirement();
             var amber = config.UseAmberHousePath;
-            if (ImGui.Checkbox("Amber", ref amber)) { config.UseAmberHousePath = amber; save(); }
+            // Shown to Amber members, and to anyone who already has it on so it can be turned off.
+            if ((AmberMember?.Invoke() == true || amber) && ImGui.Checkbox("Amber", ref amber)) { config.UseAmberHousePath = amber; save(); }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("For characters in the Amber free company only. Uses the built-in path to the Amber house (The Goblet) and its workshop, so nothing has to be registered in Lifestream.");
             if (!config.UseAmberHousePath)
                 ImGui.TextWrapped("Register a free company house path for each character in Lifestream: Path to house (plot entrance to front door) and Path to workshop (inside to the additional chambers door).");
@@ -1280,10 +1283,21 @@ internal sealed class MainWindow : Window
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off by default. A bell visible nearby is walked to first. Otherwise it costs the normal teleport fee, needs that city's aetheryte and aethernet unlocked, and uses vnavmesh to walk. Ul'dah and Gridania also use Lifestream for the aethernet hop. My own estate and Free company estate teleport there with Lifestream and use a bell outside the house. Amber's workshop walks the built-in Amber path into the workshop and uses its bell. Each falls back in turn: Amber's workshop, free company estate, own estate, then Limsa Lominsa.");
         if (config.MultiCharacterTeleport)
         {
-            var city = (int)config.MultiCharacterCity;
-            string[] cities = ["Ul'dah", "Gridania", "Limsa Lominsa", "My own estate (bell outside)", "Amber's workshop", "Free company estate (bell outside)"];
-            ImGui.SetNextItemWidth(180);
-            if (ImGui.Combo("Destination##MultiCharacter", ref city, cities, cities.Length)) { config.MultiCharacterCity = (MultiCharacterCity)city; save(); }
+            // Amber's workshop is only offered to Amber members (or kept visible while it is the current choice).
+            var showAmber = AmberMember?.Invoke() == true || config.MultiCharacterCity == MultiCharacterCity.FreeCompanyWorkshop;
+            var options = new List<(MultiCharacterCity City, string Name)>
+            {
+                (MultiCharacterCity.Uldah, "Ul'dah"), (MultiCharacterCity.Gridania, "Gridania"), (MultiCharacterCity.LimsaLominsa, "Limsa Lominsa"),
+                (MultiCharacterCity.OwnEstate, "My own estate (bell outside)"), (MultiCharacterCity.FreeCompanyEstate, "Free company estate (bell outside)"),
+            };
+            if (showAmber) options.Add((MultiCharacterCity.FreeCompanyWorkshop, "Amber's workshop"));
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("Destination##MultiCharacter", options.FirstOrDefault(option => option.City == config.MultiCharacterCity).Name ?? "Ul'dah"))
+            {
+                foreach (var option in options)
+                    if (ImGui.Selectable(option.Name, option.City == config.MultiCharacterCity)) { config.MultiCharacterCity = option.City; save(); }
+                ImGui.EndCombo();
+            }
             DrawNavigationRequirement();
         }
         MultiCharacter? remove = null;

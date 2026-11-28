@@ -136,7 +136,9 @@ internal sealed unsafe class WorkshopEntry(IGameGui gui, IDataManager data, IObj
     /// True for a character in the Amber free company: its free company tag is Amber and, when the game has loaded it,
     /// the company's house is in The Goblet. Checked before the built-in path is used.
     /// </summary>
-    public bool IsAmberMember()
+    public bool IsAmberMember() => IsAmberCharacter(objects);
+
+    public static bool IsAmberCharacter(IObjectTable objects)
     {
         if (objects.LocalPlayer is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player ||
             !string.Equals(player.CompanyTag.TextValue, "Amber", StringComparison.Ordinal)) return false;
