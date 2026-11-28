@@ -93,6 +93,7 @@ public sealed class PluginConfig : IPluginConfiguration
     }
     public bool ShowSubmarines { get; set; }
     public bool SubmarineTravel { get; set; }
+    public bool IncludeAirships { get; set; }
     public bool UseAmberHousePath { get; set; }
     public bool AutoListNewItems { get; set; }
     public bool AutoReassignVentures { get; set; }

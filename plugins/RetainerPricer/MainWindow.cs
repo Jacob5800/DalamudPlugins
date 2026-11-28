@@ -1199,6 +1199,11 @@ internal sealed class MainWindow : Window
         var blocked = submarines.AutoRetainerLoaded;
         ImGui.TextColored(blocked ? new Vector4(1, .3f, .3f, 1) : new Vector4(.3f, .85f, .4f, 1),
             blocked ? "AutoRetainer is enabled - disable it to redeploy submarines" : "AutoRetainer - not enabled");
+        var includeAirships = config.IncludeAirships;
+        ImGui.BeginDisabled(submarines.IsRunning);
+        if (ImGui.Checkbox("Include airships", ref includeAirships)) { config.IncludeAirships = includeAirships; save(); }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off by default. After the submersibles, the airships at the same panel are collected, repaired and redeployed the same way.");
         var travel = config.SubmarineTravel;
         ImGui.BeginDisabled(submarines.IsRunning);
         if (ImGui.Checkbox("Travel to the workshop (advanced)", ref travel))
@@ -1242,6 +1247,7 @@ internal sealed class MainWindow : Window
         }
         var states = submarines.Read();
         if (states.Count == 0) ImGui.TextWrapped("Submersible data appears while you are in the workshop; open the panel once if the list stays empty.");
+        if (config.IncludeAirships) states = states.Concat(submarines.Read(true).Select(ship => ship with { Name = ship.Name + " (airship)" })).ToList();
         foreach (var sub in states)
         {
             var state = sub.Returns is not { } at ? "not deployed"

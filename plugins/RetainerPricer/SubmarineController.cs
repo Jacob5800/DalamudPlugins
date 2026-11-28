@@ -25,9 +25,21 @@ internal sealed record SubmarineState(int Index, string Name, DateTimeOffset? Re
 /// </summary>
 internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data, IObjectTable objects,
     ITargetManager targets, ICondition condition, NativeMarketBridge bridge, Func<bool> otherBusy,
-    Func<bool> autoRetainerLoaded, IDalamudPluginInterface pi, WorkshopEntry workshop, Func<bool> travelEnabled)
+    Func<bool> autoRetainerLoaded, IDalamudPluginInterface pi, WorkshopEntry workshop, Func<bool> travelEnabled,
+    Func<bool> includeAirships)
 {
-    private const uint PanelNameRow = 2005274, ManagementTalkRow = 721343;
+    private const uint PanelNameRow = 2005274, ManagementTalkRow = 721343, AirshipTalkRow = 721154;
+    private const string SubmarineSheet = "custom/004/HouFixCompanySubmarine_00447", AirshipSheet = "custom/002/CmnDefCompanyCommanderBoard_00258";
+
+    // Submersibles first, then airships when asked for: the same panel, report windows and steps, with their own menu text.
+    private bool airships;
+    private string Kind => airships ? "airship" : "submersible";
+    private string KindText(uint submarineRow, uint airshipRow) => data.GetExcelSheet<RawRow>(name: airships ? AirshipSheet : SubmarineSheet)
+        .GetRow(airships ? airshipRow : submarineRow).ReadStringColumn(1).ExtractText();
+    private string ExitText() => KindText(6, 5);
+    private string DeployText() => KindText(8, 7);
+    private string LogText() => KindText(9, 8);
+    private string RepairText() => KindText(11, 10);
     // A voyage covers up to 5 sectors and each can give two different items, so up to 10 new stacks.
     private const uint FreeSlotsToCollect = 10;
     private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave }
@@ -61,17 +73,41 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     public bool AutoRetainerLoaded => autoRetainerLoaded();
     public string Status { get; private set; } = "Submarines are idle.";
 
-    public IReadOnlyList<SubmarineState> Read()
+    public IReadOnlyList<SubmarineState> Read() => Read(airships);
+
+    public IReadOnlyList<SubmarineState> Read(bool forAirships)
+    {
+        var previous = airships;
+        airships = forAirships;
+        try { return ReadCurrentKind(); }
+        finally { airships = previous; }
+    }
+
+    private IReadOnlyList<SubmarineState> ReadCurrentKind()
     {
         var result = new List<SubmarineState>();
         var housing = HousingManager.Instance();
         if (housing == null || housing->WorkshopTerritory == null) return result;
         var inventory = InventoryManager.Instance();
-        var parts = inventory == null ? null : inventory->GetInventoryContainer(InventoryType.HousingInteriorPlacedItems2);
+        var parts = inventory == null ? null : inventory->GetInventoryContainer(
+            airships ? InventoryType.HousingInteriorPlacedItems1 : InventoryType.HousingInteriorPlacedItems2);
         for (var index = 0; index < 4; index++)
         {
-            var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
-            if (sub == null || string.IsNullOrEmpty(sub->NameString)) continue;
+            string name;
+            uint returnTime;
+            if (airships)
+            {
+                if (index >= housing->WorkshopTerritory->Airship.AirshipCount) continue;
+                ref var ship = ref housing->WorkshopTerritory->Airship.Data[index];
+                (name, returnTime) = (ship.NameString, ship.ReturnTime);
+            }
+            else
+            {
+                var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
+                if (sub == null) continue;
+                (name, returnTime) = (sub->NameString, sub->ReturnTime);
+            }
+            if (string.IsNullOrEmpty(name)) continue;
             var broken = new List<BrokenPart>();
             var known = parts != null && parts->IsLoaded;
             if (known)
@@ -81,8 +117,8 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     if (slot == null || slot->IsEmpty()) { known = false; continue; }
                     if (slot->Condition == 0) broken.Add(new BrokenPart(part, RepairCost(slot->ItemId)));
                 }
-            result.Add(new SubmarineState(index, sub->NameString,
-                sub->ReturnTime == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(sub->ReturnTime), broken, known));
+            result.Add(new SubmarineState(index, name,
+                returnTime == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(returnTime), broken, known));
         }
         return result;
     }
@@ -109,6 +145,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         }
         handled.Clear();
         problems.Clear();
+        airships = false;
         vessel = null;
         redeployed = finalized = 0;
         var now = DateTimeOffset.UtcNow;
@@ -150,7 +187,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         if (now > deadline)
         {
             // Says what was on screen, so a stall can be diagnosed from the log.
-            var open = string.Join(", ", new[] { "SelectString", "SelectYesno", "Talk", "AirShipExplorationResult", "AirShipExplorationDetail", "CompanyCraftSupply" }
+            var open = string.Join(", ", new[] { "SelectString", "SelectYesno", "Talk", "AirShipExplorationResult", "AirShipExplorationDetail", "CompanyCraftSupply", "AirShipPartsMenu" }
                 .Where(name => Addon(name) != null));
             bridge.LogAutomationDiagnostic($"Submarines stalled in {stage}: open=[{open}], menu=[{string.Join(" | ", MenuEntries())}]");
             Stop($"Submarine redeploy stopped: the game did not respond while '{Status}'. Check the open window.");
@@ -170,26 +207,33 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 break;
 
             case Stage.OpenPanel:
-                if (MenuContains(ManagementText())) { Move(Stage.ChooseSubmarines, now, "Choosing submersible management..."); return; }
+                if (MenuContains(ManagementText())) { Move(Stage.ChooseSubmarines, now, $"Choosing {Kind} management..."); return; }
+                // This panel's menu has no entry for this kind (for example no airships): note it and close the panel.
+                if (MenuEntries().Count > 0)
+                {
+                    problems.Add($"no {Kind} management was offered at this panel");
+                    if (SelectLeave()) Move(Stage.Leave, now, "Closing the voyage control panel...");
+                    return;
+                }
                 if (condition[ConditionFlag.OccupiedInEvent] || condition[ConditionFlag.OccupiedInQuestEvent]) return;
                 if (!UsePanel()) { Stop("Stand next to the voyage control panel and start again."); return; }
                 next = now.AddSeconds(2);
                 break;
 
             case Stage.ChooseSubmarines:
-                if (Select(text => text == ManagementText())) Move(Stage.PickVessel, now, "Waiting for the submersible list...");
+                if (Select(text => text == ManagementText())) Move(Stage.PickVessel, now, $"Waiting for the {Kind} list...");
                 break;
 
             case Stage.PickVessel:
                 // The list is open once its closing "Nothing." entry is there.
-                if (!MenuContains(Dialogue(6))) return;
+                if (!MenuContains(ExitText())) return;
                 var states = Read();
                 if (states.Count == 0) return;
                 // Finished voyages open their report directly; idle ones go through their previous voyage log.
                 var due = states.FirstOrDefault(sub => !handled.Contains(sub.Index) && (sub.Returns is null || sub.Returns <= now));
                 if (due is null)
                 {
-                    if (Select(text => text == Dialogue(6))) Move(Stage.Leave, now, "Closing the voyage control panel...");
+                    if (Select(text => text == ExitText())) Move(Stage.Leave, now, "Closing the voyage control panel...");
                     return;
                 }
                 handled.Add(due.Index);
@@ -222,18 +266,18 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
 
             case Stage.AfterFinalize:
                 if (Addon("AirShipExplorationResult") != null) return;
-                if (MenuContains(Dialogue(8))) { Move(Stage.VesselMenu, now, $"Checking {vessel!.Name}'s parts..."); return; }
+                if (MenuContains(DeployText())) { Move(Stage.VesselMenu, now, $"Checking {vessel!.Name}'s parts..."); return; }
                 // Back on the list instead: open the same submersible again.
-                if (MenuContains(Dialogue(6)) && Select(text => text.StartsWith(vessel!.Name + ".", StringComparison.Ordinal)))
+                if (MenuContains(ExitText()) && Select(text => text.StartsWith(vessel!.Name + ".", StringComparison.Ordinal)))
                     Move(Stage.VesselMenu, now, $"Checking {vessel!.Name}'s parts...");
                 break;
 
             case Stage.VesselMenu:
                 // The vessel's own menu offers a deployment, and the previous log only when it has one.
-                if (!MenuContains(Dialogue(8)))
+                if (!MenuContains(DeployText()))
                 {
                     // A selection made while the list was still appearing is lost; choose the submersible again.
-                    if (MenuContains(Dialogue(6)) && Select(text => text.StartsWith(vessel!.Name + ".", StringComparison.Ordinal)))
+                    if (MenuContains(ExitText()) && Select(text => text.StartsWith(vessel!.Name + ".", StringComparison.Ordinal)))
                         next = now.AddSeconds(3);
                     return;
                 }
@@ -251,13 +295,13 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                             MaterialsQuestion = $"You don't have enough magitek repair materials for {vessel!.Name}: {shortfall} short, with {current.Broken.Count} part(s) at 0%.";
                         return;
                     }
-                    if (!Select(text => text == Dialogue(11))) return;
+                    if (!Select(text => text == RepairText())) return;
                     repairSlot = -1;
                     repairTries = 0;
                     Move(Stage.Repair, now, $"Repairing {vessel!.Name}...");
                     return;
                 }
-                if (Select(text => text == Dialogue(9))) { Move(Stage.Report, now, $"Reading {vessel!.Name}'s previous voyage log..."); return; }
+                if (Select(text => text == LogText())) { Move(Stage.Report, now, $"Reading {vessel!.Name}'s previous voyage log..."); return; }
                 LeaveVessel(now, $"{vessel!.Name} has no previous voyage to repeat");
                 break;
 
@@ -271,7 +315,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     next = now.AddSeconds(2);
                     return;
                 }
-                var supply = Addon("CompanyCraftSupply");
+                var supply = Addon(airships ? "AirShipPartsMenu" : "CompanyCraftSupply");
                 if (supply == null) return;
                 var damaged = Read().FirstOrDefault(sub => sub.Index == vessel!.Index);
                 if (damaged is null || !damaged.PartsKnown) { Stop("The parts could not be read during the repair."); return; }
@@ -322,15 +366,24 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 {
                     redeployed++;
                     bridge.LogAutomationDiagnostic($"Submarines: {vessel!.Name} redeployed, returns {returns:O}.");
-                    Move(Stage.PickVessel, now, "Checking the next submersible...");
+                    Move(Stage.PickVessel, now, $"Checking the next {Kind}...");
                 }
                 break;
 
             case Stage.Leave:
                 if (!condition[ConditionFlag.OccupiedInEvent] && !condition[ConditionFlag.OccupiedInQuestEvent])
                 {
+                    // Airships go after the submersibles, from the same panel.
+                    if (!airships && includeAirships())
+                    {
+                        airships = true;
+                        handled.Clear();
+                        Move(Stage.OpenPanel, now, "Opening the voyage control panel for the airships...");
+                        next = now.AddSeconds(2);
+                        return;
+                    }
                     stage = Stage.Idle;
-                    Status = $"Submarines done: {finalized} report(s) finalized, {redeployed} redeployed." + (problems.Count > 0 ? $" {string.Join("; ", problems)}." : "");
+                    Status = $"Voyages done: {finalized} report(s) finalized, {redeployed} redeployed." + (problems.Count > 0 ? $" {string.Join("; ", problems)}." : "");
                     bridge.LogAutomationDiagnostic($"Submarines: {Status}");
                     return;
                 }
@@ -351,9 +404,12 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     private int RepairCost(uint itemId)
     {
         var item = data.GetExcelSheet<Item>().GetRowOrDefault(itemId);
-        var part = item is { } found ? data.GetExcelSheet<SubmarinePart>().GetRowOrDefault(found.AdditionalData.RowId) : null;
+        if (item is not { } found) return int.MaxValue / 4;
         // An unknown part counts as unaffordable rather than free.
-        return part is { RepairMaterials: > 0 } known ? known.RepairMaterials : int.MaxValue / 4;
+        var cost = airships
+            ? data.GetExcelSheet<AirshipExplorationPart>().GetRowOrDefault(found.AdditionalData.RowId)?.RepairMaterials ?? 0
+            : data.GetExcelSheet<SubmarinePart>().GetRowOrDefault(found.AdditionalData.RowId)?.RepairMaterials ?? 0;
+        return cost > 0 ? cost : int.MaxValue / 4;
     }
 
     private static int CarriedRepairMaterials()
@@ -394,7 +450,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         bridge.LogAutomationDiagnostic($"Submarines: {status}");
     }
 
-    private string ManagementText() => data.GetExcelSheet<CustomTalk>().GetRow(ManagementTalkRow).MainOption.ToString();
+    private string ManagementText() => data.GetExcelSheet<CustomTalk>().GetRow(airships ? AirshipTalkRow : ManagementTalkRow).MainOption.ToString();
 
     private string Dialogue(uint row) => data.GetExcelSheet<RawRow>(name: "custom/004/HouFixCompanySubmarine_00447")
         .GetRow(row).ReadStringColumn(1).ExtractText();
