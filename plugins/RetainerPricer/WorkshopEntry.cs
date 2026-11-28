@@ -99,7 +99,12 @@ internal sealed unsafe class WorkshopEntry(IGameGui gui, IDataManager data, IObj
         if (nearestDoor != null && InReach(local, nearestDoor) && (onOwnPlot || commandSent || pathSent == "entrance"))
             return UseDoor(nearestDoor, now, "Opening your free company house door...");
 
-        if (useAmberPath()) return AmberStep(local, chambers, now);
+        if (useAmberPath())
+        {
+            // An alt outside Amber would walk a path that leads nowhere for its own house.
+            if (!IsAmberMember()) return "this character is not in the Amber free company, so the Amber path was not used";
+            return AmberStep(local, chambers, now);
+        }
 
         // Lifestream first: with the house paths registered it walks to each door, which vnavmesh cannot.
         // It is asked once; afterwards it is asked again only when the character is back outside the house.
@@ -125,6 +130,18 @@ internal sealed unsafe class WorkshopEntry(IGameGui gui, IDataManager data, IObj
         return progressAt is { } last && now - last > TimeSpan.FromSeconds(45)
             ? "no way into the workshop was found; check that this character's free company has a house with a workshop"
             : null;
+    }
+
+    /// <summary>
+    /// True for a character in the Amber free company: its free company tag is Amber and, when the game has loaded it,
+    /// the company's house is in The Goblet. Checked before the built-in path is used.
+    /// </summary>
+    public bool IsAmberMember()
+    {
+        if (objects.LocalPlayer is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player ||
+            !string.Equals(player.CompanyTag.TextValue, "Amber", StringComparison.Ordinal)) return false;
+        var house = HousingManager.GetOwnedHouseId(EstateType.FreeCompanyEstate);
+        return house.TerritoryTypeId == 0 || house.TerritoryTypeId == GobletTerritory;
     }
 
     // The built-in Amber path: Lifestream only teleports, the recorded points lead to each door.
