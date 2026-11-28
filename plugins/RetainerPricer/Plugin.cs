@@ -79,6 +79,7 @@ public sealed class Plugin : IDalamudPlugin
         if (migrateConfig) config.Version = 16;
         config.Normalize();
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
+        if (config.SeedVoyageExceptions()) migrateConfig = true;
         if (SettingsProfiles.Initialize(config) || migrateConfig) pluginInterface.SavePluginConfig(config);
         serverInfoBarEntry = dtrBar.Get("Retainer Pricer", "RP");
         serverInfoBarEntry.Tooltip = "Click to open Retainer Pricer";

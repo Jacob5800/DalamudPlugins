@@ -246,6 +246,9 @@ Check(!PriceHistoryFallback.ShouldFetch(Live() with { Listings = [Listing(100,0)
         "salvage items are added once, except ones already protected from vendoring");
     seeded.RetainerSaleWhitelistItemIds.Clear();
     Check(!seeded.SeedSalvageWhitelist() && seeded.RetainerSaleWhitelistItemIds.Count == 0, "removed salvage items stay removed");
+    Check(seeded.SeedVoyageExceptions() && seeded.ExcludedItemIds.Contains(10373) && seeded.ExcludedItemIds.Contains(10386), "voyage supplies are added to Exceptions");
+    seeded.ExcludedItemIds.Remove(10386);
+    Check(!seeded.SeedVoyageExceptions() && !seeded.ExcludedItemIds.Contains(10386), "removed voyage supplies stay removed");
 }
 var runCache = new RunPriceCache();
 var runKey = new PriceCacheKey(1,74,42,false,PriceSource.Local,"world");

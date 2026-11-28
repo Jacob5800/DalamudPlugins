@@ -51,7 +51,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     private SubmarineState? vessel;
     private int redeployed, finalized;
     private int repairSlot = -1, repairTries;
-    private bool unrepairedApproved;
+    private bool unrepairedApproved, partsWarned;
     private DateTimeOffset travelDeadline;
 
     /// <summary>Set while the player decides about a submersible there are not enough repair materials for.</summary>
@@ -160,6 +160,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         if (!IsRunning) return;
         EndTravel();
         stage = Stage.Idle;
+        airships = false;
         MaterialsQuestion = null;
         Status = $"{reason} {redeployed} redeployed.";
         bridge.LogAutomationDiagnostic($"Submarines: {Status}");
@@ -237,6 +238,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     return;
                 }
                 handled.Add(due.Index);
+                partsWarned = false;
                 // Checked before the report is opened: collecting into a full inventory leaves the window stuck.
                 var inventory = InventoryManager.Instance();
                 var free = inventory == null ? 0 : inventory->GetEmptySlotsInBag();
@@ -282,8 +284,14 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     return;
                 }
                 var current = Read().FirstOrDefault(sub => sub.Index == vessel!.Index);
-                if (current is null || !current.PartsKnown)
-                { Stop($"{vessel!.Name}'s parts could not be read, so it was not redeployed."); return; }
+                if (current is null) { Stop($"{vessel!.Name} could not be read, so it was not redeployed."); return; }
+                // Airship parts are not always readable here; then the repair check is skipped and the game decides.
+                if (!current.PartsKnown && !partsWarned)
+                {
+                    partsWarned = true;
+                    problems.Add($"{vessel!.Name}'s parts could not be checked for repairs");
+                    bridge.LogAutomationDiagnostic($"Submarines: {vessel.Name}'s parts could not be read; redeploying without a repair check.");
+                }
                 if (current.NeedsRepair && !unrepairedApproved)
                 {
                     var shortfall = SubmarineRepairPlan.Shortfall(current.Broken, CarriedRepairMaterials());
@@ -383,6 +391,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                         return;
                     }
                     stage = Stage.Idle;
+                    airships = false;
                     Status = $"Voyages done: {finalized} report(s) finalized, {redeployed} redeployed." + (problems.Count > 0 ? $" {string.Join("; ", problems)}." : "");
                     bridge.LogAutomationDiagnostic($"Submarines: {Status}");
                     return;
