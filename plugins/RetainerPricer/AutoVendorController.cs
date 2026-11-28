@@ -47,6 +47,8 @@ internal sealed class AutoVendorController : IDisposable
     /// <summary>NPC gil from the verified sales of the current or latest run.</summary>
     public long GilEarned { get; private set; }
     public int StacksSold { get; private set; }
+    /// <summary>Counts finished runs, so their totals are reported once.</summary>
+    public int CompletedRuns { get; private set; }
 
     /// <summary>True when something carried is on the retainer sale whitelist and not protected.</summary>
     public bool HasWhitelistedItems()
@@ -163,6 +165,7 @@ internal sealed class AutoVendorController : IDisposable
         if (index >= candidates.Count)
         {
             LastRunSucceeded = true;
+            CompletedRuns++;
             Finish($"Retainer sell complete: {StacksSold} stack(s) for {GilEarned:N0} gil. Checked {candidates.Count} carried stack(s). {priceThreshold:N0}-gil threshold; all qualifying items were sold or skipped safely.");
             return;
         }

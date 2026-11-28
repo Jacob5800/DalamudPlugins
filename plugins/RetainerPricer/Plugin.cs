@@ -37,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly TtCardSaleController ttCards;
     private readonly RetainerJobPurchaseController jobPurchase;
     private int observedFullSequences;
+    private int observedVendorRuns;
     private readonly SubmarineController submarines;
     private readonly IMarketBoard marketBoard;
     private readonly MultiCharacterHost multiCharacterHost;
@@ -130,7 +131,8 @@ public sealed class Plugin : IDalamudPlugin
         automation.Desynthesis = new DesynthesisStep(new DesynthesisHost(desynthesis, multiCharacterHost));
         submarines = new SubmarineController(gameGui, data, objects, targets, condition, bridge, () => controller.Busy || automation.IsRunning ||
             vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || multiCharacters.IsRunning, IsAutoRetainerLoaded, pluginInterface,
-            new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => config.UseAmberHousePath), () => config.SubmarineTravel);
+            new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => config.UseAmberHousePath), () => config.SubmarineTravel,
+            () => config.IncludeAirships);
         window = new MainWindow(config, controller, itemChoices, bridge.GetHomeWorld, Save, Dispatch,
             () => bridge.RetainerAvailabilityError, feedback, sniper, vendor,
             shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, undercuts,
@@ -234,14 +236,19 @@ public sealed class Plugin : IDalamudPlugin
             if (observedFullSequences != automation.CompletedRuns)
             {
                 observedFullSequences = automation.CompletedRuns;
-                if (automation.WhitelistGil > 0)
-                    chat.Print(new XivChatEntry { Type = XivChatType.Echo,
-                        Message = new SeStringBuilder().AddText($"[Retainer Pricer] Whitelisted items sold to the NPC for {automation.WhitelistGil:N0} gil.").Build() });
+
                 // The TT card trip teleports away, which would strand the character from its bell.
                 if (config.AutoSellTTCards && !multiCharacters.IsRunning) ttCards.Start();
             }
             jobPurchase.Update();
-            if (submarines.IsRunning && (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]) && config.ShiftStopsAutomation)
+            // Every finished NPC sale run reports its gil in chat, whether started by hand or by a sequence.
+            if (observedVendorRuns != vendor.CompletedRuns)
+            {
+                observedVendorRuns = vendor.CompletedRuns;
+                if (vendor.StacksSold > 0)
+                    chat.Print(new XivChatEntry { Type = XivChatType.Echo,
+                        Message = new SeStringBuilder().AddText($"[Retainer Pricer] Retainer sell complete: {vendor.StacksSold} stack(s) sold to the NPC for {vendor.GilEarned:N0} gil.").Build() });
+            }            if (submarines.IsRunning && (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]) && config.ShiftStopsAutomation)
                 submarines.Stop("Submarine redeploy stopped: Shift held.");
             submarines.Update();
             if (submarines.MaterialsQuestion is not null) window.IsOpen = true;

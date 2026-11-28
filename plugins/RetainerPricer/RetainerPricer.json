@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.2",
+  "AssemblyVersion": "0.5.4.3",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.2\n\n- The Amber option and Amber's workshop destination are now only shown to characters in the Amber free company.",
+  "Changelog": "## 0.5.4.3\n\n- Added Include airships to the Submarines tab, off by default: after the submersibles, airships are collected, repaired and redeployed the same way.\n- Every retainer NPC sale run now reports the number of stacks sold and the gil made in chat.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
