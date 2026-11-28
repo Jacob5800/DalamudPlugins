@@ -1245,7 +1245,7 @@ internal sealed class MainWindow : Window
             if (!config.UseAmberHousePath)
                 ImGui.TextWrapped("Register a free company house path for each character in Lifestream: Path to house (plot entrance to front door) and Path to workshop (inside to the additional chambers door).");
         }
-        var states = submarines.Read();
+        var states = submarines.Read(false);
         if (states.Count == 0) ImGui.TextWrapped("Submersible data appears while you are in the workshop; open the panel once if the list stays empty.");
         if (config.IncludeAirships) states = states.Concat(submarines.Read(true).Select(ship => ship with { Name = ship.Name + " (airship)" })).ToList();
         foreach (var sub in states)

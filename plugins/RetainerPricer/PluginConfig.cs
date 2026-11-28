@@ -79,7 +79,19 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool AutoDesynthesis { get; set; }
     public bool AutoSellWhitelist { get; set; } = true;
     public bool SalvageWhitelistSeeded { get; set; }
-    // Salvaged and Extravagant Salvaged rings, bracelets, earrings and necklaces: submarine loot meant for NPCs.
+    public bool VoyageExceptionsSeeded { get; set; }
+    // Magitek Repair Materials and Grade 6 Dark Matter: kept for repairing submersibles and airships.
+    internal static readonly uint[] VoyageSupplyItemIds = [10373, 10386];
+
+    /// <summary>Adds the voyage supplies to Exceptions once, so removing them later sticks. True when settings changed.</summary>
+    internal bool SeedVoyageExceptions()
+    {
+        if (VoyageExceptionsSeeded) return false;
+        VoyageExceptionsSeeded = true;
+        foreach (var id in VoyageSupplyItemIds)
+            if (!ExcludedItemIds.Contains(id)) ExcludedItemIds.Add(id);
+        return true;
+    }    // Salvaged and Extravagant Salvaged rings, bracelets, earrings and necklaces: submarine loot meant for NPCs.
     internal static readonly uint[] SalvageItemIds = [22500, 22501, 22502, 22503, 22504, 22505, 22506, 22507];
 
     /// <summary>Adds the salvage items once, so removing them later sticks. True when settings changed.</summary>
