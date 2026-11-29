@@ -51,7 +51,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     private SubmarineState? vessel;
     private int redeployed, finalized;
     private int repairSlot = -1, repairTries;
-    private bool unrepairedApproved, partsWarned;
+    private bool unrepairedApproved, partsWarned, embarkRefused;
     private DateTimeOffset travelDeadline;
 
     /// <summary>Set while the player decides about a submersible there are not enough repair materials for.</summary>
@@ -148,11 +148,21 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         airships = false;
         vessel = null;
         redeployed = finalized = 0;
+        embarkRefused = false;
         var now = DateTimeOffset.UtcNow;
         workshop.Reset();
         travelDeadline = now.AddMinutes(5);
         if (atPanel) Move(Stage.OpenPanel, now, "Opening the voyage control panel...");
         else Move(Stage.Travel, now, "Going to your free company workshop...");
+    }
+
+    private const uint NoMoreVoyagesRow = 6064;
+
+    /// <summary>Watches for the game refusing a deployment, for voyages that could not be counted beforehand.</summary>
+    public void NoteChat(string message)
+    {
+        if (IsRunning && message == data.GetExcelSheet<LogMessage>().GetRow(NoMoreVoyagesRow).Text.ExtractText())
+            embarkRefused = true;
     }
 
     public void Stop(string reason = "Submarine redeploy stopped.")
@@ -201,6 +211,14 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
 
     private void Tick(DateTimeOffset now)
     {
+        if (embarkRefused && stage is Stage.Report or Stage.Confirm or Stage.Verify)
+        {
+            var window = Addon("AirShipExplorationDetail");
+            if (window == null) window = Addon("AirShipExplorationResult");
+            Fire(window, -1);
+            Stop($"{vessel!.Name} was left docked: no more airships or submersibles may embark.");
+            return;
+        }
         switch (stage)
         {
             case Stage.Travel:
@@ -309,6 +327,12 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     Move(Stage.Repair, now, $"Repairing {vessel!.Name}...");
                     return;
                 }
+                // At the limit, finished voyages are still collected but nothing more is sent out.
+                if (SubmarineRepairPlan.FleetFull(Read(false).Concat(Read(true)).Select(other => other.Returns), now))
+                {
+                    LeaveVessel(now, $"{vessel!.Name} was left docked: {SubmarineRepairPlan.MaxVoyages} voyages are already out");
+                    return;
+                }
                 if (Select(text => text == LogText())) { Move(Stage.Report, now, $"Reading {vessel!.Name}'s previous voyage log..."); return; }
                 LeaveVessel(now, $"{vessel!.Name} has no previous voyage to repeat");
                 break;
@@ -406,7 +430,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     {
         if (!SelectLeave()) return;
         problems.Add(why);
-        Move(Stage.PickVessel, now, why + ". Checking the next submersible...");
+        Move(Stage.PickVessel, now, why + ". Checking the next {Kind}...");
     }
 
     // The item's data row points at the submersible part, which carries its fixed repair cost.

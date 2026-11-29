@@ -239,6 +239,10 @@ Check(!PriceHistoryFallback.ShouldFetch(Live() with { Listings = [Listing(100,0)
     Check(SubmarineRepairPlan.Shortfall(broken, 12) == 0, "exactly enough repair materials is enough");
     Check(SubmarineRepairPlan.Shortfall(broken, 7) == 5, "the missing materials are counted");
     Check(SubmarineRepairPlan.Shortfall([], 0) == 0, "nothing broken needs nothing");
+    var at = DateTimeOffset.UnixEpoch.AddDays(1);
+    DateTimeOffset? away = at.AddHours(1), back = at.AddHours(-1), docked = null;
+    Check(!SubmarineRepairPlan.FleetFull([away, away, away, back, docked], at), "returned and idle vessels do not use a voyage slot");
+    Check(SubmarineRepairPlan.FleetFull([away, away, away, away], at), "four voyages out fill the fleet");
 }
 {
     var seeded = new PluginConfig { DontVendorItemIds = [22500] };

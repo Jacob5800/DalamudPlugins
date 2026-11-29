@@ -165,6 +165,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.OpenMainUi += Toggle;
         pluginInterface.UiBuilder.OpenConfigUi += Toggle;
         framework.Update += Update;
+        chat.ChatMessage += OnChatMessage;
         commands.AddHandler("/retainerpricer", new CommandInfo((_, _) => Toggle())
         { HelpMessage = "Open Retainer Pricer: automatically price new listings and review existing listing updates." });
         commands.AddHandler("/retainer", new CommandInfo((_, _) => Toggle())
@@ -553,6 +554,7 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private void Toggle() { if (!disposed) window.Toggle(); }
+    private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message) { if (!disposed) submarines.NoteChat(message.Message.TextValue); }
     private bool UndercutsPaused() => !config.ShowUndercutNotifier || config.HideUndercutInDuties &&
         (condition[ConditionFlag.BoundByDuty] || condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]);
     private void Save()
@@ -566,6 +568,7 @@ public sealed class Plugin : IDalamudPlugin
         disposed = true;
         var failures = shutdown.Run(
             ("Framework update", () => framework.Update -= Update),
+            ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("Sale history", () => marketBoard.HistoryReceived -= OnSaleHistory),
             ("Window drawing", () => pluginInterface.UiBuilder.Draw -= windows.Draw),
             ("Clipboard drawing", () => pluginInterface.UiBuilder.Draw -= DrawMarketboardClipboard),
