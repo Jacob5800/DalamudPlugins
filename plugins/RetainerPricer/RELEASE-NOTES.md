@@ -1,4 +1,3 @@
-## 0.5.4.5
+## 0.5.4.6
 
-- Auto Desynthesis is now on by default for new users. It only runs when an item on your desynthesis list is carried; existing settings are unchanged.
-- Multi-character runs can now finish by logging into a chosen character, or the one you started on. Off by default.
+- Submersibles and airships now respect the limit of 4 voyages out at once: finished voyages are still collected, but nothing more is sent out at the limit. Submersibles go first.

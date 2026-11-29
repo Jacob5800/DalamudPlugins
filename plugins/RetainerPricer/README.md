@@ -173,7 +173,7 @@ Off by default; enable **Show Submarines**. Disable AutoRetainer first: it contr
 
 On by default (Automation tab). After the other steps, carried items on the retainer sale whitelist are sold to the NPC through one retainer, and the gil made is shown in the status and chat. Exceptions, saved gear-set items and Don't vendor stay protected. Salvaged and Extravagant Salvaged accessories are added to the whitelist once; removing them keeps them off. NPC sales cannot be undone.
 
-**Include airships** (Submarines tab, off by default) handles the airships at the same voyage control panel after the submersibles, with the same report, repair and redeploy steps. If the panel offers no airship management, that is noted and the run ends normally. Every retainer NPC sale run also posts the stacks sold and gil made to chat.
+**Include airships** (Submarines tab, off by default) handles the airships at the same voyage control panel after the submersibles, with the same report, repair and redeploy steps. Submersibles and airships share a limit of 4 voyages out at once; at the limit, finished voyages are still collected but nothing more is sent out. If the panel offers no airship management, that is noted and the run ends normally. Every retainer NPC sale run also posts the stacks sold and gil made to chat.
 
 ### Desynthesis list
 
