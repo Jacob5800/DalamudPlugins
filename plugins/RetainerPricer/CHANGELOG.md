@@ -1,3 +1,7 @@
+## 0.5.4.8
+
+- Show when no Company Chest is detected during a repair material or Ceruleum Tank shortage.
+
 ## 0.5.4.7
 
 - Fixed automatic airship repairs when Airships is enabled in Submarines automation.
