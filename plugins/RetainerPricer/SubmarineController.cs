@@ -320,7 +320,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                         if (unrepairedSkip)
                             LeaveVessel(now, $"{vessel!.Name} is short {shortfall} magitek repair material(s) and was left docked");
                         else
-                            MaterialsQuestion = $"You don't have enough magitek repair materials for {vessel!.Name}: {shortfall} short, with {current.Broken.Count} part(s) at 0%.";
+                            MaterialsQuestion = $"You don't have enough magitek repair materials for {vessel!.Name}: {shortfall} short, with {current.Broken.Count} part(s) at 0%.{MissingCompanyChestNotice()}";
                         return;
                     }
                     if (!Select(text => text == RepairText())) return;
@@ -386,7 +386,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 if (required > carried)
                 {
                     Fire(detail, -1);
-                    Stop($"Not enough ceruleum tanks for {vessel!.Name}: {required} needed, {carried} carried.");
+                    Stop($"Not enough ceruleum tanks for {vessel!.Name}: {required} needed, {carried} carried.{MissingCompanyChestNotice()}");
                     return;
                 }
                 Fire(detail, 0);
@@ -547,6 +547,13 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     }
 
     private void EndTravel() => workshop.Stop();
+
+    private string MissingCompanyChestNotice()
+    {
+        var chestPresent = objects.Any(candidate => candidate.ObjectKind == ObjectKind.EventObj &&
+            candidate.IsTargetable && string.Equals(candidate.Name.TextValue, "Company Chest", StringComparison.OrdinalIgnoreCase));
+        return chestPresent ? string.Empty : " No Company Chest detected in this workshop.";
+    }
 
     private Dalamud.Game.ClientState.Objects.Types.IGameObject? NearestPanel()
     {
