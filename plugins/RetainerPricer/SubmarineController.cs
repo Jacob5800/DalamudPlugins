@@ -26,7 +26,7 @@ internal sealed record SubmarineState(int Index, string Name, DateTimeOffset? Re
 internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data, IObjectTable objects,
     ITargetManager targets, ICondition condition, NativeMarketBridge bridge, Func<bool> otherBusy,
     Func<bool> autoRetainerLoaded, IDalamudPluginInterface pi, WorkshopEntry workshop, Func<bool> travelEnabled,
-    Func<bool> includeAirships)
+    Func<bool> includeAirships, Func<bool> borrowSupplies, ISigScanner scanner, Func<ulong> contentId)
 {
     private const uint PanelNameRow = 2005274, ManagementTalkRow = 721343, AirshipTalkRow = 721154;
     private const string SubmarineSheet = "custom/004/HouFixCompanySubmarine_00447", AirshipSheet = "custom/002/CmnDefCompanyCommanderBoard_00258";
@@ -42,9 +42,17 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     private string RepairText() => KindText(11, 10);
     // A voyage covers up to 5 sectors and each can give two different items, so up to 10 new stacks.
     private const uint FreeSlotsToCollect = 10;
-    private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave }
+    private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave, ExitForChest, SupplyChest, CloseChest, ResumePanel }
 
     private Stage stage;
+    private readonly WorkshopChest chest = new(scanner);
+    private readonly HashSet<(bool Airship, int Vessel, uint Item)> supplyAttempts = [];
+    private uint supplyItem;
+    private ulong supplyOwner;
+    private int supplyTarget;
+    private int? resumeVesselIndex;
+    private bool returningSupplies;
+    private string? finishAfterChest;
     private DateTimeOffset next, deadline;
     private readonly HashSet<int> handled = [];
     private readonly List<string> problems = [];
@@ -147,6 +155,18 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         }
         handled.Clear();
         problems.Clear();
+        supplyAttempts.Clear();
+        resumeVesselIndex = null;
+        finishAfterChest = null;
+        if (chest.Unsettled)
+        {
+            if (supplyOwner != contentId()) { Status = "Log into the character that borrowed the Company Chest supplies."; return; }
+            returningSupplies = true;
+            finishAfterChest = "Previous run's supply return checked.";
+            workshop.Reset();
+            Move(Stage.SupplyChest, DateTimeOffset.UtcNow, "Returning supplies from the previous run...");
+            return;
+        }
         airships = false;
         vessel = null;
         redeployed = finalized = 0;
@@ -175,6 +195,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         airships = false;
         MaterialsQuestion = null;
         Status = $"{reason} {redeployed} redeployed.";
+        if (chest.Unsettled) Status += $" Company Chest return pending. {chest.Outstanding}";
         bridge.LogAutomationDiagnostic($"Submarines: {Status}");
     }
 
@@ -227,6 +248,64 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 Travel(now);
                 break;
 
+            case Stage.ExitForChest:
+                if (Addon("AirShipExplorationDetail") != null || Addon("AirShipExplorationResult") != null) return;
+                if (MenuEntries().Count > 0) { SelectLeave(); return; }
+                if (!condition[ConditionFlag.OccupiedInEvent] && !condition[ConditionFlag.OccupiedInQuestEvent])
+                {
+                    workshop.Reset();
+                    Move(Stage.SupplyChest, now, "Opening the workshop Company Chest...");
+                }
+                break;
+
+            case Stage.SupplyChest:
+                var chestWindow = Addon("FreeCompanyChest");
+                if (chestWindow == null)
+                {
+                    if (NearestChest() is not { } target) { Stop("No Company Chest detected in this workshop."); return; }
+                    if (!workshop.WalkTowards(target, now, "Walking to the Company Chest...", out var chestError))
+                    {
+                        if (chestError != null) Stop(chestError);
+                        return;
+                    }
+                    targets.Target = target;
+                    TargetSystem.Instance()->InteractWithObject((NativeObject*)target.Address);
+                    next = now.AddSeconds(2);
+                    return;
+                }
+                // Packed two-bit permissions for Items 1 through 5 in the current chest addon.
+                var result = chest.Step(supplyItem, supplyTarget, returningSupplies, *(uint*)((byte*)chestWindow + 0x4DC), now);
+                if (result == null) return;
+                if (chest.HasUnconfirmedTransfer) { Stop(result); return; }
+                if (result.Length > 0) problems.Add(result);
+                var close = stackalloc AtkValue[2];
+                close[0] = new AtkValue { Type = AtkValueType.Int, Int = -1 };
+                close[1] = default;
+                chestWindow->FireCallback(2, close, true);
+                Move(Stage.CloseChest, now, "Closing the Company Chest...");
+                break;
+
+            case Stage.CloseChest:
+                if (Addon("FreeCompanyChest") != null || condition[ConditionFlag.OccupiedInEvent] || condition[ConditionFlag.OccupiedInQuestEvent]) return;
+                if (returningSupplies)
+                {
+                    Stop((finishAfterChest ?? "Voyages done.") + (problems.Count > 0 ? $" {string.Join("; ", problems)}." : ""));
+                    return;
+                }
+                workshop.Reset();
+                Move(Stage.ResumePanel, now, "Returning to the voyage control panel...");
+                break;
+
+            case Stage.ResumePanel:
+                if (NearestPanel() is not { } resumePanel) { Stop("The voyage control panel could not be found."); return; }
+                if (!workshop.WalkTowards(resumePanel, now, "Walking back to the voyage control panel...", out var returnError))
+                {
+                    if (returnError != null) Stop(returnError);
+                    return;
+                }
+                Move(Stage.OpenPanel, now, "Reopening the voyage control panel...");
+                break;
+
             case Stage.OpenPanel:
                 if (MenuContains(ManagementText())) { Move(Stage.ChooseSubmarines, now, $"Choosing {Kind} management..."); return; }
                 // This panel's menu has no entry for this kind (for example no airships): note it and close the panel.
@@ -251,7 +330,15 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 var states = Read();
                 if (states.Count == 0) return;
                 // Finished voyages open their report directly; idle ones go through their previous voyage log.
-                var due = states.FirstOrDefault(sub => !handled.Contains(sub.Index) && (sub.Returns is null || sub.Returns <= now));
+                var due = states.FirstOrDefault(sub => !handled.Contains(sub.Index) &&
+                    (resumeVesselIndex == null || sub.Index == resumeVesselIndex) &&
+                    (sub.Returns is null || sub.Returns <= now));
+                if (resumeVesselIndex != null && due == null)
+                {
+                    Stop("The vessel changed while fetching Company Chest supplies.");
+                    return;
+                }
+                resumeVesselIndex = null;
                 if (due is null)
                 {
                     if (Select(text => text == ExitText())) Move(Stage.Leave, now, "Closing the voyage control panel...");
@@ -317,6 +404,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     var shortfall = SubmarineRepairPlan.Shortfall(current.Broken, CarriedRepairMaterials());
                     if (shortfall > 0)
                     {
+                        if (TryBorrow(SubmarineRepairPlan.RepairMaterialsItemId, CarriedRepairMaterials() + shortfall, now)) return;
                         if (unrepairedSkip)
                             LeaveVessel(now, $"{vessel!.Name} is short {shortfall} magitek repair material(s) and was left docked");
                         else
@@ -386,6 +474,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 if (required > carried)
                 {
                     Fire(detail, -1);
+                    if (TryBorrow(WorkshopChest.Fuel, required, now)) return;
                     Stop($"Not enough ceruleum tanks for {vessel!.Name}: {required} needed, {carried} carried.{MissingCompanyChestNotice()}");
                     return;
                 }
@@ -414,6 +503,15 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                         handled.Clear();
                         Move(Stage.OpenPanel, now, "Opening the voyage control panel for the airships...");
                         next = now.AddSeconds(2);
+                        return;
+                    }
+                    chest.ReconcileUse();
+                    if (chest.Unsettled)
+                    {
+                        returningSupplies = true;
+                        finishAfterChest = $"Voyages done: {finalized} report(s) finalized.";
+                        workshop.Reset();
+                        Move(Stage.SupplyChest, now, "Returning unused workshop supplies...");
                         return;
                     }
                     stage = Stage.Idle;
@@ -548,11 +646,28 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
 
     private void EndTravel() => workshop.Stop();
 
+    private bool TryBorrow(uint item, int target, DateTimeOffset now)
+    {
+        if (!borrowSupplies() || NearestChest() == null || vessel == null ||
+            !supplyAttempts.Add((airships, vessel.Index, item))) return false;
+        returningSupplies = false;
+        chest.ReconcileUse();
+        supplyOwner = contentId();
+        resumeVesselIndex = vessel.Index;
+        supplyItem = item;
+        supplyTarget = target;
+        handled.Remove(vessel.Index);
+        Move(Stage.ExitForChest, now, $"Leaving the voyage panel to get supplies for {vessel.Name}...");
+        return true;
+    }
+
+    private Dalamud.Game.ClientState.Objects.Types.IGameObject? NearestChest() =>
+        objects.FirstOrDefault(candidate => candidate.IsTargetable &&
+            string.Equals(candidate.Name.TextValue, "Company Chest", StringComparison.OrdinalIgnoreCase));
+
     private string MissingCompanyChestNotice()
     {
-        var chestPresent = objects.Any(candidate => candidate.ObjectKind == ObjectKind.EventObj &&
-            candidate.IsTargetable && string.Equals(candidate.Name.TextValue, "Company Chest", StringComparison.OrdinalIgnoreCase));
-        return chestPresent ? string.Empty : " No Company Chest detected in this workshop.";
+        return borrowSupplies() && NearestChest() == null ? " No Company Chest detected in this workshop." : string.Empty;
     }
 
     private Dalamud.Game.ClientState.Objects.Types.IGameObject? NearestPanel()

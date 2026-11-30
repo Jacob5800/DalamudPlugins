@@ -1200,6 +1200,9 @@ internal sealed class MainWindow : Window
         var blocked = submarines.AutoRetainerLoaded;
         ImGui.TextColored(blocked ? new Vector4(1, .3f, .3f, 1) : new Vector4(.3f, .85f, .4f, 1),
             blocked ? "AutoRetainer is enabled - disable it to redeploy submarines" : "AutoRetainer - not enabled");
+        var borrow = config.BorrowWorkshopSupplies;
+        if (ImGui.Checkbox("Borrow repair materials and fuel from Company Chest", ref borrow))
+        { config.BorrowWorkshopSupplies = borrow; save(); }
         var includeAirships = config.IncludeAirships;
         ImGui.BeginDisabled(submarines.IsRunning);
         if (ImGui.Checkbox("Include airships", ref includeAirships)) { config.IncludeAirships = includeAirships; save(); }
