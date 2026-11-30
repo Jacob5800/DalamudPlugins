@@ -1,3 +1,7 @@
+## 0.5.4.9
+
+- Added an optional Company Chest supply toggle for submersibles and airships. Borrow missing Magitek Repair Materials and Ceruleum Tanks and return unused supplies to their original tabs.
+
 ## 0.5.4.8
 
 - Show when no Company Chest is detected during a repair material or Ceruleum Tank shortage.
