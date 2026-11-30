@@ -113,7 +113,9 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
             if (known)
                 for (var part = 0; part < 4; part++)
                 {
-                    var slot = parts->GetInventorySlot(index * 5 + part);
+                    // Airship components start at slot 30 in their inventory container.
+                    var slotIndex = (airships ? 30 : 0) + index * 5 + part;
+                    var slot = slotIndex < parts->Size ? parts->GetInventorySlot(slotIndex) : null;
                     if (slot == null || slot->IsEmpty()) { known = false; continue; }
                     if (slot->Condition == 0) broken.Add(new BrokenPart(part, RepairCost(slot->ItemId)));
                 }
