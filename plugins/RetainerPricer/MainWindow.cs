@@ -892,6 +892,11 @@ internal sealed class MainWindow : Window
             var price = entry.Price;
             ImGui.SetNextItemWidth(160);
             if (ImGui.InputInt("Price per item", ref price)) entry.Price = price;
+            if (entry.Proposal.CheaperHqPrice is { } hqPrice && !entry.Item.IsHq)
+            {
+                if (ImGui.Button($"Use the HQ-based price ({hqPrice:N0} gil)")) { entry.Price = (int)hqPrice; entry.VendorInstead = false; entry.Selected = true; }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Lists the normal-quality item with the pricing rule applied to the cheapest high-quality listing. Tick the item and leave the price as it is to keep the higher price instead.");
+            }
             if (entry.CanVendor)
             {
                 var vendor = entry.VendorInstead;

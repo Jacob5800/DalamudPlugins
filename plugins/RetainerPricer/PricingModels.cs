@@ -91,7 +91,7 @@ public sealed record PriceSnapshot(
 public enum PriceRejection { None, CannotUndercutOneGil, BelowMinimum, InsufficientHistory, UnusualHistoryPrice, FarAboveSales }
 
 public sealed record PriceProposal(uint LowestPrice, uint SuggestedPrice, int MatchingListings, string? Error,
-    uint? SaleHistoryMedian = null, bool UsedSalesFallback = false, PriceRejection Rejection = PriceRejection.None, int MatchingSales = 0)
+    uint? SaleHistoryMedian = null, bool UsedSalesFallback = false, PriceRejection Rejection = PriceRejection.None, int MatchingSales = 0, uint? CheaperHqPrice = null)
 {
     public bool CanApply => Error is null;
 }

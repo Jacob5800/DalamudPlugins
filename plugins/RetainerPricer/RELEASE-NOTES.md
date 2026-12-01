@@ -1,3 +1,3 @@
-## 0.5.4.6
+## 0.5.4.10
 
-- Submersibles and airships now respect the limit of 4 voyages out at once: finished voyages are still collected, but nothing more is sent out at the limit. Submersibles go first.
+- A normal-quality item that would be priced above the cheapest high-quality listing of the same item is now held for review. Keep the price, or use the new button to price it by your rule on the cheapest HQ listing.
