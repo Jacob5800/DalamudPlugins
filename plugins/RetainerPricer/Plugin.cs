@@ -282,13 +282,14 @@ public sealed class Plugin : IDalamudPlugin
             foreach (var row in controller.Rows.Where(row => StatusHistory.IsFailure(row.Status)))
                 statusHistory.Observe($"Listing {row.Item.Session.RetainerId}/{row.Item.Slot}/{row.Item.ItemId}", $"{row.Item.Name} ({(row.Item.IsHq ? "HQ" : "NQ")}): {row.Status}");
             undercuts.SetSniperWatching(sniper.WatchingMarketScope == config.UndercutMarketScope);
-            dashboard.Update(bridge.GetHomeWorld(), false, _ => { });
+            var automationBusy = AutomationBusy();
+            dashboard.Update(bridge.GetHomeWorld(), false, _ => { }, automationBusy);
             undercuts.Update(bridge.GetHomeWorld(), UndercutsPaused(), row =>
             {
                 var name = window.ItemName(row.Listing.ItemId);
                 chat.Print(new XivChatEntry { Type = XivChatType.Echo,
                     Message = new SeStringBuilder().AddText($"[Retainer Pricer] Undercut: {name} ({(row.Listing.IsHq ? "HQ" : "NQ")}) on {row.Retainer}: your saved price {row.Listing.Price:N0} gil, competitor {row.LowestPrice:N0} gil.").Build() });
-            });
+            }, automationBusy);
             var scanning = sniper.IsInitialScanRunning || sniper.IsVerifyingCandidate || undercuts.Checking;
             if (DateTimeOffset.UtcNow >= nextServerBarUpdate)
             {
@@ -580,6 +581,10 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Toggle() { if (!disposed) window.Toggle(); }
     private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message) { if (!disposed) submarines.NoteChat(message.Message.TextValue); }
+    // Background undercut checks wait while any automation or pricing run is active, so they never compete with it for Universalis requests.
+    private bool AutomationBusy() => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
+        submarines.IsRunning || desynthesis?.IsRunning == true || ttCards?.IsRunning == true || jobPurchase?.IsRunning == true ||
+        multiCharacters?.IsRunning == true;
     private bool UndercutsPaused() => (!config.ShowUndercutNotifier && !undercuts.ReviewRequested) || config.HideUndercutInDuties &&
         (condition[ConditionFlag.BoundByDuty] || condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]);
     private void Save()

@@ -1,3 +1,21 @@
+## 0.5.4.14
+
+- Undercut checks and the Listings dashboard refresh now pause while automation, pricing or another retainer run is active, and resume afterwards.
+
+## 0.5.4.13
+
+- Added an opt-in popup that lists retainers with completed ventures when outside duties.
+- The Visible tabs section in Settings can now be collapsed.
+
+## 0.5.4.12
+
+- Review undercuts uses the pricing scope in Settings. Undercut listings appear first with a red highlight.
+- Dashboard auto-refresh is enabled by default while open. Choose an interval from 1 to 30 minutes or switch to manual review.
+
+## 0.5.4.11
+
+- Added Price lookup to marketable inventory items and a Listings dashboard with on-demand undercut review.
+
 ## 0.5.4.10
 
 - A normal-quality item that would be priced above the cheapest high-quality listing of the same item is now held for review. Keep the price, or use the new button to price it by your rule on the cheapest HQ listing.
