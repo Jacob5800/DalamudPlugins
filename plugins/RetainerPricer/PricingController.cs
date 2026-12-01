@@ -98,14 +98,16 @@ internal sealed class PricingController : IDisposable
             var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
             if (BelowVendorPolicy.RequiresReview(item.IsExisting, item.CurrentPrice, proposal.SuggestedPrice, vendorValue))
                 reasons.Add($"Below NPC value after tax (NPC {vendorValue:N0} gil, market nets {BelowVendorPolicy.NetAfterTax(proposal.SuggestedPrice):N0})");
-            if (!item.IsHq && proposal.CheaperHqPrice is { } cheaperHq)
-                reasons.Add($"Normal quality would be priced above high quality: {proposal.SuggestedPrice:N0} gil here, but {cheaperHq:N0} gil by the same rule on the cheapest HQ listing");
             if (item.IsExisting && proposal.SuggestedPrice > item.CurrentPrice && config.AllowListingPriceIncreases is null)
                 reasons.Add("Price increase");
             if (item.IsExisting && (decimal)proposal.SuggestedPrice * 100 <
                 (decimal)item.CurrentPrice * (100 - config.PriceDropReviewPercentFor(item.CurrentPrice)))
                 reasons.Add("Large price drop");
         }
+        // Checked even when the suggested price equals the current one: an unchanged normal-quality listing can still sit above the cheapest high-quality copy.
+        if (proposal.CanApply && !item.IsHq && proposal.CheaperHqPrice is { } cheaperHq &&
+            (!item.IsExisting || cheaperHq < item.CurrentPrice))
+            reasons.Add($"Normal quality would be priced above high quality: {proposal.SuggestedPrice:N0} gil here, but {cheaperHq:N0} gil by the same rule on the cheapest HQ listing");
         return string.Join(" · ", reasons);
     }
 
@@ -1872,6 +1874,15 @@ internal sealed class PricingController : IDisposable
         {
             work = Work.Idle;
             Status = $"Suggested price: {CurrentProposal.SuggestedPrice:N0} gil each.";
+            return;
+        }
+
+        // Automatic single listings must not undercut-list a normal-quality item above the cheapest high-quality copy unattended.
+        if (!workingItem.IsHq && CurrentProposal.CheaperHqPrice is { } cheaperHq)
+        {
+            work = Work.Idle;
+            autoApply = false;
+            Status = $"Held {workingItem.Name}: normal quality would be priced above high quality ({CurrentProposal.SuggestedPrice:N0} gil here, {cheaperHq:N0} gil by the same rule on the cheapest HQ listing). Nothing was listed automatically; set the price yourself or use the batch price review.";
             return;
         }
 

@@ -34,7 +34,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
     public bool ShowDesynthesisList { get; set; }
-    public bool NotifyCompletedVentures { get; set; }
+    public bool NotifyCompletedVentures { get; set; } = true;
     public bool DashboardAutoRefresh { get; set; } = true;
     public int DashboardRefreshMinutes { get; set; } = 1;
     public bool ShowUndercutNotifier { get; set; }
@@ -55,7 +55,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool UseTinkersCalm { get; set; }
     public bool RenewTinkersCalm { get; set; }
     public List<uint> DesynthesisItemIds { get; set; } = [];
-    public int Version { get; set; } = 16;
+    public int Version { get; set; } = 17;
     public bool AskBeforeSplittingLargeStacks { get; set; } = true;
     public bool AutoPriceNewListings { get; set; } = true;
     public bool OpenWithRetainer { get; set; } = true;
