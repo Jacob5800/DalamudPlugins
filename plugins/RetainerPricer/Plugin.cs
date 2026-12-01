@@ -47,6 +47,9 @@ public sealed class Plugin : IDalamudPlugin
     private readonly UndercutNotifier dashboard;
     private readonly ICondition condition;
     private readonly IChatGui chat;
+    private readonly INotificationManager notifications;
+    private readonly HashSet<(ulong, long)> notifiedVentures = [];
+    private DateTimeOffset nextVentureNoticeCheck;
     private readonly ItemPriceTooltip itemPriceTooltip;
     private readonly MarketboardRoi marketboardRoi;
     private readonly ArmouryGearsetMarkers armouryMarkers;
@@ -61,10 +64,11 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
         IGameGui gameGui, IDataManager data, IPlayerState player, IClientState clientState,
         ICondition condition, IAddonLifecycle addons, IDtrBar dtrBar,
-        IGameInteropProvider interop, ISigScanner sigScanner, IPluginLog log, IContextMenu contextMenu, IChatGui chat, IObjectTable objects, ITargetManager targets, IKeyState keyState, IMarketBoard marketBoard)
+        IGameInteropProvider interop, ISigScanner sigScanner, IPluginLog log, IContextMenu contextMenu, IChatGui chat, INotificationManager notifications, IObjectTable objects, ITargetManager targets, IKeyState keyState, IMarketBoard marketBoard)
     {
         (this.pluginInterface, this.commands, this.framework, this.log) = (pluginInterface, commands, framework, log);
         this.keyState = keyState;
+        this.notifications = notifications;
         statusHistory = new StatusHistory(log);
         (this.condition, this.chat) = (condition, chat);
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
@@ -234,6 +238,7 @@ public sealed class Plugin : IDalamudPlugin
                 ventureVisitHandled = true;
                 venturePickerReadyAt = null;
             }
+            UpdateVentureNotice();
             desynthesis.Update();
             if (desynthesis.WaitingForBuff || desynthesis.WaitingForMateria) window.IsOpen = true;
             statusHistory.Observe("Desynthesis", desynthesis.Status);
@@ -331,6 +336,23 @@ public sealed class Plugin : IDalamudPlugin
 
     private bool IsAutoRetainerLoaded() => pluginInterface.InstalledPlugins.Any(plugin =>
         plugin.IsLoaded && string.Equals(plugin.InternalName, "AutoRetainer", StringComparison.OrdinalIgnoreCase));
+
+    private void UpdateVentureNotice()
+    {
+        if (!config.NotifyCompletedVentures || DateTimeOffset.UtcNow < nextVentureNoticeCheck) return;
+        nextVentureNoticeCheck = DateTimeOffset.UtcNow.AddSeconds(5);
+        if (bridge.IsClientStateUnavailable || condition[ConditionFlag.BoundByDuty] ||
+            condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]) return;
+
+        var completed = bridge.GetCompletedVentures();
+        var newlyReady = completed.Where(v => notifiedVentures.Add((v.Id, v.EndsAt))).ToArray();
+        if (newlyReady.Length == 0) return;
+        notifications.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+        {
+            Title = "Retainer ventures ready",
+            Content = string.Join(", ", newlyReady.Select(v => v.Name)),
+        });
+    }
 
     private void UpdateAutomaticVentures()
     {

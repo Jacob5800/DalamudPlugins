@@ -1054,21 +1054,23 @@ internal sealed class MainWindow : Window
         Feature("Ask before splitting Auto list stacks over 50", config.AskBeforeSplittingLargeStacks, v => config.AskBeforeSplittingLargeStacks = v);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Restore the large-stack prompt after choosing Do not ask again. When disabled, Auto list keeps full carried stacks; Batch selling retains its own rules.");
         ImGui.Separator();
-        ImGui.TextDisabled("VISIBLE TABS");
-        Feature("Show Undercut notifier", config.ShowUndercutNotifier, v => config.ShowUndercutNotifier = v);
-        Feature("Show automation list", config.ShowAutomationList, v => config.ShowAutomationList = v);
-        Feature("Show don't market", config.ShowDontMarket, v => config.ShowDontMarket = v);
-        Feature("Show Don't reprice", config.ShowDontReprice, v => config.ShowDontReprice = v);
-        Feature("Show Batch selling", config.ShowBatchSelling, v => config.ShowBatchSelling = v);
-        Feature("Show Retainer sell", config.ShowRetainerSell, v => config.ShowRetainerSell = v);
-        Feature("Show Submarines", config.ShowSubmarines, v => config.ShowSubmarines = v);
-        Feature("Show debug status", config.ShowDebugStatus, v => config.ShowDebugStatus = v);
-        Feature("Show Desynthesis list", config.ShowDesynthesisList, v => config.ShowDesynthesisList = v);
-        Feature("Show sniper", config.ShowSniper, v => {
-            config.ShowSniper = v;
-            if (!v) openSniperResultsTab = openBuyListTab = false;
-        });
-        ImGui.TextWrapped("Show sniper controls Sniper, Sniper results and Buy list together. Hidden lists retain saved rules. Undercut monitoring pauses while hidden.");
+        if (ImGui.CollapsingHeader("Visible tabs", ImGuiTreeNodeFlags.DefaultOpen))
+        {
+            Feature("Show Undercut notifier", config.ShowUndercutNotifier, v => config.ShowUndercutNotifier = v);
+            Feature("Show automation list", config.ShowAutomationList, v => config.ShowAutomationList = v);
+            Feature("Show don't market", config.ShowDontMarket, v => config.ShowDontMarket = v);
+            Feature("Show Don't reprice", config.ShowDontReprice, v => config.ShowDontReprice = v);
+            Feature("Show Batch selling", config.ShowBatchSelling, v => config.ShowBatchSelling = v);
+            Feature("Show Retainer sell", config.ShowRetainerSell, v => config.ShowRetainerSell = v);
+            Feature("Show Submarines", config.ShowSubmarines, v => config.ShowSubmarines = v);
+            Feature("Show debug status", config.ShowDebugStatus, v => config.ShowDebugStatus = v);
+            Feature("Show Desynthesis list", config.ShowDesynthesisList, v => config.ShowDesynthesisList = v);
+            Feature("Show sniper", config.ShowSniper, v => {
+                config.ShowSniper = v;
+                if (!v) openSniperResultsTab = openBuyListTab = false;
+            });
+            ImGui.TextWrapped("Show sniper controls Sniper, Sniper results and Buy list together. Hidden lists retain saved rules. Undercut monitoring pauses while hidden.");
+        }
         ImGui.Separator();
         Feature("Show saved gearsets in item tooltips", config.ShowGearsetTooltip, v => config.ShowGearsetTooltip = v);
         Feature("Mark saved gearset items red in armoury chest", config.MarkArmouryGearsetItems, v => config.MarkArmouryGearsetItems = v);
@@ -1103,6 +1105,7 @@ internal sealed class MainWindow : Window
             config.ShowInventoryContextMenu = showInventoryMenu;
             save();
         }
+        Feature("Notify when retainer ventures are ready outside duties", config.NotifyCompletedVentures, v => config.NotifyCompletedVentures = v);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || sniper.IsRunning || vendor.IsRunning);
         var strategy = (int)config.PriceStrategy;
         ImGui.SetNextItemWidth(260);

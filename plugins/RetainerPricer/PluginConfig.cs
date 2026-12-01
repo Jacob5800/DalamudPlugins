@@ -34,6 +34,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
     public bool ShowDesynthesisList { get; set; }
+    public bool NotifyCompletedVentures { get; set; }
     public bool DashboardAutoRefresh { get; set; } = true;
     public int DashboardRefreshMinutes { get; set; } = 1;
     public bool ShowUndercutNotifier { get; set; }
