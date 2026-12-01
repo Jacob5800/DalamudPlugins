@@ -1,4 +1,3 @@
-## 0.5.4.15
+## 0.5.4.16
 
-- Automatic single-item listings and unchanged update rows now also hold a normal-quality item for review when its price would sit above the cheapest high-quality listing.
-- The Notify when retainer ventures are ready outside duties option is on by default again, and is switched back on once for existing settings.
+- On World pricing scope, Review undercuts and the undercut alerts now prefer a recent live marketboard check made by automation (up to 6 hours old) over Universalis data, so a wrong Universalis quote no longer lists an item as undercut.

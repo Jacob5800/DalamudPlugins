@@ -24,8 +24,13 @@ internal sealed class UndercutNotifier : IDisposable
     public bool Checking => pending is not null;
 
     private readonly bool usePricingSettings;
-    public UndercutNotifier(UniversalisClient client, PluginConfig config, bool usePricingSettings = false)
-        => (this.client, this.config, this.usePricingSettings) = (client, config, usePricingSettings);
+    private readonly LiveMarketObservations liveObservations;
+    public UndercutNotifier(UniversalisClient client, PluginConfig config, bool usePricingSettings = false,
+        LiveMarketObservations? liveObservations = null)
+    {
+        (this.client, this.config, this.usePricingSettings) = (client, config, usePricingSettings);
+        this.liveObservations = liveObservations ?? new LiveMarketObservations();
+    }
     public bool ReviewRequested { get; private set; }
     public void RequestDashboardRefreshIfDue()
     {
@@ -130,11 +135,22 @@ internal sealed class UndercutNotifier : IDisposable
                         var lowest = prices.Listings.Where(value => value.IsHq == listing.IsHq &&
                             value.PricePerUnit > 0 && value.RetainerId != 0 && !value.OnMannequin && !own.Contains(value.RetainerId))
                             .OrderBy(value => value.PricePerUnit).ThenBy(value => value.WorldId).FirstOrDefault();
-                        if (lowest is not null && lowest.PricePerUnit < listing.Price)
+                        var lowestPrice = lowest?.PricePerUnit ?? 0u;
+                        var competitorServer = lowest is null ? world.Name
+                            : lowest.WorldName ?? (lowest.WorldId == world.WorldId || marketScope == 0 ? world.Name : $"World {lowest.WorldId}");
+                        var marketAt = prices.ObservedAt;
+                        // On world scope, a recent live marketboard check made by automation beats a possibly wrong Universalis quote.
+                        if (marketScope == 0 && liveObservations.TryGet(world.WorldId, id, listing.IsHq, DateTimeOffset.UtcNow, out var liveLowest, out var liveAt))
                         {
-                            var row = new UndercutRow(retainer.RetainerId, retainer.RetainerName, listing, lowest.PricePerUnit,
-                                lowest.WorldName ?? (lowest.WorldId == world.WorldId || marketScope == 0 ? world.Name : $"World {lowest.WorldId}"),
-                                retainer.RefreshedAt, prices.ObservedAt, (prices.Sales ?? [])
+                            lowestPrice = liveLowest;
+                            competitorServer = world.Name;
+                            marketAt = liveAt;
+                        }
+                        if (lowestPrice > 0 && lowestPrice < listing.Price)
+                        {
+                            var row = new UndercutRow(retainer.RetainerId, retainer.RetainerName, listing, lowestPrice,
+                                competitorServer,
+                                retainer.RefreshedAt, marketAt, (prices.Sales ?? [])
                                     .Where(sale => sale.IsHq == listing.IsHq && sale.PricePerUnit > 0 &&
                                         sale.SoldAt <= DateTimeOffset.UtcNow && DateTimeOffset.UtcNow - sale.SoldAt <= PriceCalculator.RequiredSaleHistoryWindow)
                                     .OrderByDescending(sale => sale.SoldAt).FirstOrDefault());
