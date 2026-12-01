@@ -55,7 +55,7 @@ public static class PriceCalculator
         if (minimumPrice > MaximumPrice)
             return Fail("The minimum price exceeds the game's maximum asking price.");
 
-        uint lowest = uint.MaxValue;
+        uint lowest = uint.MaxValue, lowestHq = uint.MaxValue;
         var matches = 0;
         foreach (var listing in snapshot.Listings)
         {
@@ -63,6 +63,9 @@ public static class PriceCalculator
             if (listing is null || listing.ItemId != itemId || listing.PricePerUnit is 0 or > MaximumPrice ||
                 listing.Quantity == 0)
                 return Fail("A market listing is invalid. Refresh prices before applying.");
+            // A normal-quality item should not cost more than the cheapest high-quality copy, so that is tracked too.
+            if (!isHq && listing.IsHq && !listing.OnMannequin && listing.RetainerId != 0 && !ownRetainerIds.Contains(listing.RetainerId))
+                lowestHq = Math.Min(lowestHq, listing.PricePerUnit);
             if (listing.IsHq != isHq || listing.OnMannequin)
                 continue;
             if (listing.RetainerId == 0)
@@ -107,14 +110,15 @@ public static class PriceCalculator
         if (strategy != PriceStrategy.MatchLowest && lowest == 1)
             return Fail("The lowest competing price is already 1 gil and cannot be undercut.", lowest, matches, rejection: PriceRejection.CannotUndercutOneGil);
 
-        var suggested = strategy switch
+        uint Price(uint from) => strategy switch
         {
-            PriceStrategy.MatchLowest => lowest,
-            PriceStrategy.UndercutByAmount => (uint)Math.Max(1L, (long)lowest - Math.Clamp(undercutGilAmount, 1, 10_000)),
-            PriceStrategy.UndercutByPercentage => (uint)Math.Max(1m, decimal.Floor((decimal)lowest *
+            PriceStrategy.MatchLowest => from,
+            PriceStrategy.UndercutByAmount => (uint)Math.Max(1L, (long)from - Math.Clamp(undercutGilAmount, 1, 10_000)),
+            PriceStrategy.UndercutByPercentage => (uint)Math.Max(1m, decimal.Floor((decimal)from *
                 (100m - (decimal)(double.IsFinite(undercutPercentage) ? Math.Clamp(undercutPercentage, 1, 100) : 1)) / 100m)),
-            _ => lowest - 1
+            _ => from - 1
         };
+        var suggested = Price(lowest);
         var floor = Math.Max(1u, minimumPrice);
         if (suggested < floor)
             return Fail($"The selected pricing rule would go below your minimum of {floor:N0} gil. No price will be applied.", lowest, matches, rejection: PriceRejection.BelowMinimum);
@@ -139,6 +143,9 @@ public static class PriceCalculator
             if (doubt is not null)
                 return new(lowest, suggested, matches, doubt, salesMedian, false, PriceRejection.FarAboveSales, matchingSales);
         }
-        return new(lowest, suggested, matches, null, salesMedian, usedSalesFallback, MatchingSales: matchingSales);
+        // The same rule applied to the cheapest high-quality listing, offered when the normal-quality price would be higher.
+        uint? cheaperHq = !isHq && lowestHq != uint.MaxValue && suggested > lowestHq && lowestHq > 1 ? Math.Max(floor, Price(lowestHq)) : null;
+        if (cheaperHq is { } hqPrice && hqPrice >= suggested) cheaperHq = null;
+        return new(lowest, suggested, matches, null, salesMedian, usedSalesFallback, MatchingSales: matchingSales, CheaperHqPrice: cheaperHq);
     }
 }

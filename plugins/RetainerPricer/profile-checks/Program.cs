@@ -68,6 +68,18 @@ var low = PriceCalculator.Calculate(Quote(100),42,74,false,new HashSet<ulong>(),
 Check(low.Rejection == PriceRejection.BelowMinimum, "real below-minimum quote classified");
 var match = PriceCalculator.Calculate(Quote(1),42,74,false,new HashSet<ulong>(),1,clock,null,strategy:PriceStrategy.MatchLowest);
 Check(match.CanApply && match.Rejection == PriceRejection.None, "allowed matching one-gil not rejected");
+{
+    PriceSnapshot Mixed(uint nq, uint hq, ulong hqRetainer = 98, bool mannequin = false) => new(42,74,PriceSource.Local,clock,
+        [new MarketListing(42,false,nq,1,99,false), new MarketListing(42,true,hq,1,hqRetainer,mannequin)]);
+    var mine = new HashSet<ulong> { 77 };
+    var dearNq = PriceCalculator.Calculate(Mixed(5000,3000),42,74,false,mine,1,clock,null);
+    Check(dearNq.CanApply && dearNq.SuggestedPrice == 4999 && dearNq.CheaperHqPrice == 2999, "normal quality above high quality offers the HQ-based price");
+    Check(PriceCalculator.Calculate(Mixed(2000,3000),42,74,false,mine,1,clock,null).CheaperHqPrice is null, "normal quality below high quality needs no review");
+    Check(PriceCalculator.Calculate(Mixed(5000,3000),42,74,true,mine,1,clock,null).CheaperHqPrice is null, "high quality items are never compared upward");
+    Check(PriceCalculator.Calculate(Mixed(5000,3000,77),42,74,false,mine,1,clock,null).CheaperHqPrice is null, "own high-quality listings are ignored");
+    Check(PriceCalculator.Calculate(Mixed(5000,3000,98,true),42,74,false,mine,1,clock,null).CheaperHqPrice is null, "mannequin high-quality listings are ignored");
+    Check(PriceCalculator.Calculate(Mixed(5000,3000),42,74,false,mine,3500,clock,null).CheaperHqPrice == 3500, "the HQ-based price respects the minimum price");
+}
 Check(BelowVendorPolicy.RequiresReview(false,0,799,1000), "new listing warns below vendor example");
 Check(BelowVendorPolicy.RequiresReview(false,0,800,1000), "matching below-vendor price warns");
 Check(BelowVendorPolicy.RequiresReview(false,0,1000,1000), "equal vendor price nets less after tax");

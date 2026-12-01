@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.9",
+  "AssemblyVersion": "0.5.4.10",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.9\n\n- Added an optional Company Chest supply toggle for submersibles and airships. Borrow missing Magitek Repair Materials and Ceruleum Tanks and return unused supplies to their original tabs.",
+  "Changelog": "## 0.5.4.10\n\n- A normal-quality item that would be priced above the cheapest high-quality listing of the same item is now held for review. Keep the price, or use the new button to price it by your rule on the cheapest HQ listing.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

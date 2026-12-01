@@ -1,3 +1,7 @@
+## 0.5.4.10
+
+- A normal-quality item that would be priced above the cheapest high-quality listing of the same item is now held for review. Keep the price, or use the new button to price it by your rule on the cheapest HQ listing.
+
 ## 0.5.4.9
 
 - Added an optional Company Chest supply toggle for submersibles and airships. Borrow missing Magitek Repair Materials and Ceruleum Tanks and return unused supplies to their original tabs.

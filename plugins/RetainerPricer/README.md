@@ -131,6 +131,8 @@ The RP server-bar label turns green when an available retainer has an active ven
 
 Pending price reviews and pricing confirmations automatically reopen and expand the main window, including when it was minimized.
 
+A normal-quality item whose price would be above the cheapest high-quality listing of the same item is held for review. Tick it to keep the price, or use **Use the HQ-based price** to apply your pricing rule to the cheapest HQ listing instead. Your own and mannequin HQ listings are ignored.
+
 Live comparisons include ordinary individually purchasable listings and exclude set-only mannequin offers; competitor stack quantity does not need to match yours.
 
 With listing-selector debugging enabled, Dalamud logs record each pricing row: unit price, quantity, HQ/mannequin flags, ownership, exclusion reason and resulting price. Each snapshot/dialog is logged once.

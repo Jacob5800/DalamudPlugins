@@ -98,6 +98,8 @@ internal sealed class PricingController : IDisposable
             var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
             if (BelowVendorPolicy.RequiresReview(item.IsExisting, item.CurrentPrice, proposal.SuggestedPrice, vendorValue))
                 reasons.Add($"Below NPC value after tax (NPC {vendorValue:N0} gil, market nets {BelowVendorPolicy.NetAfterTax(proposal.SuggestedPrice):N0})");
+            if (!item.IsHq && proposal.CheaperHqPrice is { } cheaperHq)
+                reasons.Add($"Normal quality would be priced above high quality: {proposal.SuggestedPrice:N0} gil here, but {cheaperHq:N0} gil by the same rule on the cheapest HQ listing");
             if (item.IsExisting && proposal.SuggestedPrice > item.CurrentPrice && config.AllowListingPriceIncreases is null)
                 reasons.Add("Price increase");
             if (item.IsExisting && (decimal)proposal.SuggestedPrice * 100 <
