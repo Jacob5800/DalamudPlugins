@@ -1,0 +1,42 @@
+# Shared agent notes
+
+Working notes for any coding agent or person working in this repository. They are not tied to one tool. `AGENTS.md` holds the binding rules; this file holds practical release knowledge and hand-over state. Keep it short, factual and current: fix or delete a line when it stops being true, and never put secrets, personal data or machine-specific paths here.
+
+## Before any release or version change
+
+- Run `git pull --ff-only` first. Release workflows commit a `chore: update feed` change to `main`, and several agents and people release from this repository, so the local clone is often one or more commits behind.
+- Do not trust a version written in a note. Read the real latest version from `repo.json` (the plugin's entry) or the newest `<PluginName>-v<version>` tag, then pick the next one.
+- The version number is the owner's choice. Retainer Pricer uses four-part versions such as `0.5.4.13`, and the last part can have two digits.
+- Release only when the owner asks for a specific release ("Release X"). A finished change is not a release request.
+
+## What a plugin release touches
+
+- Project version in `<PluginName>.csproj`, `AssemblyVersion` in `<PluginName>.json`, and the tag `<PluginName>-v<version>` must match.
+- User-facing text: `CHANGELOG.md`, the manifest `Changelog` field, `RELEASE-NOTES.md` (it can go stale; overwrite it each release) and the plugin `README.md`.
+- Review the in-game help (`?` tab) and its version label for Retainer Pricer.
+- Commit and push the source change first, then create and push the tag. The workflow packages, stamps `LastUpdate`, updates `repo.json` and posts the Discord announcement.
+
+## After the tag is pushed
+
+- Check the release workflow, the validate workflow and the new `chore: update feed` commit on `main`.
+- The Discord announcement step is `continue-on-error`, so a green run can hide a failed post. It cannot always be checked without signing in; say so instead of assuming it worked. Short versions (for example `0.5.2`) once broke the announcement script, so re-check whenever the version format changes.
+- Pull again before the next change, because the feed commit now sits on `main`.
+
+## Building and checking locally
+
+- `dotnet build` and the plugin's check projects (for example Retainer Pricer's `profile-checks` and `checks`) may need unrestricted access to NuGet and the Dalamud dev hooks folder. A sandboxed first build can fail for that reason alone; retry without the sandbox before assuming a code problem.
+- Check projects are plain console programs: add a check for each behaviour you change and keep the totals green.
+- Git may not be on `PATH` on Windows. The GitHub Desktop copy of `git.exe` works.
+
+## Retainer Pricer facts worth knowing
+
+- At most 4 voyages can be out across submarines and airships combined. Submarines are handled before airships. The game refuses the extra voyage with log message row 6064, which the plugin detects through chat.
+- Pricing reviews run through `PriceReviewReason` / `AddPriceReview` and the "Review pending prices" panel. Market snapshots contain both normal and high-quality listings; `PriceCalculator` filters by the item's quality, and an NQ item priced above the cheapest HQ listing is held for review with an "HQ-based price" option.
+
+## Hand-over log
+
+Newest first. One line per release or open item: what changed, and anything left unverified.
+
+- 0.5.4.13: released by another agent (feed commit `7e51b04`). Details are in that release's `CHANGELOG.md` entry.
+- 0.5.4.10: NQ-above-HQ price review. Not tested in game.
+- 0.5.4.6: respects the 4-voyage fleet limit, submarines before airships. Not tested in game.
