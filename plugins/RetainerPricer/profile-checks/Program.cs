@@ -266,6 +266,23 @@ Check(!PriceHistoryFallback.ShouldFetch(Live() with { Listings = [Listing(100,0)
     seeded.ExcludedItemIds.Remove(10386);
     Check(!seeded.SeedVoyageExceptions() && !seeded.ExcludedItemIds.Contains(10386), "removed voyage supplies stay removed");
 }
+{
+    var live = new LiveMarketObservations();
+    var own = new HashSet<ulong> { 21 };
+    PriceSnapshot LiveSnap(params MarketListing[] rows) => new(42, 74, PriceSource.Local, clock, rows);
+    live.Record(LiveSnap(new MarketListing(42, false, 10, 1, 21, false), new MarketListing(42, false, 300, 1, 55, false),
+        new MarketListing(42, false, 250, 1, 56, true), new MarketListing(42, true, 5, 1, 57, false)), 42, false, own);
+    Check(live.TryGet(74, 42, false, clock, out var lowestLive, out _) && lowestLive == 300,
+        "live check ignores own, mannequin and other-quality listings");
+    Check(!live.TryGet(74, 42, true, clock, out _, out _), "live check is per quality");
+    live.Record(LiveSnap(new MarketListing(42, false, 10, 1, 21, false)), 42, false, own);
+    Check(live.TryGet(74, 42, false, clock, out lowestLive, out _) && lowestLive == 0, "a live check with no competitor records no competing price");
+    live.Record(LiveSnap(new MarketListing(42, false, 100, 1, 0, false)), 42, false, own);
+    Check(live.TryGet(74, 42, false, clock, out lowestLive, out _) && lowestLive == 0, "unknown owner keeps the previous live observation");
+    Check(!live.TryGet(74, 42, false, clock + LiveMarketObservations.MaximumAge + TimeSpan.FromMinutes(1), out _, out _), "old live checks expire");
+    live.Record(new PriceSnapshot(42, 74, PriceSource.Universalis, clock, [new MarketListing(42, false, 1, 1, 60, false)]), 42, true, own);
+    Check(!live.TryGet(74, 42, true, clock, out _, out _), "Universalis quotes are not recorded as live checks");
+}
 var runCache = new RunPriceCache();
 var runKey = new PriceCacheKey(1,74,42,false,PriceSource.Local,"world");
 runCache.Remember(runKey,historyOnly);

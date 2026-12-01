@@ -209,6 +209,7 @@ internal sealed class PricingController : IDisposable
     {
         if (!CanReuseRunPrices || historyLookupFailed || !bridge.TryGetOwnRetainerIds(out var ownIds) ||
             !ownIds.Contains(item.Session.RetainerId)) return;
+        liveObservations.Record(snapshot, item.ItemId, item.IsHq, ownIds);
         var scope = snapshot.Source == PriceSource.Universalis && (config.UseDataCenterPrices || config.UseRegionPrices)
             ? item.Session.DataCenterName : null;
         var result = PriceCalculator.Calculate(snapshot, item.ItemId, item.Session.WorldId, item.IsHq,
@@ -289,9 +290,14 @@ internal sealed class PricingController : IDisposable
     private ManualQuoteTarget? manualResultTarget;
 
     public PricingController(NativeMarketBridge bridge, UniversalisClient universalis, PluginConfig config,
-        IReadOnlySet<uint> marketableItemIds, Action saveConfiguration)
-        => (this.bridge, this.universalis, this.config, this.marketableItemIds, this.saveConfiguration) =
+        IReadOnlySet<uint> marketableItemIds, Action saveConfiguration, LiveMarketObservations? liveObservations = null)
+    {
+        (this.bridge, this.universalis, this.config, this.marketableItemIds, this.saveConfiguration) =
             (bridge, universalis, config, marketableItemIds, saveConfiguration);
+        this.liveObservations = liveObservations ?? new LiveMarketObservations();
+    }
+
+    private readonly LiveMarketObservations liveObservations;
 
 
     public SellItem? CurrentItem { get; private set; }

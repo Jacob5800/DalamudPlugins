@@ -111,7 +111,8 @@ public sealed class Plugin : IDalamudPlugin
             .Where(world => world.RowId != 0)
             .GroupBy(world => world.RowId)
             .ToDictionary(group => group.Key, group => group.First().Name.ToString());
-        controller = new PricingController(bridge, universalis, config, marketableItemIds, Save);
+        var liveObservations = new LiveMarketObservations();
+        controller = new PricingController(bridge, universalis, config, marketableItemIds, Save, liveObservations);
         this.marketBoard = marketBoard;
         marketBoard.HistoryReceived += OnSaleHistory;
         universalis.DiagnosticLog = message => statusHistory.Add("Universalis", message);
@@ -119,8 +120,8 @@ public sealed class Plugin : IDalamudPlugin
         vendor = new AutoVendorController(bridge, universalis, config, marketableItemIds);
         ventures = new VentureController(bridge, config);
         automation = new AutomationController(bridge, controller, ventures, vendor, config, IsAutoRetainerLoaded);
-        undercuts = new UndercutNotifier(universalis, config);
-        dashboard = new UndercutNotifier(universalis, config, usePricingSettings: true);
+        undercuts = new UndercutNotifier(universalis, config, liveObservations: liveObservations);
+        dashboard = new UndercutNotifier(universalis, config, usePricingSettings: true, liveObservations: liveObservations);
         inventoryMenus = new InventoryListMenu(contextMenu, config, Save, bridge, itemSheet
             .Where(item => item.RowId != 0)
             .ToDictionary(item => item.RowId, item =>
