@@ -72,7 +72,7 @@ public sealed class Plugin : IDalamudPlugin
         statusHistory = new StatusHistory(log);
         (this.condition, this.chat) = (condition, chat);
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
-        var migrateConfig = config.Version < 16;
+        var migrateConfig = config.Version < 17;
         if (config.Version < 8)
         {
             // Move users from the former 0.10 default while preserving any custom threshold.
@@ -81,7 +81,9 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (config.Version < 15) config.SniperSkipOneGilLookup = true;
         if (config.Version < 16 && config.AutoRunVentures) config.AutoReassignVentures = true;
-        if (migrateConfig) config.Version = 16;
+        // Venture-ready notifications are on by default again; this turns them back on once for existing settings.
+        if (config.Version < 17) config.NotifyCompletedVentures = true;
+        if (migrateConfig) config.Version = 17;
         config.Normalize();
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;
