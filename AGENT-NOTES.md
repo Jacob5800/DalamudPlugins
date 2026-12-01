@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.15: the NQ-above-HQ price review now also covers automatic single-item listings (held, nothing listed) and update rows whose price is unchanged; venture-ready notification is on by default again (config version 17 turns it on once for existing settings). Not tested in game; no new unit checks because the logic is in `PricingController`.
 - 0.5.4.14: undercut checks and the Listings dashboard refresh pause while any automation, pricing or retainer run is active (`AutomationBusy()` in `Plugin.cs`). Not tested in game. `CHANGELOG.md` was missing 0.5.4.11 to 0.5.4.13, so those entries were backfilled from the release manifests.
 - 0.5.4.13: released by another agent (feed commit `7e51b04`): completed-venture popup, collapsible Visible tabs.
 - 0.5.4.10: NQ-above-HQ price review. Not tested in game.
