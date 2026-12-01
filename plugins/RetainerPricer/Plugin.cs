@@ -44,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MultiCharacterRun multiCharacters;
     private readonly InventoryListMenu inventoryMenus;
     private readonly UndercutNotifier undercuts;
+    private readonly UndercutNotifier dashboard;
     private readonly ICondition condition;
     private readonly IChatGui chat;
     private readonly ItemPriceTooltip itemPriceTooltip;
@@ -113,6 +114,7 @@ public sealed class Plugin : IDalamudPlugin
         ventures = new VentureController(bridge, config);
         automation = new AutomationController(bridge, controller, ventures, vendor, config, IsAutoRetainerLoaded);
         undercuts = new UndercutNotifier(universalis, config);
+        dashboard = new UndercutNotifier(universalis, config, usePricingSettings: true);
         inventoryMenus = new InventoryListMenu(contextMenu, config, Save, bridge, itemSheet
             .Where(item => item.RowId != 0)
             .ToDictionary(item => item.RowId, item =>
@@ -136,7 +138,7 @@ public sealed class Plugin : IDalamudPlugin
             () => config.IncludeAirships, () => config.BorrowWorkshopSupplies, sigScanner, () => player.ContentId);
         window = new MainWindow(config, controller, itemChoices, bridge.GetHomeWorld, Save, Dispatch,
             () => bridge.RetainerAvailabilityError, feedback, sniper, vendor,
-            shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, undercuts,
+            shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, undercuts, dashboard,
             UndercutsPaused, desynthesis, inventoryMenus.DesynthesizableItemIds, ttCards, jobPurchase);
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
@@ -275,6 +277,7 @@ public sealed class Plugin : IDalamudPlugin
             foreach (var row in controller.Rows.Where(row => StatusHistory.IsFailure(row.Status)))
                 statusHistory.Observe($"Listing {row.Item.Session.RetainerId}/{row.Item.Slot}/{row.Item.ItemId}", $"{row.Item.Name} ({(row.Item.IsHq ? "HQ" : "NQ")}): {row.Status}");
             undercuts.SetSniperWatching(sniper.WatchingMarketScope == config.UndercutMarketScope);
+            dashboard.Update(bridge.GetHomeWorld(), false, _ => { });
             undercuts.Update(bridge.GetHomeWorld(), UndercutsPaused(), row =>
             {
                 var name = window.ItemName(row.Listing.ItemId);
@@ -597,6 +600,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Ventures", () => ventures.Cancel()),
             ("Sniper", sniper.Dispose),
             ("Undercut notifier", undercuts.Dispose),
+            ("Listings dashboard", dashboard.Dispose),
             ("Tooltip", itemPriceTooltip.Dispose),
             ("ROI", marketboardRoi.Dispose),
             ("Native hooks", bridge.Dispose),

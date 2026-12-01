@@ -23,8 +23,17 @@ internal sealed class UndercutNotifier : IDisposable
     public bool Running => ManualWatching || WatchingWithSniper;
     public bool Checking => pending is not null;
 
-    public UndercutNotifier(UniversalisClient client, PluginConfig config) => (this.client, this.config) = (client, config);
+    private readonly bool usePricingSettings;
+    public UndercutNotifier(UniversalisClient client, PluginConfig config, bool usePricingSettings = false)
+        => (this.client, this.config, this.usePricingSettings) = (client, config, usePricingSettings);
     public bool ReviewRequested { get; private set; }
+    public void RequestDashboardRefreshIfDue()
+    {
+        if (!Checking && !ReviewRequested && DateTimeOffset.UtcNow >= nextCheck)
+            RequestReview();
+    }
+    public void RescheduleDashboardRefresh() =>
+        nextCheck = DateTimeOffset.UtcNow.AddMinutes(config.DashboardRefreshMinutes);
     public void RequestReview() { ReviewRequested = true; nextCheck = DateTimeOffset.MinValue; }
     public void Start() { ManualWatching = true; nextCheck = DateTimeOffset.MinValue; }
     public void Stop()
@@ -51,10 +60,11 @@ internal sealed class UndercutNotifier : IDisposable
             nextCheck = DateTimeOffset.MinValue;
             return;
         }
-        if (currentWorld != world.WorldId || currentScope != config.UndercutMarketScope)
+        var scope = usePricingSettings ? (config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0) : config.UndercutMarketScope;
+        if (currentWorld != world.WorldId || currentScope != scope)
         {
             scanCancellation?.Cancel();
-            currentScope = config.UndercutMarketScope;
+            currentScope = scope;
             currentWorld = world.WorldId;
             Rows = [];
             alerted.Clear();
@@ -86,12 +96,12 @@ internal sealed class UndercutNotifier : IDisposable
                 RetainerId = value.RetainerId, RetainerName = value.RetainerName, WorldId = value.WorldId,
                 RefreshedAt = value.RefreshedAt, Listings = value.Listings.ToList()
             }).ToArray();
-        if (snapshots.Length == 0) { ReviewRequested = false; Rows = []; Status = "No saved listings. Refresh all retainer listings first."; nextCheck = DateTimeOffset.UtcNow.AddSeconds(60); return; }
-        nextCheck = DateTimeOffset.UtcNow.AddSeconds(60);
+        if (snapshots.Length == 0) { ReviewRequested = false; Rows = []; Status = "No saved listings. Refresh all retainer listings first."; nextCheck = DateTimeOffset.UtcNow.AddMinutes(usePricingSettings ? config.DashboardRefreshMinutes : 1); return; }
+        nextCheck = DateTimeOffset.UtcNow.AddMinutes(usePricingSettings ? config.DashboardRefreshMinutes : 1);
         Status = "Checking selected market scope with Universalis…";
         pendingWorld = world.WorldId;
         scanCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        pending = Scan(world, config.UndercutMarketScope, snapshots, config.UniversalisRetainerListings.Keys.ToHashSet(), scanCancellation.Token);
+        pending = Scan(world, scope, snapshots, config.UniversalisRetainerListings.Keys.ToHashSet(), scanCancellation.Token);
     }
 
     private static (ulong, uint, bool, uint) Key(UndercutRow row) =>
@@ -107,7 +117,10 @@ internal sealed class UndercutNotifier : IDisposable
             if (token.IsCancellationRequested) break;
             try
             {
-                var prices = await client.FetchUndercutAsync(world, id, marketScope, token).ConfigureAwait(false);
+                var prices = usePricingSettings
+                    ? await client.FetchAsync(world.WorldId, id, token, config.UniversalisCacheMinutes,
+                        marketScope == 0 ? null : world.DataCenterName, marketScope == 2).ConfigureAwait(false)
+                    : await client.FetchUndercutAsync(world, id, marketScope, token).ConfigureAwait(false);
                 if (!prices.IsComplete) { failed++; continue; }
                 foreach (var retainer in snapshots)
                     foreach (var listing in retainer.Listings.Where(value => value.ItemId == id && value.Price > 0))
