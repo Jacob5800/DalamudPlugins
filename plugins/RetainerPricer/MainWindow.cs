@@ -41,6 +41,7 @@ internal sealed class MainWindow : Window
     private bool UiBusy => Submarines?.IsRunning == true || MultiCharacters?.IsRunning == true || controller.Busy || automation.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning;
     private readonly bool isTesting;
     private readonly UndercutNotifier undercuts;
+    private readonly UndercutNotifier dashboard;
     private readonly Func<bool> undercutsPaused;
     private readonly Dictionary<ulong, string> ventureSearches = [];
     private string sniperItemSearch = "";
@@ -116,7 +117,7 @@ internal sealed class MainWindow : Window
         Func<MarketWorld?> homeWorld, Action save, Action<Action> dispatch,
         Func<string?> retainerError, FeedbackClient feedback, SniperMonitor sniper, AutoVendorController vendor,
         Action<bool> setServerInfoBarShown, VentureController ventures, AutomationController automation, bool isTesting,
-        UndercutNotifier undercuts, Func<bool> undercutsPaused, DesynthesisController desynthesis, IReadOnlySet<uint> desynthesizableIds, TtCardSaleController ttCards, RetainerJobPurchaseController jobPurchase) : base("Retainer Pricer")
+        UndercutNotifier undercuts, UndercutNotifier dashboard, Func<bool> undercutsPaused, DesynthesisController desynthesis, IReadOnlySet<uint> desynthesizableIds, TtCardSaleController ttCards, RetainerJobPurchaseController jobPurchase) : base("Retainer Pricer")
     {
         (this.config, this.controller, this.itemChoices, this.homeWorld, this.save, this.dispatch, this.retainerError) =
             (config, controller, itemChoices, homeWorld, save, dispatch, retainerError);
@@ -131,6 +132,7 @@ internal sealed class MainWindow : Window
         this.ventures = ventures;
         this.automation = automation;
         this.isTesting = isTesting;
+        this.dashboard = dashboard;
         (this.undercuts, this.undercutsPaused) = (undercuts, undercutsPaused);
         if (config.Source != PriceSource.Universalis)
         {
@@ -1612,20 +1614,42 @@ internal sealed class MainWindow : Window
         if (ImGui.Button("Refresh all retainer listings##dashboard")) dispatch(controller.SnapshotAllRetainerListings);
         ImGui.EndDisabled();
         ImGui.SameLine();
-        ImGui.BeginDisabled(undercuts.Checking || undercuts.ReviewRequested);
-        if (ImGui.Button("Review undercuts")) undercuts.RequestReview();
+        var autoRefresh = config.DashboardAutoRefresh;
+        var minutes = config.DashboardRefreshMinutes;
+        var refreshLabel = minutes == 1 ? "Refresh every 60 seconds" : $"Refresh every {minutes} minutes";
+        if (ImGui.Checkbox(refreshLabel + "###dashboardAutoRefresh", ref autoRefresh))
+        {
+            config.DashboardAutoRefresh = autoRefresh;
+            save();
+        }
+        ImGui.SetNextItemWidth(180);
+        if (ImGui.SliderInt("Refresh interval (minutes)", ref minutes, 1, 30))
+        {
+            config.DashboardRefreshMinutes = Math.Clamp(minutes, 1, 30);
+            dashboard.RescheduleDashboardRefresh();
+            save();
+        }
+        if (autoRefresh) dashboard.RequestDashboardRefreshIfDue();
+        ImGui.BeginDisabled(dashboard.Checking || dashboard.ReviewRequested);
+        if (ImGui.Button("Review undercuts")) dashboard.RequestReview();
         ImGui.EndDisabled();
-        ImGui.TextWrapped(undercuts.Status);
+        ImGui.TextWrapped(dashboard.Status);
         if (!ImGui.BeginTable("##listingDashboard", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable)) return;
         foreach (var column in new[] { "Retainer", "Item", "Quantity", "Unit price", "Cheaper competitor", "Snapshot" }) ImGui.TableSetupColumn(column);
         ImGui.TableHeadersRow();
-        foreach (var snapshot in config.UniversalisRetainerListings.Values.Where(value => value.WorldId == world.WorldId))
-        foreach (var listing in snapshot.Listings)
+        var rows = from snapshot in config.UniversalisRetainerListings.Values
+                   where snapshot.WorldId == world.WorldId
+                   from listing in snapshot.Listings
+                   let match = dashboard.Rows.FirstOrDefault(row => row.RetainerId == snapshot.RetainerId &&
+                       row.Listing.ItemId == listing.ItemId && row.Listing.IsHq == listing.IsHq &&
+                       row.Listing.Price == listing.Price && row.SnapshotAt == snapshot.RefreshedAt)
+                   orderby (match != null) descending, snapshot.RetainerName, listing.ItemId
+                   select (snapshot, listing, match);
+        foreach (var (snapshot, listing, match) in rows)
         {
-            var match = undercuts.Rows.FirstOrDefault(row => row.RetainerId == snapshot.RetainerId &&
-                row.Listing.ItemId == listing.ItemId && row.Listing.IsHq == listing.IsHq &&
-                row.Listing.Price == listing.Price && row.SnapshotAt == snapshot.RefreshedAt);
             ImGui.TableNextRow();
+            if (match is not null)
+                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(new Vector4(.58f, .12f, .14f, .80f)));
             ImGui.TableNextColumn(); ImGui.TextUnformatted(snapshot.RetainerName);
             ImGui.TableNextColumn(); ImGui.TextUnformatted($"{ItemName(listing.ItemId)} ({(listing.IsHq ? "HQ" : "NQ")})");
             ImGui.TableNextColumn(); ImGui.TextUnformatted($"{listing.Quantity:N0}");

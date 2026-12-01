@@ -1,3 +1,4 @@
-## 0.5.4.10
+## 0.5.4.12
 
-- A normal-quality item that would be priced above the cheapest high-quality listing of the same item is now held for review. Keep the price, or use the new button to price it by your rule on the cheapest HQ listing.
+- Review undercuts uses the pricing scope in Settings. Undercut listings appear first with a red highlight.
+- Dashboard auto-refresh is enabled by default while open. Choose an interval from 1 to 30 minutes or switch to manual review.

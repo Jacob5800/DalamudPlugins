@@ -34,6 +34,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
     public bool ShowDesynthesisList { get; set; }
+    public bool DashboardAutoRefresh { get; set; } = true;
+    public int DashboardRefreshMinutes { get; set; } = 1;
     public bool ShowUndercutNotifier { get; set; }
     public bool ShowAutomationList { get; set; }
     public bool ShowDontMarket { get; set; } = true;
@@ -208,6 +210,7 @@ public sealed class PluginConfig : IPluginConfiguration
         SniperThresholdFraction = double.IsFinite(SniperThresholdFraction)
             ? Math.Clamp(SniperThresholdFraction, 0.01, 1.0) : 0.910;
         SniperMinimumSales14Days = Math.Clamp(SniperMinimumSales14Days, 1, 500);
+        DashboardRefreshMinutes = Math.Clamp(DashboardRefreshMinutes, 1, 30);
         UndercutMarketScope = Math.Clamp(UndercutMarketScope, 0, 2);
         SniperHistoryDays = Math.Clamp(SniperHistoryDays, 0, 14);
         SniperMinimumItemPrice = Math.Clamp(SniperMinimumItemPrice, 1, 999_999_999);
