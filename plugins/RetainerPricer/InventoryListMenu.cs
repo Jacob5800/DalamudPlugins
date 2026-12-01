@@ -37,6 +37,11 @@ internal sealed class InventoryListMenu : IDisposable
         var id = item.BaseItemId;
         if (!eligibility.TryGetValue(id, out var capabilities)) return;
         var marketable = capabilities.Marketable && !item.IsCollectable && item.SpiritbondOrCollectability == 0;
+        if (marketable)
+        {
+            var lookupId = item.IsHq ? id + 1_000_000u : id;
+            args.AddMenuItem(new MenuItem { Name = "Price lookup", OnClicked = _ => SearchUniversalis?.Invoke(lookupId) });
+        }
         var vendorable = capabilities.Vendorable && !item.IsCollectable;
         var protectionsAvailable = ItemProtection.TryGetExcludedItemIds(bridge, config, out var protectedIds, out _, out _);
         var eligibleForSale = protectionsAvailable && !protectedIds.Contains(id);

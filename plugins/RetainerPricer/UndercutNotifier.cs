@@ -24,6 +24,8 @@ internal sealed class UndercutNotifier : IDisposable
     public bool Checking => pending is not null;
 
     public UndercutNotifier(UniversalisClient client, PluginConfig config) => (this.client, this.config) = (client, config);
+    public bool ReviewRequested { get; private set; }
+    public void RequestReview() { ReviewRequested = true; nextCheck = DateTimeOffset.MinValue; }
     public void Start() { ManualWatching = true; nextCheck = DateTimeOffset.MinValue; }
     public void Stop()
     {
@@ -65,8 +67,9 @@ internal sealed class UndercutNotifier : IDisposable
             var canceled = scanCancellation?.IsCancellationRequested == true;
             scanCancellation?.Dispose();
             scanCancellation = null;
-            if (Running && pendingWorld == currentWorld && !canceled)
+            if ((Running || ReviewRequested) && pendingWorld == currentWorld && !canceled)
             {
+                ReviewRequested = false;
                 Rows = result.Rows;
                 Status = result.Status;
                 var active = Rows.Select(Key).ToHashSet();
@@ -75,7 +78,7 @@ internal sealed class UndercutNotifier : IDisposable
                 alerted.UnionWith(active);
             }
         }
-        if (!Running || pending is not null || DateTimeOffset.UtcNow < nextCheck) return;
+        if ((!Running && !ReviewRequested) || pending is not null || DateTimeOffset.UtcNow < nextCheck) return;
         var snapshots = config.UniversalisRetainerListings.Values
             .Where(value => value.Listings.Count > 0 && value.WorldId == world.WorldId)
             .Select(value => new RetainerListingCache
@@ -83,7 +86,7 @@ internal sealed class UndercutNotifier : IDisposable
                 RetainerId = value.RetainerId, RetainerName = value.RetainerName, WorldId = value.WorldId,
                 RefreshedAt = value.RefreshedAt, Listings = value.Listings.ToList()
             }).ToArray();
-        if (snapshots.Length == 0) { Status = "No saved listings. Refresh all retainer listings first."; nextCheck = DateTimeOffset.UtcNow.AddSeconds(60); return; }
+        if (snapshots.Length == 0) { ReviewRequested = false; Rows = []; Status = "No saved listings. Refresh all retainer listings first."; nextCheck = DateTimeOffset.UtcNow.AddSeconds(60); return; }
         nextCheck = DateTimeOffset.UtcNow.AddSeconds(60);
         Status = "Checking selected market scope with Universalis…";
         pendingWorld = world.WorldId;
