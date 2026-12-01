@@ -922,7 +922,9 @@ public sealed unsafe class NativeMarketBridge : IDisposable
 
     private readonly Dictionary<ulong, (string Name, ushort Venture, long EndsAt, DateTimeOffset ChangedAt)> knownVentureTimers = [];
     public string VentureReadinessStatus { get; private set; } = "Waiting for retainer data.";
-    public IReadOnlyList<string> GetCompletedVentureNames()
+    public IReadOnlyList<string> GetCompletedVentureNames() => GetCompletedVentures().Select(v => v.Name).ToArray();
+
+    public IReadOnlyList<(ulong Id, long EndsAt, string Name)> GetCompletedVentures()
     {
         if (!player.IsLoaded || ventureAvailabilityCharacter != player.ContentId)
         {
@@ -956,7 +958,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         var serverTime = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.GetServerTime();
         var now = serverTime > 0 ? serverTime : DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         return availableVentureRetainers.Where(id => knownVentureTimers.TryGetValue(id, out var timer) &&
-            timer.Venture != 0 && timer.EndsAt > 0 && timer.EndsAt <= now).Select(id => knownVentureTimers[id].Name).ToArray();
+            timer.Venture != 0 && timer.EndsAt > 0 && timer.EndsAt <= now).Select(id => (id, knownVentureTimers[id].EndsAt, knownVentureTimers[id].Name)).ToArray();
     }
 
     public bool IsRetainerStillOnVenture(RetainerIdentity expected, DateTimeOffset now)
