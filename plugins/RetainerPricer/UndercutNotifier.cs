@@ -51,13 +51,15 @@ internal sealed class UndercutNotifier : IDisposable
     }
 
     // Called on the framework thread; only copied data is read by the async request worker.
-    public void Update(MarketWorld? world, bool paused, Action<UndercutRow> notify)
+    public void Update(MarketWorld? world, bool paused, Action<UndercutRow> notify, bool automationBusy = false)
     {
         if (disposed) return;
-        if (world is null || paused)
+        if (world is null || paused || automationBusy)
         {
             scanCancellation?.Cancel();
             nextCheck = DateTimeOffset.MinValue;
+            if (automationBusy && (Running || ReviewRequested))
+                Status = "Paused while automation is running. Checks resume afterwards.";
             return;
         }
         var scope = usePricingSettings ? (config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0) : config.UndercutMarketScope;
