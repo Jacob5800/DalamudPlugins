@@ -1,5 +1,7 @@
 # Consolidated Dalamud plugins
 
+- Read `AGENT-NOTES.md` before any release or version change. It holds the shared release checklist and hand-over log for every agent and person. Update its log when you release or leave something unverified.
+
 ## Canonical source and scope
 - This repository is the canonical source and release location for Portrait Atelier, Roll Knockout, Retainer Pricer, Workshoppa, Housing Timeout Reminder, and Tug of War.
 - Make plugin code, version, metadata, changelog, and release changes only in the matching `plugins/<PluginName>/` folder here.
