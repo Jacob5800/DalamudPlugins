@@ -555,7 +555,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Toggle() { if (!disposed) window.Toggle(); }
     private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message) { if (!disposed) submarines.NoteChat(message.Message.TextValue); }
-    private bool UndercutsPaused() => !config.ShowUndercutNotifier || config.HideUndercutInDuties &&
+    private bool UndercutsPaused() => (!config.ShowUndercutNotifier && !undercuts.ReviewRequested) || config.HideUndercutInDuties &&
         (condition[ConditionFlag.BoundByDuty] || condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]);
     private void Save()
     {

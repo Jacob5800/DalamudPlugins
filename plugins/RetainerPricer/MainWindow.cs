@@ -527,6 +527,7 @@ internal sealed class MainWindow : Window
         if (ImGui.BeginTabBar("##pricingTabs"))
         {
             if (ImGui.BeginTabItem("Price lookup", openPriceLookupTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Listings dashboard")) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Existing listings")) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Universalis lookup")) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
             if (config.ShowSniper && BeginColoredTab("Sniper", new Vector4(.46f,.26f,.68f,1))) { DrawTabContents(nameof(DrawSniper), DrawSniper); ImGui.EndTabItem(); }
@@ -1603,6 +1604,39 @@ internal sealed class MainWindow : Window
 
     internal string ItemName(uint id) => itemChoices.FirstOrDefault(item => item.ItemId == id)?.Name ?? $"Item #{id}";
 
+    private void DrawListingsDashboard()
+    {
+        var world = homeWorld();
+        if (world is null) return;
+        ImGui.BeginDisabled(UiBusy || ventures.IsRunning || vendor.IsRunning);
+        if (ImGui.Button("Refresh all retainer listings##dashboard")) dispatch(controller.SnapshotAllRetainerListings);
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(undercuts.Checking || undercuts.ReviewRequested);
+        if (ImGui.Button("Review undercuts")) undercuts.RequestReview();
+        ImGui.EndDisabled();
+        ImGui.TextWrapped(undercuts.Status);
+        if (!ImGui.BeginTable("##listingDashboard", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable)) return;
+        foreach (var column in new[] { "Retainer", "Item", "Quantity", "Unit price", "Cheaper competitor", "Snapshot" }) ImGui.TableSetupColumn(column);
+        ImGui.TableHeadersRow();
+        foreach (var snapshot in config.UniversalisRetainerListings.Values.Where(value => value.WorldId == world.WorldId))
+        foreach (var listing in snapshot.Listings)
+        {
+            var match = undercuts.Rows.FirstOrDefault(row => row.RetainerId == snapshot.RetainerId &&
+                row.Listing.ItemId == listing.ItemId && row.Listing.IsHq == listing.IsHq &&
+                row.Listing.Price == listing.Price && row.SnapshotAt == snapshot.RefreshedAt);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(snapshot.RetainerName);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{ItemName(listing.ItemId)} ({(listing.IsHq ? "HQ" : "NQ")})");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{listing.Quantity:N0}");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{listing.Price:N0}");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(match is null ? "—" : $"{match.LowestPrice:N0} · {match.CompetitorServer}");
+            if (match is not null && ImGui.IsItemHovered()) ImGui.SetTooltip($"Market data: {match.MarketAt.ToLocalTime():g}");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(snapshot.RefreshedAt.ToLocalTime().ToString("g"));
+        }
+        ImGui.EndTable();
+    }
+
     private void DrawUndercutNotifier()
     {
         ImGui.TextWrapped("Refresh all retainer listings at a summoning bell first. Start watching checks your saved prices against matching HQ/NQ listings in the selected World, Data Center or home-region scope every 60 seconds. Saved own-retainer IDs and listings with unknown owners are ignored. Universalis data and saved prices may be outdated; refresh snapshots after sales or repricing. This never changes a price.");
@@ -1703,6 +1737,7 @@ internal sealed class MainWindow : Window
         ImGui.TextWrapped("Quick guide: choose a pricing rule in Settings (match lowest, 1 gil, custom gil, or percentage with up to two decimal places), set your exclusions and optional batch sizes once, open a retainer's selling list, then choose the action you need.");
         ImGui.TextDisabled("Open this window with /retainerpricer, /retainer, or /rp.");
         ImGui.BulletText("Inventory right-click: green Add options for market lists, yellow Add options for vendor lists, and red Remove options manage Exceptions, Don't reprice, Batch selling, Retainer sale whitelist, and Don't vendor. Batch entries start at 10 per listing with no total limit; adjust them in Batch selling. Add options only appear when feasible for the selected stack; Remove remains available for saved entries. These lists apply to both HQ and NQ; Exceptions and saved gear-set protections still take priority.");
+        ImGui.BulletText("Listings dashboard: review saved listings and check for cheaper competitors. Right-click a marketable inventory item for Price lookup.");
         ImGui.BulletText("Undercut notifier: Sniper watching in the same World, Data Center or Region scope also runs these checks. The notifier alone never starts Sniper. Listing and batch-selling runs save the current retainer after confirmed new listings without starting watching. Refresh other retainers, then start independent watching to check Universalis prices in the selected scope every 60 seconds. Shows cheaper listings of the same quality and optional Echo messages once per item, quality, retainer and saved price during this plugin session. Pause and hide in duties is enabled by default. Saved listings and market data can be outdated, so refresh after sales or repricing. Unknown listing owners are skipped. Last recorded sale shows the latest same-quality sale within 45 days; hover for its date.");
         ImGui.BulletText("Listing-selector debugging writes market-row prices, quality/mannequin flags, ownership exclusions and the final pricing decision to the Dalamud log. Live comparisons exclude set-only offers, not ordinary individually purchasable listings. Stack sizes do not need to match. Pending pricing decisions automatically reopen and expand the window.");
         ImGui.Separator();
