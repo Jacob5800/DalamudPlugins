@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- Pending Retainer Pricer change: Marketboard ROI pauses during automation and cancels outstanding quotes. Release build passed. In-game verification pending.
 - 0.5.4.17: NQ price review covers cheaper live HQ offers when using NQ sale history or keeping the current asking price. Downloaded ZIP and stable feed verified. Discord delivery and in-game behavior remain unverified.
 
 - Release procedure clarified: after pulling, read both root instruction files before changing a version or releasing.

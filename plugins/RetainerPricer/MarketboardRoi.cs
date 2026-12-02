@@ -7,9 +7,9 @@ using System.Numerics;
 
 namespace RetainerPricer;
 
-internal sealed class MarketboardRoi(IGameGui gameGui, NativeMarketBridge bridge, UniversalisClient client, PluginConfig config) : IDisposable
+internal sealed class MarketboardRoi(IGameGui gameGui, NativeMarketBridge bridge, UniversalisClient client, PluginConfig config, Func<bool> automationBusy) : IDisposable
 {
-    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? requestCancellation;
     private Task<PriceSnapshot>? request;
     private (uint World, uint Item) requested;
     private PriceSnapshot? snapshot;
@@ -23,9 +23,18 @@ internal sealed class MarketboardRoi(IGameGui gameGui, NativeMarketBridge bridge
         if (disposed) return;
         if (request is { IsCompleted: true })
         {
-            if (request.IsCompletedSuccessfully) { snapshot = request.Result; status = ""; }
+            requestCancellation?.Dispose();
+            requestCancellation = null;
+            if (request.IsCanceled) nextRequest = default;
+            else if (request.IsCompletedSuccessfully) { snapshot = request.Result; status = ""; }
             else { _ = request.Exception; snapshot = null; status = "Home price unavailable"; }
             request = null;
+        }
+        if (automationBusy())
+        {
+            requestCancellation?.Cancel();
+            Diagnostics = "Marketboard ROI paused during automation.";
+            return;
         }
         if (!config.ShowMarketboardRoi) { Diagnostics = "Marketboard ROI disabled."; return; }
         var world = bridge.GetHomeWorld();
@@ -46,7 +55,8 @@ internal sealed class MarketboardRoi(IGameGui gameGui, NativeMarketBridge bridge
             requested = key;
             snapshot = null;
             status = "Loading home prices...";
-            request = client.FetchAsync(world.WorldId, id, lifetime.Token, cacheMinutes: 5);
+            requestCancellation = new CancellationTokenSource();
+            request = client.FetchAsync(world.WorldId, id, requestCancellation.Token, cacheMinutes: 5);
             nextRequest = now.AddSeconds(5);
         }
         var matching = requested == key && snapshot?.ItemId == id && snapshot.WorldId == world.WorldId;
@@ -95,5 +105,5 @@ internal sealed class MarketboardRoi(IGameGui gameGui, NativeMarketBridge bridge
         }
         Diagnostics = $"ROI: item={id}; list rows={list->ListLength}; listings={proxy->ListingCount}; visible={visible}; labels={shown}; native loading={proxy->WaitingForListings}; home prices={(matching ? "ready" : status)}";
     }
-    public void Dispose() { if (disposed) return; disposed = true; try { lifetime.Cancel(); } finally { lifetime.Dispose(); request = null; } }
+    public void Dispose() { if (disposed) return; disposed = true; try { requestCancellation?.Cancel(); } finally { requestCancellation?.Dispose(); request = null; } }
 }
