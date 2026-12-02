@@ -30,6 +30,7 @@ internal sealed class MainWindow : Window
     private readonly IReadOnlySet<uint> desynthesizableIds;
     private string profileName = "", selectedProfile = "", profileStatus = "";
     private string desynthesisSearch = "";
+    private string strifeNewName = "";
     private IReadOnlyList<uint> desynthesisSnapshot = [];
     private string desynthesisSnapshotStatus = "";
     internal MultiCharacterRun? MultiCharacters { get; set; }
@@ -1133,6 +1134,34 @@ internal sealed class MainWindow : Window
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Gil: 1–10,000. Percentage: 1–100%, up to two decimal places (for example 5.2%). Resulting prices round down to whole gil. Your minimum and price-drop review still apply.");
         }
         ImGui.TextDisabled($"Pricing rule: {PricingRuleName} · same-quality competing listings.");
+        var strifeCyan = new System.Numerics.Vector4(0.25f, 0.9f, 1f, 1f);
+        ImGui.PushStyleColor(ImGuiCol.Text, strifeCyan);
+        var strifePricing = config.StrifeMatchPricing;
+        if (ImGui.Checkbox("Strife: match lowest for listed retainers", ref strifePricing))
+        { config.StrifeMatchPricing = strifePricing; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retainers on this list always match the lowest competing listing instead of undercutting, whatever the pricing rule above is. Names must match the retainer name exactly (case ignored).");
+        if (config.StrifeMatchPricing)
+        {
+            ImGui.TextDisabled($"Strife retainers · {config.StrifeRetainerNames.Count}");
+            foreach (var strifeName in config.StrifeRetainerNames.ToArray())
+            {
+                ImGui.TextUnformatted(strifeName);
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"Remove##strife{strifeName}"))
+                { config.StrifeRetainerNames.Remove(strifeName); save(); }
+            }
+            ImGui.SetNextItemWidth(200);
+            var strifeEntered = ImGui.InputTextWithHint("##strifeNew", "Retainer name", ref strifeNewName, 64, ImGuiInputTextFlags.EnterReturnsTrue);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Add##strifeAdd") || strifeEntered)
+            {
+                config.StrifeRetainerNames.Add(strifeNewName);
+                config.Normalize();
+                strifeNewName = "";
+                save();
+            }
+        }
+        ImGui.PopStyleColor();
         ImGui.Separator();
         var minimum = config.MinimumPrice;
         ImGui.SetNextItemWidth(160);

@@ -79,6 +79,10 @@ public sealed class PluginConfig : IPluginConfiguration
     public PriceStrategy PriceStrategy { get; set; } = PriceStrategy.UndercutByOne;
     public int UndercutGilAmount { get; set; } = 1;
     public double UndercutPercentage { get; set; } = 1;
+    // "Strife" pricing: the named retainers always match the lowest listing, whatever the pricing rule is.
+    public bool StrifeMatchPricing { get; set; } = true;
+    public List<string> StrifeRetainerNames { get; set; } =
+        ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy"];
     public bool RunVentures { get; set; }
     public bool AutoRunVentures { get; set; } = false;
     public bool AutoUpdateExistingListings { get; set; }
@@ -169,6 +173,8 @@ public sealed class PluginConfig : IPluginConfiguration
         UndercutGilAmount = Math.Clamp(UndercutGilAmount, 1, 10_000);
         UndercutPercentage = double.IsFinite(UndercutPercentage)
             ? Math.Round(Math.Clamp(UndercutPercentage, 1, 100), 2) : 1;
+        StrifeRetainerNames = (StrifeRetainerNames ?? []).Select(name => (name ?? "").Trim())
+            .Where(name => name.Length is > 0 and <= 64).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         RetainerVentureJobOverrides = (RetainerVentureJobOverrides ?? [])
             .Where(pair => pair.Key != 0 && Enum.IsDefined(pair.Value) && pair.Value != RetainerVentureJob.Auto)
             .ToDictionary(pair => pair.Key, pair => pair.Value);

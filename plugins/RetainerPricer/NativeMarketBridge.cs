@@ -893,6 +893,21 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         return true;
     }
 
+    public string? RetainerNameById(ulong retainerId)
+    {
+        if (retainerId == 0 || !player.IsLoaded) return null;
+        var manager = RetainerManager.Instance();
+        if (manager == null || !manager->IsReady) return null;
+        var count = manager->GetRetainerCount();
+        if (count > 10) return null;
+        for (uint index = 0; index < count; index++)
+        {
+            var retainer = manager->GetRetainerBySortedIndex(index);
+            if (retainer != null && retainer->RetainerId == retainerId) return retainer->NameString;
+        }
+        return null;
+    }
+
     public IReadOnlySet<ulong> OwnRetainerIds()
     {
         return TryGetOwnRetainerIds(out var ids) ? ids : new HashSet<ulong>();
