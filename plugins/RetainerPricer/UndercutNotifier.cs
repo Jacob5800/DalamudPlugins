@@ -119,9 +119,12 @@ internal sealed class UndercutNotifier : IDisposable
         var rows = new List<UndercutRow>();
         var failed = 0;
         string? firstFailure = null;
+        var globalScope = marketScope;
         foreach (var id in snapshots.SelectMany(value => value.Listings).Select(value => value.ItemId).Distinct())
         {
             if (token.IsCancellationRequested) break;
+            // Items with their own price scope (Price lookup tab) override the shared scope when following Pricing settings.
+            marketScope = usePricingSettings ? config.PriceScopeFor(id) : globalScope;
             try
             {
                 var prices = usePricingSettings

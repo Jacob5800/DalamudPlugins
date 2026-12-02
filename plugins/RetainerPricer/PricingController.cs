@@ -204,10 +204,11 @@ internal sealed class PricingController : IDisposable
 
     private PriceCacheKey RunPriceKey(SellItem item)
     {
-        var scope = workSource == PriceSource.Local ? "world" : config.UseRegionPrices
-            ? $"region:{item.Session.DataCenterName}" : config.UseDataCenterPrices
+        var itemScope = config.PriceScopeFor(item.ItemId);
+        var scope = SourceFor(item.ItemId) == PriceSource.Local ? "world" : itemScope == 2
+            ? $"region:{item.Session.DataCenterName}" : itemScope == 1
             ? $"dc:{item.Session.DataCenterName}" : "world";
-        return new(item.Session.ContentId, item.Session.WorldId, item.ItemId, item.IsHq, workSource, scope);
+        return new(item.Session.ContentId, item.Session.WorldId, item.ItemId, item.IsHq, SourceFor(item.ItemId), scope);
     }
 
     private void RememberRunQuote(SellItem item, PriceSnapshot snapshot)
@@ -215,7 +216,7 @@ internal sealed class PricingController : IDisposable
         if (!CanReuseRunPrices || historyLookupFailed || !bridge.TryGetOwnRetainerIds(out var ownIds) ||
             !ownIds.Contains(item.Session.RetainerId)) return;
         liveObservations.Record(snapshot, item.ItemId, item.IsHq, ownIds);
-        var scope = snapshot.Source == PriceSource.Universalis && (config.UseDataCenterPrices || config.UseRegionPrices)
+        var scope = snapshot.Source == PriceSource.Universalis && config.PriceScopeFor(item.ItemId) != 0
             ? item.Session.DataCenterName : null;
         var result = PriceCalculator.Calculate(snapshot, item.ItemId, item.Session.WorldId, item.IsHq,
             ownIds, 1, DateTimeOffset.UtcNow, null, scope, requireRecentSale: false, allowSalesFallback: true);
@@ -224,7 +225,12 @@ internal sealed class PricingController : IDisposable
             runPrices.Remember(RunPriceKey(item), snapshot);
     }
 
-    private PriceSource workSource;
+    // Source chosen for the whole run. An item whose own price scope is Data Center or Region always uses Universalis,
+    // because live marketboard listings only cover the home world.
+    private PriceSource batchSource;
+    private PriceSource workSource => SourceFor(workingItem?.ItemId ?? 0);
+    private PriceSource SourceFor(uint itemId) =>
+        batchSource == PriceSource.Local && itemId != 0 && config.PriceScopeFor(itemId) != 0 ? PriceSource.Universalis : batchSource;
     private uint submittedPrice;
     private List<CarriedItemCandidate> batchCandidates = [];
     private HashSet<int> preListingSlots = [];
@@ -593,7 +599,7 @@ internal sealed class PricingController : IDisposable
     {
         if (Busy) return;
         if (item.ItemId == 0 || world.WorldId == 0) { Status = "Choose a valid item and wait for your home-world data."; return; }
-        if ((config.UseDataCenterPrices || config.UseRegionPrices) && string.IsNullOrWhiteSpace(world.DataCenterName))
+        if (config.PriceScopeFor(item.ItemId) != 0 && string.IsNullOrWhiteSpace(world.DataCenterName))
         { Status = "Could not identify your home world's Data Center. No price lookup was started."; return; }
         ResetRequest();
         manualTarget = new ManualQuoteTarget(item, isHq, world);
@@ -709,7 +715,7 @@ internal sealed class PricingController : IDisposable
         batchSoldQuantitiesByItemId.Clear();
         batchMaximumReachedItemIds.Clear();
         step = Step.Start;
-        workSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
+        batchSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
         approvedMateriaItem = null;
         work = Work.BatchListing;
         suppressAutoPriceUntilSellWindowCloses = false;
@@ -828,7 +834,7 @@ internal sealed class PricingController : IDisposable
         CurrentSnapshot = null;
         CurrentProposal = null;
         autoApply = fillAutomatically;
-        workSource = fillAutomatically
+        batchSource = fillAutomatically
             ? (config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local)
             : config.Source;
         ResetRequest();
@@ -840,6 +846,7 @@ internal sealed class PricingController : IDisposable
     private SellItem? vendorListing;
     private CarriedItemCandidate? vendorCarriedCandidate;
     private int vendorStage;
+    private bool vendorRetried;
     private DateTimeOffset vendorDeadline;
     private uint vendorBeforeTotal;
     private IReadOnlyList<CarriedItemCandidate> vendorBeforeInventory = [];
@@ -864,6 +871,7 @@ internal sealed class PricingController : IDisposable
         }
         if (!bridge.TryClosePriceWindows(item, out error)) { Status = error; return; }
         BelowVendorItem = null; belowVendorProceed = belowVendorSkip = null;
+        vendorRetried = false;
         vendorListing = item; vendorStage = item.IsExisting ? 1 : 5; vendorDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
         Status = item.IsExisting ? $"Withdrawing {item.Name} for the approved NPC sale..." : $"Closing the listing window before selling {item.Name} to the NPC...";
     }
@@ -871,7 +879,22 @@ internal sealed class PricingController : IDisposable
     {
         if (vendorListing is not { } item) return;
         if (bridge.IsSessionIdentityChanged(item.Session)) { Cancel("Retainer changed; approved vendor operation stopped."); return; }
-        if (now > vendorDeadline) { Cancel("Approved vendor operation timed out. Check inventory and listing before retrying; no automatic retry was sent."); return; }
+        if (now > vendorDeadline)
+        {
+            // One automatic retry (for example after a stray mouse click closed a window): step back to the stage that
+            // sends the action again. Each stage re-verifies the live inventory/listing, so nothing is sold twice.
+            if (!vendorRetried)
+            {
+                vendorRetried = true;
+                vendorStage = vendorStage switch { 6 => 5, 4 => 3, 3 => 1, 2 => 1, _ => vendorStage };
+                vendorDeadline = now.AddSeconds(15);
+                Status = $"Approved vendor operation for {item.Name} timed out; retrying once...";
+                bridge.LogAutomationDiagnostic($"Approved vendor operation timed out for item={item.ItemId}; retrying once at stage {vendorStage}.");
+                return;
+            }
+            Cancel("Approved vendor operation timed out again after one retry. Check inventory and listing before retrying.");
+            return;
+        }
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error)) { Cancel(error); return; }
         if (excluded.Contains(item.ItemId) || config.DontVendorItemIds.Contains(item.ItemId)) { Cancel("Item protection changed; vendor operation stopped."); return; }
         if (vendorStage == 5)
@@ -1211,7 +1234,7 @@ internal sealed class PricingController : IDisposable
         autoRetainerNextDialogueClick = DateTimeOffset.MinValue;
         autoRetainersCompleted = autoUnavailableRetainers = autoEmptyRetainers = 0;
         autoUpdated = autoAlreadyPriced = autoSkipped = 0;
-        workSource = PriceSource.Universalis;
+        batchSource = PriceSource.Universalis;
         autoUpdateStartedAt = DateTimeOffset.UtcNow;
         runVenturesAfterPriceUpdate = runVenturesAfter;
         work = Work.AutoUpdateAllRetainers;
@@ -1486,8 +1509,8 @@ internal sealed class PricingController : IDisposable
         if (Rows.Count == 0) SavePricingListingSnapshot(active, listings);
         session = active;
         step = Step.Start;
-        workSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
-        if (workSource == PriceSource.Local && bridge.LocalAvailabilityError is { } localError)
+        batchSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
+        if (batchSource == PriceSource.Local && bridge.LocalAvailabilityError is { } localError)
         { error = localError; return false; }
         error = string.Empty;
         return true;
@@ -1864,8 +1887,8 @@ internal sealed class PricingController : IDisposable
             deadline = now.AddSeconds(25);
             quoteTask = universalis.FetchAsync(manualTarget.World.WorldId, manualTarget.Item.ItemId,
                 cancellation.Token, config.UniversalisCacheMinutes,
-                config.UseDataCenterPrices || config.UseRegionPrices ? manualTarget.World.DataCenterName : null,
-                config.UseRegionPrices);
+                config.PriceScopeFor(manualTarget.Item.ItemId) != 0 ? manualTarget.World.DataCenterName : null,
+                config.PriceScopeFor(manualTarget.Item.ItemId) == 2);
             step = Step.Quote;
         }
         if (quoteTask is { IsCompleted: true } task)
@@ -1881,7 +1904,7 @@ internal sealed class PricingController : IDisposable
             var hasOwnRetainerIds = bridge.TryGetOwnRetainerIds(out var ownRetainerIds);
             ManualProposal = Calculate(ManualSnapshot, manualTarget.Item.ItemId, manualTarget.World.WorldId,
                 manualTarget.IsHq, ownRetainerIds,
-                config.UseDataCenterPrices || config.UseRegionPrices ? manualTarget.World.DataCenterName : null);
+                config.PriceScopeFor(manualTarget.Item.ItemId) != 0 ? manualTarget.World.DataCenterName : null);
             if (!hasOwnRetainerIds)
                 ManualQuoteWarning = "Your retainer IDs have not loaded, so this read-only quote may include your own listing. Open any retainer list before relying on the suggested price.";
             else if (!ManualProposal.CanApply && ManualProposal.Error?.Contains("did not include its retainer ID", StringComparison.OrdinalIgnoreCase) == true)
@@ -2799,12 +2822,13 @@ internal sealed class PricingController : IDisposable
         if (RunSummary is { } activeSummary) activeSummary.PriceChecks++;
         if (workSource == PriceSource.Universalis)
         {
-            if ((config.UseDataCenterPrices || config.UseRegionPrices) && string.IsNullOrWhiteSpace(item.Session.DataCenterName))
+            var itemScope = config.PriceScopeFor(item.ItemId);
+            if (itemScope != 0 && string.IsNullOrWhiteSpace(item.Session.DataCenterName))
             { error = "Could not identify your home world's Data Center. No price lookup was started."; return false; }
             quoteTask = universalis.FetchAsync(item.Session.WorldId, item.ItemId,
                 cancellation.Token, config.UniversalisCacheMinutes,
-                config.UseDataCenterPrices || config.UseRegionPrices ? item.Session.DataCenterName : null,
-                config.UseRegionPrices);
+                itemScope != 0 ? item.Session.DataCenterName : null,
+                itemScope == 2);
         }
         else
         {
@@ -2908,7 +2932,7 @@ internal sealed class PricingController : IDisposable
         if (!bridge.TryGetOwnRetainerIds(out var ownIds) || !ownIds.Contains(item.Session.RetainerId))
             return new PriceProposal(0, 0, 0, "Your retainer ownership list is not ready. No price was applied; reopen the retainer list and retry.");
         var proposal = Calculate(snapshot, item.ItemId, item.Session.WorldId, item.IsHq, ownIds,
-            snapshot.Source == PriceSource.Universalis && (config.UseDataCenterPrices || config.UseRegionPrices)
+            snapshot.Source == PriceSource.Universalis && config.PriceScopeFor(item.ItemId) != 0
                 ? item.Session.DataCenterName : null,
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
             checkThinMarket: true, currentPrice: item.IsExisting ? item.CurrentPrice : null,

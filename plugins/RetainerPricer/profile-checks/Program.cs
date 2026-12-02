@@ -78,7 +78,8 @@ Check(match.CanApply && match.Rejection == PriceRejection.None, "allowed matchin
     Check(PriceCalculator.Calculate(Mixed(5000,3000),42,74,true,mine,1,clock,null).CheaperHqPrice is null, "high quality items are never compared upward");
     Check(PriceCalculator.Calculate(Mixed(5000,3000,77),42,74,false,mine,1,clock,null).CheaperHqPrice is null, "own high-quality listings are ignored");
     Check(PriceCalculator.Calculate(Mixed(5000,3000,98,true),42,74,false,mine,1,clock,null).CheaperHqPrice is null, "mannequin high-quality listings are ignored");
-    Check(PriceCalculator.Calculate(Mixed(5000,3000),42,74,false,mine,3500,clock,null).CheaperHqPrice == 3500, "the HQ-based price respects the minimum price");
+    Check(PriceCalculator.Calculate(Mixed(5000,3000),42,74,false,mine,3000,clock,null).CheaperHqPrice == 3000, "the HQ-based price is raised to the minimum price");
+    Check(PriceCalculator.Calculate(Mixed(5000,3000),42,74,false,mine,3500,clock,null).CheaperHqPrice is null, "no HQ-based price is offered when the minimum is above the cheapest HQ listing");
 }
 Check(BelowVendorPolicy.RequiresReview(false,0,799,1000), "new listing warns below vendor example");
 Check(BelowVendorPolicy.RequiresReview(false,0,800,1000), "matching below-vendor price warns");
