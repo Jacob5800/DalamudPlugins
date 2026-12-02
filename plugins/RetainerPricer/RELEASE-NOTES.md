@@ -1,3 +1,3 @@
-## 0.5.4.17
+## 0.5.4.19
 
-- Review NQ prices against cheaper live HQ offers, including when pricing from NQ sale history or keeping the current asking price.
+- Marketboard ROI pauses during automation and resumes when the run ends.
