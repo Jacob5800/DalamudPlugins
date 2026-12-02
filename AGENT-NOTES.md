@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.26: default Strife retainer list extended (config version 19 adds the new names once to existing lists). Changelog is deliberately vague about names. Not tested in game.
 - 0.5.4.25: Strife tab (`DrawStrife`, shown only while `StrifeMatchPricing` is on). Manifest `Changelog` holds ONLY the current version's section: Discord posts that whole field, and 0.5.4.22 to 0.5.4.24 wrongly stacked older sections into it. Not tested in game.
 - 0.5.4.24: Strife pricing is off by default; config version 18 switches `StrifeMatchPricing` off once for existing settings. Not tested in game.
 - 0.5.4.23: Strife stock warning (submarine part with 5+ listed asks skip/continue; `IsSubmarinePartItem` = "-class" name + SubmarinePart row) and automatic all-retainer snapshot before `ListNewItemsAllRetainers` (`strifeListAfterSnapshot`), both only with `StrifeMatchPricing` on. Not tested in game; no unit checks; the chained snapshot-to-listing start and the "+" part names are the unverified parts.
