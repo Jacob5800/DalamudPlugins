@@ -1,3 +1,3 @@
-## 0.5.4.24
+## 0.5.4.25
 
-- Strife pricing is now off by default (existing settings are switched off once); tick it in Settings to use it.
+- New Strife tab (shown while Strife is on): tick your retainers to match the lowest price, add names by hand, and refresh listed counts. The Settings page only keeps the Strife toggle.

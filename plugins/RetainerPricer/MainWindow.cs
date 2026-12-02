@@ -31,6 +31,7 @@ internal sealed class MainWindow : Window
     private string profileName = "", selectedProfile = "", profileStatus = "";
     private string desynthesisSearch = "";
     private string strifeNewName = "";
+    private static readonly System.Numerics.Vector4 StrifeCyan = new(0.25f, 0.9f, 1f, 1f);
     private IReadOnlyList<uint> desynthesisSnapshot = [];
     private string desynthesisSnapshotStatus = "";
     internal MultiCharacterRun? MultiCharacters { get; set; }
@@ -556,6 +557,13 @@ internal sealed class MainWindow : Window
             if (config.ShowSniper && BeginColoredTab("Buy list", new Vector4(.46f,.26f,.68f,1), openBuyListTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openBuyListTab = false; DrawTabContents(nameof(DrawBuyList), DrawBuyList); ImGui.EndTabItem(); }
             if (config.ShowUndercutNotifier && ImGui.BeginTabItem("Undercut notifier")) { DrawTabContents(nameof(DrawUndercutNotifier), DrawUndercutNotifier); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Exceptions")) { DrawTabContents(nameof(DrawExceptions), DrawExceptions); ImGui.EndTabItem(); }
+            if (config.StrifeMatchPricing)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
+                var strifeTab = ImGui.BeginTabItem("Strife");
+                ImGui.PopStyleColor();
+                if (strifeTab) { DrawTabContents(nameof(DrawStrife), DrawStrife); ImGui.EndTabItem(); }
+            }
             if (config.ShowDontMarket && ImGui.BeginTabItem("Don't market")) { DrawTabContents(nameof(DrawDontMarket), DrawDontMarket); ImGui.EndTabItem(); }
             if (config.ShowDontReprice && ImGui.BeginTabItem("Don't reprice")) { DrawTabContents(nameof(DrawNoReprice), DrawNoReprice); ImGui.EndTabItem(); }
             if (config.ShowBatchSelling && ImGui.BeginTabItem("Batch selling")) { DrawTabContents(nameof(DrawBatchSelling), DrawBatchSelling); ImGui.EndTabItem(); }
@@ -1151,43 +1159,12 @@ internal sealed class MainWindow : Window
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Gil: 1–10,000. Percentage: 1–100%, up to two decimal places (for example 5.2%). Resulting prices round down to whole gil. Your minimum and price-drop review still apply.");
         }
         ImGui.TextDisabled($"Pricing rule: {PricingRuleName} · same-quality competing listings.");
-        var strifeCyan = new System.Numerics.Vector4(0.25f, 0.9f, 1f, 1f);
-        ImGui.PushStyleColor(ImGuiCol.Text, strifeCyan);
         var strifePricing = config.StrifeMatchPricing;
+        ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
         if (ImGui.Checkbox("Strife: match lowest for listed retainers", ref strifePricing))
         { config.StrifeMatchPricing = strifePricing; save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retainers on this list always match the lowest competing listing instead of undercutting, whatever the pricing rule above is. Names must match the retainer name exactly (case ignored).");
-        if (config.StrifeMatchPricing)
-        {
-            var oldestSnapshot = controller.OldestListingSnapshotAt;
-            ImGui.TextUnformatted(oldestSnapshot is { } oldest
-                ? $"Listed-item counts last refreshed: {oldest.LocalDateTime:g} (oldest retainer)"
-                : "Listed-item counts: no retainer snapshot yet");
-            ImGui.BeginDisabled(UiBusy || controller.Busy);
-            if (ImGui.SmallButton("Refresh listed counts (snapshot all retainers)##strifeRefresh"))
-                controller.SnapshotAllRetainerListings();
-            ImGui.EndDisabled();
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the retainer picker or a retainer's selling list first. Reads every retainer's current listings so the \"already listed 5\" warning counts correctly.");
-            ImGui.TextDisabled($"Strife retainers · {config.StrifeRetainerNames.Count}");
-            foreach (var strifeName in config.StrifeRetainerNames.ToArray())
-            {
-                ImGui.TextUnformatted(strifeName);
-                ImGui.SameLine();
-                if (ImGui.SmallButton($"Remove##strife{strifeName}"))
-                { config.StrifeRetainerNames.Remove(strifeName); save(); }
-            }
-            ImGui.SetNextItemWidth(200);
-            var strifeEntered = ImGui.InputTextWithHint("##strifeNew", "Retainer name", ref strifeNewName, 64, ImGuiInputTextFlags.EnterReturnsTrue);
-            ImGui.SameLine();
-            if (ImGui.SmallButton("Add##strifeAdd") || strifeEntered)
-            {
-                config.StrifeRetainerNames.Add(strifeNewName);
-                config.Normalize();
-                strifeNewName = "";
-                save();
-            }
-        }
         ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retainers on the Strife tab always match the lowest competing listing instead of undercutting, whatever the pricing rule above is. Turning this on shows the Strife tab.");
         ImGui.Separator();
         var minimum = config.MinimumPrice;
         ImGui.SetNextItemWidth(160);
@@ -3251,6 +3228,62 @@ internal sealed class MainWindow : Window
         exceptionBulkAddMessage = itemIds.Count == 0
             ? $"No {source} items to add."
             : $"Added {newItemIds.Count} {source} item(s); {itemIds.Count - newItemIds.Count} were already excluded.";
+    }
+
+    private void DrawStrife()
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
+        ImGui.TextWrapped("Retainers ticked here always match the lowest competing listing instead of undercutting, whatever the pricing rule is. Submarine parts you already have 5 or more of listed ask before listing more.");
+        var known = controller.KnownRetainerNames();
+        var chosen = config.StrifeRetainerNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ImGui.TextUnformatted($"Your retainers · {chosen.Count(name => known.Contains(name, StringComparer.OrdinalIgnoreCase))} of {known.Count} on the Strife list");
+        foreach (var name in known)
+        {
+            var on = chosen.Contains(name);
+            if (ImGui.Checkbox($"{name}##strifeRetainer", ref on))
+            {
+                if (on) config.StrifeRetainerNames.Add(name);
+                else config.StrifeRetainerNames.RemoveAll(existing => string.Equals(existing, name, StringComparison.OrdinalIgnoreCase));
+                config.Normalize();
+                save();
+            }
+        }
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Add a name that is not listed above");
+        ImGui.SetNextItemWidth(220);
+        var entered = ImGui.InputTextWithHint("##strifeNew", "Retainer name", ref strifeNewName, 64, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        if ((ImGui.Button("Add##strifeAdd") || entered) && strifeNewName.Trim().Length > 0)
+        {
+            config.StrifeRetainerNames.Add(strifeNewName);
+            config.Normalize();
+            strifeNewName = "";
+            save();
+        }
+        var extra = config.StrifeRetainerNames.Where(name => !known.Contains(name, StringComparer.OrdinalIgnoreCase)).ToArray();
+        if (extra.Length > 0)
+        {
+            ImGui.Spacing();
+            ImGui.TextUnformatted("On the list but not one of your current retainers");
+            foreach (var name in extra)
+            {
+                ImGui.TextUnformatted(name);
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"Remove##strifeExtra{name}"))
+                { config.StrifeRetainerNames.Remove(name); save(); }
+            }
+        }
+        ImGui.Separator();
+        var oldestSnapshot = controller.OldestListingSnapshotAt;
+        ImGui.TextUnformatted(oldestSnapshot is { } oldest
+            ? $"Listed-item counts last refreshed: {oldest.LocalDateTime:g} (oldest retainer)"
+            : "Listed-item counts: no retainer snapshot yet");
+        ImGui.BeginDisabled(UiBusy || controller.Busy);
+        if (ImGui.Button("Refresh listed counts (snapshot all retainers)##strifeRefresh"))
+            controller.SnapshotAllRetainerListings();
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the retainer picker or a retainer's selling list first. Listing across all retainers does this automatically while Strife is on.");
+        ImGui.PopStyleColor();
     }
 
     private void DrawNoReprice()
