@@ -37,7 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
-- 0.5.4.17: NQ price review covers cheaper live HQ offers when using NQ sale history or keeping the current asking price. Package, feed, Discord delivery, and in-game behavior await verification.
+- 0.5.4.17: NQ price review covers cheaper live HQ offers when using NQ sale history or keeping the current asking price. Downloaded ZIP and stable feed verified. Discord delivery and in-game behavior remain unverified.
 
 - Release procedure clarified: after pulling, read both root instruction files before changing a version or releasing.
 - 0.5.4.16: on World scope the undercut views (Review undercuts, alerts) prefer a live marketboard check made by automation (LiveMarketObservations, in memory only, 6 h) over Universalis. Not tested in game; the UndercutNotifier scan itself has no unit check.
