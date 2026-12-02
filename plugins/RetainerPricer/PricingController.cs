@@ -262,6 +262,15 @@ internal sealed class PricingController : IDisposable
             if (listedItemId == itemId && retainerId != currentRetainerId && !seen.Contains(retainerId)) count += listed;
         return (int)Math.Min(count, int.MaxValue);
     }
+    // Your retainers by name: the live roster when the game has it, otherwise the saved snapshots.
+    public IReadOnlyList<string> KnownRetainerNames()
+    {
+        var names = bridge.TryGetOwnRetainers(out var live) && live.Count > 0
+            ? live.Select(retainer => retainer.Name)
+            : config.UniversalisRetainerListings.Values.Select(cache => cache.RetainerName);
+        return names.Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
     public DateTimeOffset? OldestListingSnapshotAt =>
         config.UniversalisRetainerListings.Count == 0 ? null : config.UniversalisRetainerListings.Values.Min(cache => cache.RefreshedAt);
     private readonly Dictionary<(uint ItemId, bool Hq), LargeStackListingPlan> largeStackPlans = [];
