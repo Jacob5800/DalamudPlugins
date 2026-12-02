@@ -37,7 +37,8 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
-- 0.5.4.20: Repricing refreshes Listings dashboard snapshots, including unchanged prices. Package, feed, Discord delivery, and in-game behavior await verification.
+- 0.5.4.21: Eligible 1-gil offers can trigger NPC sale review. Package and stable feed verification pending. In-game behavior and Discord delivery unverified.
+- 0.5.4.20: Repricing refreshes Listings dashboard snapshots, including unchanged prices. Downloaded ZIP and stable feed verified. Discord delivery and in-game behavior remain unverified.
 - 0.5.4.19: Marketboard ROI pauses during automation. Downloaded ZIP and stable feed verified. Discord delivery and in-game behavior remain unverified. The 0.5.4.18 tag had mismatched version metadata.
 - 0.5.4.17: NQ price review covers cheaper live HQ offers when using NQ sale history or keeping the current asking price. Downloaded ZIP and stable feed verified. Discord delivery and in-game behavior remain unverified.
 

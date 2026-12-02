@@ -1,3 +1,7 @@
+## 0.5.4.21
+
+- Offer Sell to NPC in price review when a 1-gil competitor blocks undercutting and the NPC pays more.
+
 ## 0.5.4.20
 
 - Repricing refreshes saved asking prices in the Listings dashboard, including when listings are already at target.
