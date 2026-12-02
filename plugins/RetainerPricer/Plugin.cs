@@ -93,7 +93,7 @@ public sealed class Plugin : IDalamudPlugin
         serverInfoBarEntry.OnClick = _ => Toggle();
         serverInfoBarEntry.Shown = config.ShowServerInfoBarButton;
         bridge = new NativeMarketBridge(gameGui, data, player, clientState, condition, addons, interop, sigScanner, log);
-        marketboardRoi = new MarketboardRoi(gameGui, bridge, universalis, config);
+        marketboardRoi = new MarketboardRoi(gameGui, bridge, universalis, config, AutomationBusy);
         var itemSheet = data.GetExcelSheet<Item>();
         var itemChoices = itemSheet
             .Select(item => new ItemChoice(item.RowId, item.Name.ToString()))
