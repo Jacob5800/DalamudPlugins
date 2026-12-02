@@ -25,7 +25,8 @@ public static class PriceCalculator
         string? dataCenterName = null,
         PriceStrategy strategy = PriceStrategy.UndercutByOne,
         int undercutGilAmount = 1, double undercutPercentage = 1,
-        bool requireRecentSale = true, bool allowSalesFallback = false, bool checkThinMarket = false)
+        bool requireRecentSale = true, bool allowSalesFallback = false, bool checkThinMarket = false,
+        uint? currentPrice = null, bool allowIncrease = true)
     {
         static PriceProposal Fail(string message, uint lowest = 0, int count = 0, uint? salesMedian = null, PriceRejection rejection = PriceRejection.None)
             => new(lowest, 0, count, message, salesMedian, Rejection: rejection);
@@ -76,6 +77,23 @@ public static class PriceCalculator
             matches++;
         }
 
+        uint Price(uint from) => strategy switch
+        {
+            PriceStrategy.MatchLowest => from,
+            PriceStrategy.UndercutByAmount => (uint)Math.Max(1L, (long)from - Math.Clamp(undercutGilAmount, 1, 10_000)),
+            PriceStrategy.UndercutByPercentage => (uint)Math.Max(1m, decimal.Floor((decimal)from *
+                (100m - (decimal)(double.IsFinite(undercutPercentage) ? Math.Clamp(undercutPercentage, 1, 100) : 1)) / 100m)),
+            _ => from - 1
+        };
+        var floor = Math.Max(1u, minimumPrice);
+        PriceProposal CompareHq(PriceProposal proposal)
+        {
+            var nqPrice = proposal.CanApply && (allowIncrease || currentPrice is null || proposal.SuggestedPrice <= currentPrice)
+                ? proposal.SuggestedPrice : currentPrice ?? proposal.SuggestedPrice;
+            if (lowestHq == uint.MaxValue || nqPrice <= lowestHq || floor > lowestHq) return proposal;
+            var alternative = lowestHq == 1 ? 1u : Math.Max(floor, Price(lowestHq));
+            return proposal with { CheaperHqPrice = alternative };
+        }
         uint? salesMedian = null;
         var matchingSales = 0;
         var unusualHistory = false;
@@ -93,43 +111,35 @@ public static class PriceCalculator
             }
         }
         if (matches == 0 && allowSalesFallback && matchingSales < 3)
-            return new(0, 0, 0, $"Only {matchingSales} matching-quality sales in the last 45 days. Choose a price or skip this item.",
-                salesMedian, Rejection: PriceRejection.InsufficientHistory, MatchingSales: matchingSales);
+            return CompareHq(new PriceProposal(0, 0, 0, $"Only {matchingSales} matching-quality sales in the last 45 days. Choose a price or skip this item.",
+                salesMedian, Rejection: PriceRejection.InsufficientHistory, MatchingSales: matchingSales));
         var usedSalesFallback = matches == 0 && allowSalesFallback && salesMedian.HasValue;
         if (usedSalesFallback) lowest = salesMedian!.Value;
         if (matches == 0 && !usedSalesFallback)
         {
             if (snapshot.Source == PriceSource.Universalis)
-                return Fail(salesMedian is { } median
+                return CompareHq(Fail(salesMedian is { } median
                     ? $"No competing listings of the same quality. Price unchanged; 45-day sales median {median:N0} gil is reference only."
-                    : "No competing listings of the same quality or matching sales in the last 45 days. No price will be applied.", salesMedian: salesMedian);
-            return Fail("No competing listings of the same quality were found. No automatic price was applied.");
+                    : "No competing listings of the same quality or matching sales in the last 45 days. No price will be applied.", salesMedian: salesMedian));
+            return CompareHq(Fail("No competing listings of the same quality were found. No automatic price was applied."));
         }
         if (requireRecentSale && snapshot.Source == PriceSource.Universalis && !hasRecentSale)
-            return Fail("Universalis has no sale history for this item in the last 45 days. No price will be applied.", lowest, matches);
+            return CompareHq(Fail("Universalis has no sale history for this item in the last 45 days. No price will be applied.", lowest, matches));
         if (strategy != PriceStrategy.MatchLowest && lowest == 1)
-            return Fail("The lowest competing price is already 1 gil and cannot be undercut.", lowest, matches, rejection: PriceRejection.CannotUndercutOneGil);
+            return CompareHq(Fail("The lowest competing price is already 1 gil and cannot be undercut.", lowest, matches, rejection: PriceRejection.CannotUndercutOneGil));
 
-        uint Price(uint from) => strategy switch
-        {
-            PriceStrategy.MatchLowest => from,
-            PriceStrategy.UndercutByAmount => (uint)Math.Max(1L, (long)from - Math.Clamp(undercutGilAmount, 1, 10_000)),
-            PriceStrategy.UndercutByPercentage => (uint)Math.Max(1m, decimal.Floor((decimal)from *
-                (100m - (decimal)(double.IsFinite(undercutPercentage) ? Math.Clamp(undercutPercentage, 1, 100) : 1)) / 100m)),
-            _ => from - 1
-        };
         var suggested = Price(lowest);
-        var floor = Math.Max(1u, minimumPrice);
+
         if (suggested < floor)
-            return Fail($"The selected pricing rule would go below your minimum of {floor:N0} gil. No price will be applied.", lowest, matches, rejection: PriceRejection.BelowMinimum);
+            return CompareHq(Fail($"The selected pricing rule would go below your minimum of {floor:N0} gil. No price will be applied.", lowest, matches, rejection: PriceRejection.BelowMinimum));
 
         if (usedSalesFallback && salesMedian is { } medianPrice &&
             (unusualHistory || (ulong)suggested * 4 < medianPrice || (ulong)suggested > (ulong)medianPrice * 5))
-            return new(lowest, suggested, matches,
+            return CompareHq(new PriceProposal(lowest, suggested, matches,
                 unusualHistory
                     ? "Recent sale history contains prices below 25% or above 5x its median. Approve a price or skip this item."
                     : "The proposed price is below 25% or above 5x the recent sales median. Approve a price or skip this item.",
-                salesMedian, usedSalesFallback, PriceRejection.UnusualHistoryPrice, matchingSales);
+                salesMedian, usedSalesFallback, PriceRejection.UnusualHistoryPrice, matchingSales));
         if (checkThinMarket && !usedSalesFallback && matches <= ThinMarketListings)
         {
             string? doubt = null;
@@ -141,11 +151,8 @@ public static class PriceCalculator
             else if (suggested >= UnverifiedHighPrice)
                 doubt = $"Only {matches} competing listing(s) and too few recent sales to confirm {suggested:N0} gil. Approve a price or skip this item.";
             if (doubt is not null)
-                return new(lowest, suggested, matches, doubt, salesMedian, false, PriceRejection.FarAboveSales, matchingSales);
+                return CompareHq(new PriceProposal(lowest, suggested, matches, doubt, salesMedian, false, PriceRejection.FarAboveSales, matchingSales));
         }
-        // The same rule applied to the cheapest high-quality listing, offered when the normal-quality price would be higher.
-        uint? cheaperHq = !isHq && lowestHq != uint.MaxValue && suggested > lowestHq && lowestHq > 1 ? Math.Max(floor, Price(lowestHq)) : null;
-        if (cheaperHq is { } hqPrice && hqPrice >= suggested) cheaperHq = null;
-        return new(lowest, suggested, matches, null, salesMedian, usedSalesFallback, MatchingSales: matchingSales, CheaperHqPrice: cheaperHq);
+        return CompareHq(new PriceProposal(lowest, suggested, matches, null, salesMedian, usedSalesFallback, MatchingSales: matchingSales));
     }
 }
