@@ -2841,7 +2841,8 @@ internal sealed class PricingController : IDisposable
                 ? item.Session.DataCenterName : null,
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
             checkThinMarket: true, currentPrice: item.IsExisting ? item.CurrentPrice : null,
-            allowIncrease: config.AllowListingPriceIncreases is not false);
+            allowIncrease: config.AllowListingPriceIncreases is not false,
+            strategy: IsStrifeRetainer(item.Session.RetainerId) ? PriceStrategy.MatchLowest : null);
         if (config.DebugListingSelector &&
             (!ReferenceEquals(lastDiagnosticSnapshot, snapshot) || lastDiagnosticDialog != item.DialogGeneration))
         {
@@ -2881,12 +2882,17 @@ internal sealed class PricingController : IDisposable
 
     private PriceProposal Calculate(PriceSnapshot snapshot, uint itemId, uint worldId, bool isHq,
         IReadOnlySet<ulong> ownRetainerIds, string? dataCenterName = null, bool allowSalesFallback = false, bool checkThinMarket = false,
-        uint? currentPrice = null, bool allowIncrease = true)
+        uint? currentPrice = null, bool allowIncrease = true, PriceStrategy? strategy = null)
         => PriceCalculator.Calculate(snapshot, itemId, worldId, isHq, ownRetainerIds, (uint)config.MinimumPrice,
             DateTimeOffset.UtcNow, config.UseMaximumPriceAge ? TimeSpan.FromMinutes(config.MaximumAgeMinutes) : null,
-            dataCenterName, config.PriceStrategy, config.UndercutGilAmount, config.UndercutPercentage,
+            dataCenterName, strategy ?? config.PriceStrategy, config.UndercutGilAmount, config.UndercutPercentage,
             requireRecentSale: false, allowSalesFallback: allowSalesFallback, checkThinMarket: checkThinMarket,
             currentPrice: currentPrice, allowIncrease: allowIncrease);
+
+    // Strife pricing: listed retainers match the lowest competing price instead of undercutting, whatever the pricing rule is.
+    private bool IsStrifeRetainer(ulong retainerId)
+        => config.StrifeMatchPricing && bridge.RetainerNameById(retainerId) is { } name &&
+           config.StrifeRetainerNames.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     private bool IsNoReprice(uint itemId) => config.NoRepriceItemIds.Contains(itemId);
 

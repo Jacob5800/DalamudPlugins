@@ -1,3 +1,3 @@
-## 0.5.4.21
+## 0.5.4.22
 
-- Offer Sell to NPC in price review when a 1-gil competitor blocks undercutting and the NPC pays more.
+- Strife pricing: a new setting lets listed retainers (editable list, cyan in Settings) always match the lowest listing instead of undercutting.

@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.21",
+  "AssemblyVersion": "0.5.4.22",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.21\n\n- Offer Sell to NPC in price review when a 1-gil competitor blocks undercutting and the NPC pays more.",
+  "Changelog": "## 0.5.4.22\n\n- Strife pricing: a new setting lets listed retainers (editable list, cyan in Settings) always match the lowest listing instead of undercutting.\n\n## 0.5.4.21\n\n- Offer Sell to NPC in price review when a 1-gil competitor blocks undercutting and the NPC pays more.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
