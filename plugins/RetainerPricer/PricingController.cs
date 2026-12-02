@@ -1423,6 +1423,7 @@ internal sealed class PricingController : IDisposable
         Rows.AddRange(listings.Where(item => marketableItemIds.Contains(item.ItemId) && !excludedItemIds.Contains(item.ItemId) && !IsNoReprice(item.ItemId))
             .Select(item => new PriceRow(item, autoRetainers.FirstOrDefault(retainer => retainer.RetainerId == active.RetainerId)?.Name
                 ?? config.UniversalisRetainerListings.GetValueOrDefault(active.RetainerId)?.RetainerName ?? $"#{active.RetainerId}")));
+        if (Rows.Count == 0) SavePricingListingSnapshot(active, listings);
         session = active;
         step = Step.Start;
         workSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
@@ -1938,6 +1939,13 @@ internal sealed class PricingController : IDisposable
         }
     }
 
+    private void SavePricingListingSnapshot(MarketSession active, IReadOnlyList<SellItem> listings)
+    {
+        if (!bridge.TryGetOwnRetainers(out var retainers)) return;
+        var retainer = retainers.FirstOrDefault(candidate => candidate.RetainerId == active.RetainerId);
+        if (retainer is not null) RefreshRetainerListingCache(retainer, active, listings);
+    }
+
     private void TickScan(DateTimeOffset now)
     {
         if (index >= Rows.Count)
@@ -1947,6 +1955,15 @@ internal sealed class PricingController : IDisposable
                 WaitingForPriceReviews = true;
                 Status = $"Review {priceReviews.Count(entry => !entry.Decided)} pending price decision(s) for this retainer.";
                 return;
+            }
+            if (session is { } scanned && bridge.TryGetSession(out var active, out _) &&
+                active.RetainerId == scanned.RetainerId && active.ContentId == scanned.ContentId &&
+                active.WorldId == scanned.WorldId)
+            {
+                var listings = bridge.ReadExistingListings(out var snapshotError);
+                if (snapshotError.Length == 0 && listings.All(item => item.Session.RetainerId == scanned.RetainerId &&
+                    item.Session.ContentId == scanned.ContentId && item.Session.WorldId == scanned.WorldId))
+                    SavePricingListingSnapshot(active, listings);
             }
             var updated = Rows.Count(row => row.Status == "Updated");
             var unchanged = Rows.Count(row => row.Status == "Already priced");

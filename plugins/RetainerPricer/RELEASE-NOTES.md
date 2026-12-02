@@ -1,3 +1,3 @@
-## 0.5.4.19
+## 0.5.4.20
 
-- Marketboard ROI pauses during automation and resumes when the run ends.
+- Repricing refreshes saved asking prices in the Listings dashboard, including when listings are already at target.
