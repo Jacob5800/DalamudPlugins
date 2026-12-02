@@ -104,10 +104,8 @@ internal sealed class PricingController : IDisposable
                 (decimal)item.CurrentPrice * (100 - config.PriceDropReviewPercentFor(item.CurrentPrice)))
                 reasons.Add("Large price drop");
         }
-        // Checked even when the suggested price equals the current one: an unchanged normal-quality listing can still sit above the cheapest high-quality copy.
-        if (proposal.CanApply && !item.IsHq && proposal.CheaperHqPrice is { } cheaperHq &&
-            (!item.IsExisting || cheaperHq < item.CurrentPrice))
-            reasons.Add($"Normal quality would be priced above high quality: {proposal.SuggestedPrice:N0} gil here, but {cheaperHq:N0} gil by the same rule on the cheapest HQ listing");
+        if (!item.IsHq && proposal.CheaperHqPrice is { } cheaperHq)
+            reasons.Add($"A cheaper high-quality listing is available. HQ-based price: {cheaperHq:N0} gil");
         return string.Join(" · ", reasons);
     }
 
@@ -2640,7 +2638,8 @@ internal sealed class PricingController : IDisposable
             step = Step.Closing;
             return;
         }
-        if (row.Proposal.CanApply && row.Proposal.SuggestedPrice > row.Item.CurrentPrice && config.AllowListingPriceIncreases is false)
+        if (row.Proposal.CanApply && row.Proposal.SuggestedPrice > row.Item.CurrentPrice &&
+            config.AllowListingPriceIncreases is false && row.Proposal.CheaperHqPrice is null)
         {
             row.Proposal = null;
             row.Status = "Price increase disabled in Settings";
@@ -2817,7 +2816,8 @@ internal sealed class PricingController : IDisposable
             snapshot.Source == PriceSource.Universalis && (config.UseDataCenterPrices || config.UseRegionPrices)
                 ? item.Session.DataCenterName : null,
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
-            checkThinMarket: true);
+            checkThinMarket: true, currentPrice: item.IsExisting ? item.CurrentPrice : null,
+            allowIncrease: config.AllowListingPriceIncreases is not false);
         if (config.DebugListingSelector &&
             (!ReferenceEquals(lastDiagnosticSnapshot, snapshot) || lastDiagnosticDialog != item.DialogGeneration))
         {
@@ -2856,11 +2856,13 @@ internal sealed class PricingController : IDisposable
     }
 
     private PriceProposal Calculate(PriceSnapshot snapshot, uint itemId, uint worldId, bool isHq,
-        IReadOnlySet<ulong> ownRetainerIds, string? dataCenterName = null, bool allowSalesFallback = false, bool checkThinMarket = false)
+        IReadOnlySet<ulong> ownRetainerIds, string? dataCenterName = null, bool allowSalesFallback = false, bool checkThinMarket = false,
+        uint? currentPrice = null, bool allowIncrease = true)
         => PriceCalculator.Calculate(snapshot, itemId, worldId, isHq, ownRetainerIds, (uint)config.MinimumPrice,
             DateTimeOffset.UtcNow, config.UseMaximumPriceAge ? TimeSpan.FromMinutes(config.MaximumAgeMinutes) : null,
             dataCenterName, config.PriceStrategy, config.UndercutGilAmount, config.UndercutPercentage,
-            requireRecentSale: false, allowSalesFallback: allowSalesFallback, checkThinMarket: checkThinMarket);
+            requireRecentSale: false, allowSalesFallback: allowSalesFallback, checkThinMarket: checkThinMarket,
+            currentPrice: currentPrice, allowIncrease: allowIncrease);
 
     private bool IsNoReprice(uint itemId) => config.NoRepriceItemIds.Contains(itemId);
 
