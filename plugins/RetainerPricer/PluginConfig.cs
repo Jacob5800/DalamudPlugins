@@ -55,7 +55,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool UseTinkersCalm { get; set; }
     public bool RenewTinkersCalm { get; set; }
     public List<uint> DesynthesisItemIds { get; set; } = [];
-    public int Version { get; set; } = 17;
+    public int Version { get; set; } = 18;
     public bool AskBeforeSplittingLargeStacks { get; set; } = true;
     public bool AutoPriceNewListings { get; set; } = true;
     public bool OpenWithRetainer { get; set; } = true;
@@ -80,7 +80,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public int UndercutGilAmount { get; set; } = 1;
     public double UndercutPercentage { get; set; } = 1;
     // "Strife" pricing: the named retainers always match the lowest listing, whatever the pricing rule is.
-    public bool StrifeMatchPricing { get; set; } = true;
+    public bool StrifeMatchPricing { get; set; } = false;
     public List<string> StrifeRetainerNames { get; set; } =
         ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy"];
     public bool RunVentures { get; set; }

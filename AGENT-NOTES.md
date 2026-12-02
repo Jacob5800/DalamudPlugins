@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.24: Strife pricing is off by default; config version 18 switches `StrifeMatchPricing` off once for existing settings. Not tested in game.
 - 0.5.4.23: Strife stock warning (submarine part with 5+ listed asks skip/continue; `IsSubmarinePartItem` = "-class" name + SubmarinePart row) and automatic all-retainer snapshot before `ListNewItemsAllRetainers` (`strifeListAfterSnapshot`), both only with `StrifeMatchPricing` on. Not tested in game; no unit checks; the chained snapshot-to-listing start and the "+" part names are the unverified parts.
 - 0.5.4.22: Strife pricing (`StrifeMatchPricing` + `StrifeRetainerNames`, applied in `PricingController.Calculate(snapshot, item)` via `IsStrifeRetainer`): listed retainers always match the lowest listing. Not tested in game; no unit check. Feed, ZIP and Discord delivery unverified.
 - 0.5.4.21: Eligible 1-gil offers can trigger NPC sale review. Downloaded ZIP and stable feed verified. In-game behavior and Discord delivery unverified.
