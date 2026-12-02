@@ -72,7 +72,7 @@ public sealed class Plugin : IDalamudPlugin
         statusHistory = new StatusHistory(log);
         (this.condition, this.chat) = (condition, chat);
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
-        var migrateConfig = config.Version < 18;
+        var migrateConfig = config.Version < 19;
         if (config.Version < 8)
         {
             // Move users from the former 0.10 default while preserving any custom threshold.
@@ -85,7 +85,12 @@ public sealed class Plugin : IDalamudPlugin
         if (config.Version < 17) config.NotifyCompletedVentures = true;
         // Strife pricing shipped switched on by mistake; it is off by default, so this turns it off once.
         if (config.Version < 18) config.StrifeMatchPricing = false;
-        if (migrateConfig) config.Version = 18;
+        // Three more Strife retainers join the default list; existing lists get them added once.
+        if (config.Version < 19)
+            foreach (var strifeName in new[] { "Maethisaltfour", "Maethisthree", "Maethistwo" })
+                if (config.StrifeRetainerNames is { } strifeNames && !strifeNames.Contains(strifeName, StringComparer.OrdinalIgnoreCase))
+                    strifeNames.Add(strifeName);
+        if (migrateConfig) config.Version = 19;
         config.Normalize();
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;

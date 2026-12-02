@@ -55,7 +55,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool UseTinkersCalm { get; set; }
     public bool RenewTinkersCalm { get; set; }
     public List<uint> DesynthesisItemIds { get; set; } = [];
-    public int Version { get; set; } = 18;
+    public int Version { get; set; } = 19;
     public bool AskBeforeSplittingLargeStacks { get; set; } = true;
     public bool AutoPriceNewListings { get; set; } = true;
     public bool OpenWithRetainer { get; set; } = true;
@@ -82,7 +82,7 @@ public sealed class PluginConfig : IPluginConfiguration
     // "Strife" pricing: the named retainers always match the lowest listing, whatever the pricing rule is.
     public bool StrifeMatchPricing { get; set; } = false;
     public List<string> StrifeRetainerNames { get; set; } =
-        ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy"];
+        ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy", "Maethisaltfour", "Maethisthree", "Maethistwo"];
     public bool RunVentures { get; set; }
     public bool AutoRunVentures { get; set; } = false;
     public bool AutoUpdateExistingListings { get; set; }
