@@ -1,6 +1,8 @@
 # Consolidated Dalamud plugins
 
-- Read `AGENT-NOTES.md` before any release or version change. It holds the shared release checklist and hand-over log for every agent and person. Update its log when you release or leave something unverified.
+- Before any release or version change, run `git pull --ff-only`, then read the root `AGENTS.md` and `AGENT-NOTES.md`. Use the latest plugin version from the feed or newest applicable tag and release only on an explicit request for a specific release. It holds the shared release checklist and hand-over log for every agent and person. Update its log when you release or leave something unverified.
+
+- A push request for a Dalamud plugin means publish it to the Dalamud feed. A push request for a Minion profile means push its mapped GitHub copy for the AnyoneCore third-party updater. Follow an explicitly named destination when given.
 
 ## Canonical source and scope
 - This repository is the canonical source and release location for Portrait Atelier, Roll Knockout, Retainer Pricer, Workshoppa, Housing Timeout Reminder, and Tug of War.

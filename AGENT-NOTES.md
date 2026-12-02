@@ -4,10 +4,10 @@ Working notes for any coding agent or person working in this repository. They ar
 
 ## Before any release or version change
 
-- Run `git pull --ff-only` first. Release workflows commit a `chore: update feed` change to `main`, and several agents and people release from this repository, so the local clone is often one or more commits behind.
+- Run `git pull --ff-only` first, then read the root `AGENTS.md` and `AGENT-NOTES.md`. Release workflows commit a `chore: update feed` change to `main`, and several agents and people release from this repository, so the local clone is often one or more commits behind.
 - Do not trust a version written in a note. Read the real latest version from `repo.json` (the plugin's entry) or the newest `<PluginName>-v<version>` tag, then pick the next one.
 - The version number is the owner's choice. Retainer Pricer uses four-part versions such as `0.5.4.13`, and the last part can have two digits.
-- Release only when the owner asks for a specific release ("Release X"). A finished change is not a release request.
+- Release only when explicitly requested. For a Dalamud plugin, a push request authorizes publication to the feed.
 
 ## What a plugin release touches
 
@@ -37,9 +37,12 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.17: NQ price review covers cheaper live HQ offers when using NQ sale history or keeping the current asking price. Package, feed, Discord delivery, and in-game behavior await verification.
+
+- Release procedure clarified: after pulling, read both root instruction files before changing a version or releasing.
 - 0.5.4.16: on World scope the undercut views (Review undercuts, alerts) prefer a live marketboard check made by automation (LiveMarketObservations, in memory only, 6 h) over Universalis. Not tested in game; the UndercutNotifier scan itself has no unit check.
 - 0.5.4.15: the NQ-above-HQ price review now also covers automatic single-item listings (held, nothing listed) and update rows whose price is unchanged; venture-ready notification is on by default again (config version 17 turns it on once for existing settings). Not tested in game; no new unit checks because the logic is in `PricingController`.
 - 0.5.4.14: undercut checks and the Listings dashboard refresh pause while any automation, pricing or retainer run is active (`AutomationBusy()` in `Plugin.cs`). Not tested in game. `CHANGELOG.md` was missing 0.5.4.11 to 0.5.4.13, so those entries were backfilled from the release manifests.
-- 0.5.4.13: released by another agent (feed commit `7e51b04`): completed-venture popup, collapsible Visible tabs.
+- 0.5.4.13: completed-venture popup and collapsible Visible tabs. Downloaded ZIP version and changelog verified against the historical feed at `7e51b04`; positive package timestamp verified. In-game behavior and Discord delivery unverified.
 - 0.5.4.10: NQ-above-HQ price review. Not tested in game.
 - 0.5.4.6: respects the 4-voyage fleet limit, submarines before airships. Not tested in game.
