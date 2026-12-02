@@ -1815,7 +1815,7 @@ internal sealed class MainWindow : Window
         ImGui.BulletText("Saved retainer snapshots show venture time remaining after refreshing. Which venture lets you type an item name to filter the dropdown; leave the search empty to browse.");
         ImGui.BulletText("New / selected item: shows the item sale window currently open in game. Check price again gets a suggestion; Apply price to selling window fills the price without confirming the sale. The automatic new-item option can price and confirm newly opened eligible sale windows.");
         ImGui.BulletText("Settings can enable home-world item-tooltip prices and marketboard ROI labels. Lookup results provide Retry after failures and Copy price. New listings with materia require Proceed or Skip; the batch-only checkbox suppresses further warnings for that run.");
-        ImGui.BulletText("Price lookup: use Search or Captured items to retrieve a read-only Universalis price. The result appears below the search and on the Retrieved price tab, including when you use a Retrieve button in an inventory or retainer-list row. Marketboard Price shows the cheapest and home-world listings; Most Recent Purchase shows available sales for the selected HQ/NQ quality, with world names and data ages. The two Marketboard Price rows also estimate ROI against the cheapest matching home-world listing minus 1 gil, using Sniper purchase fee and resale tax assumptions.");
+        ImGui.BulletText("Price lookup: use Search or Captured items to retrieve a read-only Universalis price. The result appears below the search and on the Retrieved price tab, including when you use a Retrieve button in an inventory or retainer-list row. Marketboard Price shows the cheapest and home-world listings; Most Recent Purchase shows available sales for the selected HQ/NQ quality, with world names and data ages. The two Marketboard Price rows also estimate ROI against the cheapest matching home-world listing minus 1 gil, using Sniper purchase fee and resale tax assumptions. Under a selected item you can lock it to World, Data Center or Region pricing instead of the global scope.");
         ImGui.BulletText("Universalis lookup: refresh snapshots from the retainer picker or a selling list, then obtain Universalis info for queued item IDs. If no marketboard is open, dismiss the prompt and open one; searches start automatically. Results are opened one by one, and completed items leave the queue. XIVLauncher marketboard reporting must be enabled for contribution; Retainer Pricer does not upload the data itself.");
         ImGui.BulletText("Don't market: skip new listings and batch selling without preventing NPC sales. For vendor-only items, combine Don't market with the Retainer sale whitelist and remove them from Exceptions. Exceptions, saved gearsets and Don't vendor still take priority.");
         ImGui.BulletText("Existing listings: filter by retainer or item name and click column headers to sort. Last sold price shows loaded sales data; hover for its date. Set the four configurable price-drop review percentages for listings from 1–9,999 gil, 10,000–999,999 gil, 1,000,000–9,999,999 gil, and 10,000,000 gil or more. Both Update existing listings and Auto update use the percentage band selected by the listing's current price. Review scan results below and use Exclude beside an item to add it to your exception list.");
@@ -2846,6 +2846,7 @@ internal sealed class MainWindow : Window
             ImGui.EndDisabled();
             var world = homeWorld();
             ImGui.TextUnformatted(world is null ? "Waiting for character home-world data." : $"World: {world.Name}");
+            DrawItemScopeOverride(selected.ItemId, selected.Name);
             ImGui.BeginDisabled(UiBusy || ventures.IsRunning || world is null);
             if (ImGui.Button("Retrieve price") && world is not null)
                 dispatch(() => controller.CheckManualItem(selected, lookupHq, world));
@@ -2859,6 +2860,44 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled("The same result is available on the Retrieved price tab.");
         }
         DrawCapturedItems();
+    }
+
+    private static readonly string[] ScopeNames = ["World", "Data Center", "Region"];
+
+    // Lets one item use its own price scope instead of the global Pricing setting, plus a scrollable list of all such items.
+    private void DrawItemScopeOverride(uint itemId, string itemName)
+    {
+        var global = config.GlobalPriceScope;
+        var current = config.ItemPriceScopeOverrides.TryGetValue(itemId, out var set) ? set : -1;
+        ImGui.TextUnformatted($"Price scope for this item (default: {ScopeNames[global]}):");
+        ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
+        for (var scope = -1; scope <= 2; scope++)
+        {
+            if (scope >= 0) ImGui.SameLine();
+            var label = scope < 0 ? "Default" : ScopeNames[scope];
+            if (ImGui.RadioButton($"{label}##itemScope{itemId}", current == scope))
+            {
+                if (scope < 0) config.ItemPriceScopeOverrides.Remove(itemId);
+                else config.ItemPriceScopeOverrides[itemId] = scope;
+                save();
+            }
+        }
+        ImGui.EndDisabled();
+        ImGui.TextDisabled("Locks this item to the chosen scope for pricing, price checks and undercut alerts. Items on Data Center or Region use Universalis; retrieve the price again after changing it.");
+        if (config.ItemPriceScopeOverrides.Count == 0) return;
+        ImGui.TextUnformatted($"Items with their own scope · {config.ItemPriceScopeOverrides.Count}");
+        if (ImGui.BeginChild("##itemScopeList", new Vector2(0, Math.Min(150, config.ItemPriceScopeOverrides.Count * 24 + 8)), true))
+        {
+            foreach (var pair in config.ItemPriceScopeOverrides.OrderBy(pair => ItemName(pair.Key)).ToArray())
+            {
+                ImGui.PushID("scopeOverride" + pair.Key);
+                if (ImGui.SmallButton("Remove")) { config.ItemPriceScopeOverrides.Remove(pair.Key); save(); }
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"{ItemName(pair.Key)} · {ScopeNames[pair.Value]}");
+                ImGui.PopID();
+            }
+        }
+        ImGui.EndChild();
     }
 
     private void DrawManualLookupResult()

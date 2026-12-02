@@ -75,6 +75,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public int UniversalisCacheMinutes { get; set; } = 5;
     public bool UseDataCenterPrices { get; set; }
     public bool UseRegionPrices { get; set; }
+    // Per-item price scope that replaces the global one: 0 = World, 1 = Data Center, 2 = Region. Missing = use the global scope.
+    public Dictionary<uint, int> ItemPriceScopeOverrides { get; set; } = [];
     public int MinimumPrice { get; set; } = 1;
     public PriceStrategy PriceStrategy { get; set; } = PriceStrategy.UndercutByOne;
     public int UndercutGilAmount { get; set; } = 1;
@@ -184,6 +186,9 @@ public sealed class PluginConfig : IPluginConfiguration
         MaximumAgeMinutes = Math.Clamp(MaximumAgeMinutes, 1, 120);
         UniversalisCacheMinutes = Math.Clamp(UniversalisCacheMinutes, 0, 60);
         if (UseRegionPrices) UseDataCenterPrices = false;
+        ItemPriceScopeOverrides = (ItemPriceScopeOverrides ?? [])
+            .Where(pair => pair.Key != 0 && pair.Value is >= 0 and <= 2)
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
         MinimumPrice = Math.Clamp(MinimumPrice, 1, 999_999_999);
         AutoVendorPriceThreshold = Math.Clamp(AutoVendorPriceThreshold, 1, 999_999_999);
         DontVendorItemIds = (DontVendorItemIds ?? []).Where(id => id != 0).Distinct().ToList();
@@ -229,6 +234,12 @@ public sealed class PluginConfig : IPluginConfiguration
         SniperPurchaseFeePercent = double.IsFinite(SniperPurchaseFeePercent) ? Math.Clamp(SniperPurchaseFeePercent, 0, 100) : 5;
         if (SniperUseRegionPrices) SniperUseDataCenterPrices = false;
     }
+
+    public int GlobalPriceScope => UseRegionPrices ? 2 : UseDataCenterPrices ? 1 : 0;
+
+    /// <summary>Effective price scope for an item: its override when set, otherwise the global scope (0 World, 1 Data Center, 2 Region).</summary>
+    public int PriceScopeFor(uint itemId) =>
+        ItemPriceScopeOverrides.TryGetValue(itemId, out var scope) && scope is >= 0 and <= 2 ? scope : GlobalPriceScope;
 
     public int PriceDropReviewPercentFor(uint currentPrice) => currentPrice < 10_000
         ? PriceDropUnder10KPercent
