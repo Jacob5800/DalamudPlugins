@@ -180,7 +180,8 @@ internal sealed class MainWindow : Window
         // Draw() is skipped when collapsed, so reveal reviews before ImGui.Begin.
         if (controller.WaitingForPriceReviews || controller.HistoryReviewItem is not null ||
             controller.MateriaWarningItem is not null || controller.PriceIncreaseItem is not null ||
-            controller.BelowVendorItem is not null || controller.LargeStackReviewItem is not null)
+            controller.BelowVendorItem is not null || controller.LargeStackReviewItem is not null ||
+            controller.StrifeStockReviewItem is not null)
             ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
     }
 
@@ -192,6 +193,22 @@ internal sealed class MainWindow : Window
             if (!ReferenceEquals(largeStackPopupItem, large))
             { largeStackPopupItem = large; largeStackPerListing = 50; largeStackTotal = (int)large.Quantity; }
             ImGui.OpenPopup("Large inventory stack");
+        }
+        if (controller.StrifeStockReviewItem is not null) ImGui.OpenPopup("Strife: already listed");
+        if (ImGui.BeginPopupModal("Strife: already listed", ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (controller.StrifeStockReviewItem is not { } strifeItem) ImGui.CloseCurrentPopup();
+            else
+            {
+                ImGui.TextColored(new System.Numerics.Vector4(0.25f, 0.9f, 1f, 1f), strifeItem.Name);
+                ImGui.TextWrapped($"You already listed {controller.StrifeStockReviewCount} of this item. Skip it, or continue listing more?");
+                if (ImGui.Button("Continue listing")) { controller.ResolveStrifeStock(true); ImGui.CloseCurrentPopup(); }
+                ImGui.SameLine();
+                if (ImGui.Button("Skip")) { controller.ResolveStrifeStock(false); ImGui.CloseCurrentPopup(); }
+                ImGui.SameLine();
+                if (ImGui.Button("Stop listing")) { controller.Cancel("Listing stopped at the Strife stock warning."); ImGui.CloseCurrentPopup(); }
+            }
+            ImGui.EndPopup();
         }
         if (ImGui.BeginPopupModal("Large inventory stack", ImGuiWindowFlags.AlwaysAutoResize))
         {
@@ -1142,6 +1159,15 @@ internal sealed class MainWindow : Window
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retainers on this list always match the lowest competing listing instead of undercutting, whatever the pricing rule above is. Names must match the retainer name exactly (case ignored).");
         if (config.StrifeMatchPricing)
         {
+            var oldestSnapshot = controller.OldestListingSnapshotAt;
+            ImGui.TextUnformatted(oldestSnapshot is { } oldest
+                ? $"Listed-item counts last refreshed: {oldest.LocalDateTime:g} (oldest retainer)"
+                : "Listed-item counts: no retainer snapshot yet");
+            ImGui.BeginDisabled(UiBusy || controller.Busy);
+            if (ImGui.SmallButton("Refresh listed counts (snapshot all retainers)##strifeRefresh"))
+                controller.SnapshotAllRetainerListings();
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the retainer picker or a retainer's selling list first. Reads every retainer's current listings so the \"already listed 5\" warning counts correctly.");
             ImGui.TextDisabled($"Strife retainers · {config.StrifeRetainerNames.Count}");
             foreach (var strifeName in config.StrifeRetainerNames.ToArray())
             {

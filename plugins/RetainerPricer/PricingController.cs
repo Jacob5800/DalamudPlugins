@@ -232,6 +232,38 @@ internal sealed class PricingController : IDisposable
     private uint listingSubmittedPrice;
     private uint requestedListingQuantity;
     public CarriedItemCandidate? LargeStackReviewItem { get; private set; }
+    // Strife stock warning: an item already listed this many times asks before listing more.
+    public const int StrifeStockWarningCount = 5;
+    public CarriedItemCandidate? StrifeStockReviewItem { get; private set; }
+    public int StrifeStockReviewCount { get; private set; }
+    private readonly HashSet<uint> strifeStockApproved = [], strifeStockSkipped = [];
+    public void ResolveStrifeStock(bool continueListing)
+    {
+        if (StrifeStockReviewItem is not { } item) return;
+        (continueListing ? strifeStockApproved : strifeStockSkipped).Add(item.ItemId);
+        StrifeStockReviewItem = null;
+        nextTick = DateTimeOffset.UtcNow;
+        Status = continueListing ? $"Continuing to list {item.Name}." : $"Skipping {item.Name}: already listed {StrifeStockReviewCount}.";
+    }
+    // Listings made earlier in this run, per retainer, so retainers whose saved snapshot is stale still count.
+    private readonly Dictionary<(ulong RetainerId, uint ItemId), int> strifeRunListed = [];
+    private int StrifeListedCount(uint itemId, ulong currentRetainerId, IReadOnlyList<SellItem> liveListings)
+    {
+        long count = liveListings.Where(row => row.ItemId == itemId).Sum(row => (long)Math.Max(1u, row.Quantity));
+        var seen = new HashSet<ulong>();
+        foreach (var cache in config.UniversalisRetainerListings.Values)
+        {
+            if (cache.RetainerId == currentRetainerId) continue;
+            seen.Add(cache.RetainerId);
+            var cached = cache.Listings.Where(row => row.ItemId == itemId).Sum(row => (long)Math.Max(1u, row.Quantity));
+            count += Math.Max(cached, strifeRunListed.GetValueOrDefault((cache.RetainerId, itemId)));
+        }
+        foreach (var ((retainerId, listedItemId), listed) in strifeRunListed)
+            if (listedItemId == itemId && retainerId != currentRetainerId && !seen.Contains(retainerId)) count += listed;
+        return (int)Math.Min(count, int.MaxValue);
+    }
+    public DateTimeOffset? OldestListingSnapshotAt =>
+        config.UniversalisRetainerListings.Count == 0 ? null : config.UniversalisRetainerListings.Values.Min(cache => cache.RefreshedAt);
     private readonly Dictionary<(uint ItemId, bool Hq), LargeStackListingPlan> largeStackPlans = [];
     public void ResolveLargeStack(bool split, int perListing = 50, int total = 0, bool dontAskAgain = false)
     {
@@ -247,6 +279,8 @@ internal sealed class PricingController : IDisposable
     private void RecordListedQuantity(CarriedItemCandidate item, uint quantity)
     {
         if (largeStackPlans.TryGetValue((item.ItemId, item.IsHq), out var plan)) plan.Confirm(quantity);
+        if (session is { } listedSession)
+            strifeRunListed[(listedSession.RetainerId, item.ItemId)] = strifeRunListed.GetValueOrDefault((listedSession.RetainerId, item.ItemId)) + 1;
         if (batchSellingOnly && config.BatchSaleMaxQuantities.GetValueOrDefault(item.ItemId) > 0)
             batchSoldQuantitiesByItemId[item.ItemId] = batchSoldQuantitiesByItemId.GetValueOrDefault(item.ItemId) + quantity;
     }
@@ -458,7 +492,7 @@ internal sealed class PricingController : IDisposable
             if (now >= nextTick) { nextTick = now.AddMilliseconds(250); TickReviewedVendor(now); }
             return;
         }
-        if (WaitingForPriceReviews || HistoryReviewItem is not null || MateriaWarningItem is not null || PriceIncreaseItem is not null || BelowVendorItem is not null || LargeStackReviewItem is not null)
+        if (WaitingForPriceReviews || HistoryReviewItem is not null || MateriaWarningItem is not null || PriceIncreaseItem is not null || BelowVendorItem is not null || LargeStackReviewItem is not null || StrifeStockReviewItem is not null)
         {
             if (work is Work.AutoUpdateAllRetainers or Work.SnapshotAllRetainers) autoPauseStartedAt ??= now;
             return;
@@ -1069,9 +1103,19 @@ internal sealed class PricingController : IDisposable
     private bool listingTraversal;
     public bool LastTraversalSucceeded { get; private set; }
 
-    public void ListNewItemsAllRetainers()
+    // Strife: refresh every retainer's listing snapshot first so the "already listed" counts are accurate, then list.
+    private bool strifeListAfterSnapshot;
+
+    public void ListNewItemsAllRetainers() => ListNewItemsAllRetainers(skipStrifeSnapshot: false);
+
+    private void ListNewItemsAllRetainers(bool skipStrifeSnapshot)
     {
         if (Busy) return;
+        if (config.StrifeMatchPricing && !skipStrifeSnapshot)
+        {
+            SnapshotAllRetainerListings();
+            if (work == Work.SnapshotAllRetainers) { strifeListAfterSnapshot = true; return; }
+        }
         StartRetainerPriceUpdate(runVenturesAfter: false);
         if (work == Work.AutoUpdateAllRetainers) listingTraversal = true;
     }
@@ -1794,6 +1838,11 @@ internal sealed class PricingController : IDisposable
         autoRetainers.Clear();
         autoRetainerIndex = 0;
         Finish(message);
+        if (strifeListAfterSnapshot)
+        {
+            strifeListAfterSnapshot = false;
+            ListNewItemsAllRetainers(skipStrifeSnapshot: true);
+        }
     }
 
     private void TickManual(DateTimeOffset now)
@@ -2269,6 +2318,19 @@ internal sealed class PricingController : IDisposable
                 return;
             }
 
+            if (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(candidate.ItemId) && !strifeStockApproved.Contains(candidate.ItemId))
+            {
+                if (strifeStockSkipped.Contains(candidate.ItemId))
+                { SkipBatchItem($"Skipped {candidate.Name}: already listed {StrifeStockWarningCount} or more."); return; }
+                var strifeCount = StrifeListedCount(candidate.ItemId, session?.RetainerId ?? 0, listedBefore);
+                if (strifeCount >= StrifeStockWarningCount)
+                {
+                    StrifeStockReviewItem = candidate;
+                    StrifeStockReviewCount = strifeCount;
+                    Status = $"{candidate.Name}: you already listed {strifeCount}. Skip or continue listing?";
+                    return;
+                }
+            }
             if (!batchSellingOnly && !largeStackPlans.ContainsKey((candidate.ItemId, candidate.IsHq)) &&
                 config.AskBeforeSplittingLargeStacks && candidate.Quantity > 50)
             {
@@ -2934,6 +2996,7 @@ internal sealed class PricingController : IDisposable
         PriceIncreaseItem = null;
         increaseProceed = increaseSkip = null;
         approvedIncrease = null;
+        StrifeStockReviewItem = null; strifeStockApproved.Clear(); strifeStockSkipped.Clear(); strifeRunListed.Clear(); strifeListAfterSnapshot = false;
         listingTraversal = false;
         LastTraversalSucceeded = false;
         MateriaWarningItem = null;

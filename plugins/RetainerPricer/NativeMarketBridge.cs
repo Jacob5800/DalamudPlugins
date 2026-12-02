@@ -1383,6 +1383,14 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         return isHq ? checked((uint)(price * 11 / 10)) : price;
     }
 
+    // Submersible parts (Shark-class Pressure Hull and so on): the item points at a SubmarinePart row.
+    public bool IsSubmarinePartItem(uint itemId)
+    {
+        if (data.GetExcelSheet<Item>().GetRowOrDefault(itemId) is not { } item || item.AdditionalData.RowId == 0) return false;
+        return item.Name.ToString().Contains("-class", StringComparison.OrdinalIgnoreCase) &&
+               data.GetExcelSheet<SubmarinePart>().GetRowOrDefault(item.AdditionalData.RowId) is { RepairMaterials: > 0 };
+    }
+
     public bool CanVendorItem(uint itemId) => data.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { PriceLow: > 0 };
 
     public bool TrySellInventoryItemThroughRetainer(CarriedItemCandidate expected, MarketSession expectedSession,
