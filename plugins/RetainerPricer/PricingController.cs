@@ -319,6 +319,7 @@ internal sealed class PricingController : IDisposable
     }
     private int listingSucceeded;
     private int listingSkipped;
+    private int fullSlotRetries;
     private readonly ListingRunRejections listingPriceRejections = new();
     private bool batchSellingOnly;
     private readonly Dictionary<uint, uint> batchSoldQuantitiesByItemId = [];
@@ -2556,6 +2557,15 @@ internal sealed class PricingController : IDisposable
             CaptureSalesBaseline(listedBefore);
             if (listedBefore.Count >= NativeMarketBridge.RetainerMarketSlotLimit)
             {
+                // The sale list can briefly disagree with the inventory (held items, a window still closing), so confirm before stopping.
+                var occupied = bridge.CountOccupiedMarketSlots(out var slotDetail);
+                bridge.LogAutomationDiagnostic($"Full-slot check retainer={session?.RetainerId} saleList={listedBefore.Count} inventorySlots={occupied} retry={fullSlotRetries} slots=[{slotDetail}] listed={listingSucceeded}");
+                if (occupied < NativeMarketBridge.RetainerMarketSlotLimit && fullSlotRetries < 5)
+                {
+                    fullSlotRetries++;
+                    return;
+                }
+                fullSlotRetries = 0;
                 RunSummary?.Skip("Retainer has 20 listings", session?.RetainerId.ToString());
                 FinishBatchListing($"Stopped because the retainer has all 20 listing slots filled. {listingSucceeded} listed, {listingSkipped} skipped.");
                 return;

@@ -1,3 +1,7 @@
+## 0.5.4.46
+
+- The listing run no longer stops early with "all 20 listing slots filled" when the retainer's inventory shows free slots. It re-checks a few times first, and the log records the slot count it saw.
+
 ## 0.5.4.45
 
 - Review pending prices: under the history median there is now an expandable list of the sales it was taken from (date, time and price), so you can see why a price is held.

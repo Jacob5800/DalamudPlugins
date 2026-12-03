@@ -688,6 +688,26 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         return result;
     }
 
+    /// <summary>Counts the occupied retainer market slots straight from the inventory container, as a cross-check on the sale list.</summary>
+    public int CountOccupiedMarketSlots(out string description)
+    {
+        description = string.Empty;
+        var inventory = InventoryManager.Instance();
+        var container = inventory == null ? null : inventory->GetInventoryContainer(InventoryType.RetainerMarket);
+        if (container == null || !container->IsLoaded) return -1;
+        var occupied = 0;
+        var parts = new List<string>();
+        for (var slot = 0; slot < container->Size && slot < 20; slot++)
+        {
+            var stock = container->GetInventorySlot(slot);
+            if (stock == null || stock->IsEmpty()) continue;
+            occupied++;
+            parts.Add($"{slot}:{stock->GetBaseItemId()}x{stock->GetQuantity()}");
+        }
+        description = string.Join(", ", parts);
+        return occupied;
+    }
+
     internal void LogAutomationDiagnostic(string message) => log.Information("[Automation diagnostic] {Detail}", message);
 
     private string? buybackRecallPrompt;
