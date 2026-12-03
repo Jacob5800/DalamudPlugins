@@ -1,6 +1,7 @@
-## 0.5.4.38
+## 0.5.4.39
 
-- Server info bar: the RP entry keeps a fixed width; scanning is shown only in its tooltip, so no wide gap is left behind.
+- Sales tab: sales made while you are online are recorded straight from the game's "…have sold for … gil (after fees)" message.
+- Sales tab: offline sales are no longer lost when the game shows the retainer's new gil only on a later visit in the same run.
 
 ## 0.5.4.36
 

@@ -1445,8 +1445,8 @@ internal sealed class PricingController : IDisposable
         pending.UnionWith(changedIds);
         bridge.TryGetActiveRetainerVentureSnapshot(retainer, out var ventureId, out var ventureCompletesAt);
         uint? gil = bridge.TryGetActiveRetainerGil(retainer.RetainerId, out var liveGil, out var taxRate) ? liveGil : null;
-        if (previous is not null && gil is { } newGil)
-            RecordSales(retainer, session.WorldId, previous, current, newGil, taxRate);
+        var pendingSold = previous is null ? [] : RecordSales(retainer, session.WorldId, previous, current, gil, taxRate);
+        var pendingSince = pendingSold.Count == 0 ? (DateTimeOffset?)null : previous?.PendingSoldSince ?? previous?.RefreshedAt;
         config.UniversalisRetainerListings[retainer.RetainerId] = new RetainerListingCache
         {
             WorldId = session.WorldId,
@@ -1456,7 +1456,10 @@ internal sealed class PricingController : IDisposable
             VentureId = ventureId,
             VentureCompletesAt = ventureCompletesAt,
             Listings = current,
-            Gil = gil ?? previous?.Gil
+            // Keep the old baseline while gone listings wait for their gil, so the later rise is measured from it.
+            Gil = pendingSold.Count > 0 ? previous?.Gil : gil ?? previous?.Gil,
+            PendingSold = pendingSold,
+            PendingSoldSince = pendingSince
         };
         var stillListed = GetCachedRetainerItemIds();
         config.UniversalisPendingItemIds = pending.Where(stillListed.Contains).Order().ToList();
@@ -1467,31 +1470,78 @@ internal sealed class PricingController : IDisposable
 
     // Sales are inferred like Allagan Market does: a listing that is gone since the last visit counts as sold when the
     // retainer's gil rose by at least its after-tax value. A listing still up with the same item, quality and quantity
-    // but a new price is a reprice, not a sale. If gil did not rise enough, the listing was taken down.
-    private void RecordSales(RetainerIdentity retainer, uint worldId, RetainerListingCache previous,
-        IReadOnlyList<RetainerListingCacheEntry> current, uint newGil, double taxRate)
+    // but a new price is a reprice, not a sale. The game can show the gil rise only on a later read, so gone listings not
+    // yet covered by gil stay pending for an hour (returned to the caller); after that they count as taken down.
+    private static readonly TimeSpan PendingSoldLifetime = TimeSpan.FromHours(1);
+
+    private List<RetainerListingCacheEntry> RecordSales(RetainerIdentity retainer, uint worldId, RetainerListingCache previous,
+        IReadOnlyList<RetainerListingCacheEntry> current, uint? newGil, double taxRate)
     {
-        if (previous.Gil is not { } oldGil || newGil <= oldGil) return;
+        var now = DateTimeOffset.UtcNow;
+        var since = previous.PendingSoldSince ?? previous.RefreshedAt;
+        var gone = now - since <= PendingSoldLifetime ? (previous.PendingSold ?? []).ToList() : [];
         var remaining = current.ToList();
-        var gone = new List<RetainerListingCacheEntry>();
         foreach (var old in previous.Listings)
         {
             var same = remaining.FindIndex(item => item == old);
             if (same < 0) same = remaining.FindIndex(item => item.ItemId == old.ItemId && item.IsHq == old.IsHq && item.Quantity == old.Quantity);
             if (same >= 0) remaining.RemoveAt(same); else gone.Add(old);
         }
-        if (gone.Count == 0) return;
-        long budget = newGil - oldGil;
-        var now = DateTimeOffset.UtcNow;
+        if (gone.Count == 0) return [];
+        if (previous.Gil is not { } oldGil) return [];
+        if (newGil is not { } readGil) return gone;
+        long budget = (long)readGil - oldGil;
+        // Sales the game already announced in chat in this window are recorded; only use up their gil here.
+        var announced = config.SalesHistory.Where(sale => sale.FromGameMessage && sale.DetectedAt >= since &&
+            (sale.RetainerId == 0 || sale.RetainerId == retainer.RetainerId)).ToList();
+        var unpaid = new List<RetainerListingCacheEntry>();
         foreach (var sold in gone.OrderByDescending(item => (long)item.Price * item.Quantity))
         {
+            var known = announced.FindIndex(sale => sale.ItemId == sold.ItemId && sale.IsHq == sold.IsHq && sale.Quantity == sold.Quantity);
+            if (known >= 0)
+            {
+                budget -= announced[known].NetGil;
+                announced.RemoveAt(known);
+                continue;
+            }
             var total = (long)sold.Price * sold.Quantity;
             var net = total - (long)Math.Floor(total * taxRate);
-            if (net <= 0 || net > budget) continue;
+            if (net <= 0) continue;
+            if (net > budget) { unpaid.Add(sold); continue; }
             budget -= net;
             config.SalesHistory.Add(new RetainerSaleRecord(retainer.RetainerId, retainer.Name, worldId, sold.ItemId, sold.IsHq,
                 sold.Quantity, sold.Price, (uint)Math.Min(net, uint.MaxValue), now, previous.RefreshedAt));
         }
+        return unpaid;
+    }
+
+    // "The 3 <item> you put up for sale in the Tuliyollal markets have sold for 11,635 gil (after fees)."
+    private static readonly System.Text.RegularExpressions.Regex SaleMessage = new(
+        @"^The (?:(?<qty>[\d,.]+) )?.+? you put up for sale in the .+? markets? ha(?:s|ve) sold for (?<gil>[\d,.]+) gil",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Records a sale from the game's own sale notice; it is sent while you are logged in.</summary>
+    public bool NoteSaleMessage(Dalamud.Game.Text.SeStringHandling.SeString message)
+    {
+        var match = SaleMessage.Match(message.TextValue.Trim());
+        if (!match.Success) return false;
+        var item = message.Payloads.OfType<Dalamud.Game.Text.SeStringHandling.Payloads.ItemPayload>().FirstOrDefault();
+        if (item is null || item.ItemId == 0) return false;
+        static uint Number(string text) => uint.TryParse(new string(text.Where(char.IsDigit).ToArray()), out var value) ? value : 0;
+        var quantity = match.Groups["qty"].Success ? Number(match.Groups["qty"].Value) : 1;
+        var net = Number(match.Groups["gil"].Value);
+        if (quantity == 0 || net == 0) return false;
+        // Attribute to the retainer whose cached listing matches; several matches stay unattributed.
+        var owners = config.UniversalisRetainerListings.Values.Where(cache => cache.Listings.Any(listing =>
+            listing.ItemId == item.ItemId && listing.IsHq == item.IsHQ && listing.Quantity == quantity)).ToList();
+        var owner = owners.Count == 1 ? owners[0] : null;
+        var listing = owner?.Listings.First(entry => entry.ItemId == item.ItemId && entry.IsHq == item.IsHQ && entry.Quantity == quantity);
+        var now = DateTimeOffset.UtcNow;
+        config.SalesHistory.Add(new RetainerSaleRecord(owner?.RetainerId ?? 0, owner?.RetainerName ?? "Unknown retainer",
+            owner?.WorldId ?? 0, item.ItemId, item.IsHQ, quantity, listing?.Price ?? (uint)Math.Round((double)net / quantity),
+            net, now, owner?.RefreshedAt ?? now, FromGameMessage: true));
+        saveConfiguration();
+        return true;
     }
 
     public IReadOnlyList<RetainerSaleRecord> SalesHistory => config.SalesHistory;
