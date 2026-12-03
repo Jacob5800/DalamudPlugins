@@ -92,6 +92,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public double UndercutPercentage { get; set; } = 1;
     // "Strife" pricing: the named retainers always match the lowest listing, whatever the pricing rule is.
     public bool StrifeMatchPricing { get; set; } = false;
+    // Retainer IDs learned for Strife-list names (Universalis rows carry names; game rows carry only IDs).
+    public Dictionary<ulong, string> StrifeRetainerIds { get; set; } = [];
     public List<string> StrifeRetainerNames { get; set; } =
         ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy", "Maethisaltfour", "Maethisthree", "Maethistwo"];
     public bool RunVentures { get; set; }
@@ -201,6 +203,8 @@ public sealed class PluginConfig : IPluginConfiguration
         ItemListingCaps = (ItemListingCaps ?? [])
             .Where(pair => pair.Key != 0 && pair.Value != 0)
             .ToDictionary(pair => pair.Key, pair => (uint)Math.Clamp((long)pair.Value, 1, 999_999));
+        StrifeRetainerIds = (StrifeRetainerIds ?? []).Where(pair => pair.Key != 0 && !string.IsNullOrWhiteSpace(pair.Value))
+            .ToDictionary(pair => pair.Key, pair => pair.Value.Trim());
         CrystalKeepAmount = Math.Clamp(CrystalKeepAmount, 0, 999_999);
         CrystalPerListing = Math.Clamp(CrystalPerListing, 1, 999);
         CrystalMaxListingsPerType = Math.Clamp(CrystalMaxListingsPerType, 1, 20);

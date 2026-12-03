@@ -758,8 +758,10 @@ public sealed class UniversalisClient : IDisposable
                     ? name.GetString() : null;
                 DateTimeOffset? reviewedAt = listing.TryGetProperty("lastReviewTime", out var review) && review.TryGetInt64(out var reviewSeconds) && reviewSeconds > 0
                     ? DateTimeOffset.FromUnixTimeSeconds(reviewSeconds) : null;
+                var rowRetainerName = listing.TryGetProperty("retainerName", out var retainerNameValue) && retainerNameValue.ValueKind == JsonValueKind.String
+                    ? retainerNameValue.GetString() : null;
                 results.Add(new MarketListing(itemId, Bool(listing, "hq"), price, quantity, retainerId, Bool(listing, "onMannequin"),
-                    rowWorldId, rowWorldName, reviewedAt));
+                    rowWorldId, rowWorldName, reviewedAt, rowRetainerName));
             }
 
             var sales = new List<MarketSale>();

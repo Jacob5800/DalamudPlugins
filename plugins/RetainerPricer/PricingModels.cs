@@ -57,7 +57,8 @@ public sealed record MarketListing(
     bool OnMannequin = false,
     uint WorldId = 0,
     string? WorldName = null,
-    DateTimeOffset? ReviewedAt = null);
+    DateTimeOffset? ReviewedAt = null,
+    string? RetainerName = null);
 
 public sealed record MarketSale(bool IsHq, uint PricePerUnit, uint WorldId, string? WorldName, DateTimeOffset SoldAt);
 
