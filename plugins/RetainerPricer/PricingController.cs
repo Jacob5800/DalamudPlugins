@@ -204,7 +204,7 @@ internal sealed class PricingController : IDisposable
 
     private PriceCacheKey RunPriceKey(SellItem item)
     {
-        var itemScope = config.PriceScopeFor(item.ItemId);
+        var itemScope = ScopeFor(item.ItemId);
         var scope = SourceFor(item.ItemId) == PriceSource.Local ? "world" : itemScope == 2
             ? $"region:{item.Session.DataCenterName}" : itemScope == 1
             ? $"dc:{item.Session.DataCenterName}" : "world";
@@ -216,7 +216,7 @@ internal sealed class PricingController : IDisposable
         if (!CanReuseRunPrices || historyLookupFailed || !bridge.TryGetOwnRetainerIds(out var ownIds) ||
             !ownIds.Contains(item.Session.RetainerId)) return;
         liveObservations.Record(snapshot, item.ItemId, item.IsHq, ownIds);
-        var scope = snapshot.Source == PriceSource.Universalis && config.PriceScopeFor(item.ItemId) != 0
+        var scope = snapshot.Source == PriceSource.Universalis && ScopeFor(item.ItemId) != 0
             ? item.Session.DataCenterName : null;
         var result = PriceCalculator.Calculate(snapshot, item.ItemId, item.Session.WorldId, item.IsHq,
             ownIds, 1, DateTimeOffset.UtcNow, null, scope, requireRecentSale: false, allowSalesFallback: true);
@@ -230,7 +230,11 @@ internal sealed class PricingController : IDisposable
     private PriceSource batchSource;
     private PriceSource workSource => SourceFor(workingItem?.ItemId ?? 0);
     private PriceSource SourceFor(uint itemId) =>
-        batchSource == PriceSource.Local && itemId != 0 && config.PriceScopeFor(itemId) != 0 ? PriceSource.Universalis : batchSource;
+        batchSource == PriceSource.Local && itemId != 0 && (config.PriceScopeFor(itemId) != 0 || IsStrifePart(itemId)) ? PriceSource.Universalis : batchSource;
+    // Strife submarine parts are always priced from Universalis at Data Center scope (or Region when set), because
+    // only Universalis rows carry retainer names.
+    private bool IsStrifePart(uint itemId) => config.StrifeMatchPricing && itemId != 0 && bridge.IsSubmarinePartItem(itemId);
+    private int ScopeFor(uint itemId) => IsStrifePart(itemId) ? Math.Max(1, config.PriceScopeFor(itemId)) : config.PriceScopeFor(itemId);
     private uint submittedPrice;
     private List<CarriedItemCandidate> batchCandidates = [];
     private HashSet<int> preListingSlots = [];
@@ -2873,7 +2877,7 @@ internal sealed class PricingController : IDisposable
         if (RunSummary is { } activeSummary) activeSummary.PriceChecks++;
         if (workSource == PriceSource.Universalis)
         {
-            var itemScope = config.PriceScopeFor(item.ItemId);
+            var itemScope = ScopeFor(item.ItemId);
             if (itemScope != 0 && string.IsNullOrWhiteSpace(item.Session.DataCenterName))
             { error = "Could not identify your home world's Data Center. No price lookup was started."; return false; }
             quoteTask = universalis.FetchAsync(item.Session.WorldId, item.ItemId,
@@ -2982,13 +2986,18 @@ internal sealed class PricingController : IDisposable
     {
         if (!bridge.TryGetOwnRetainerIds(out var ownIds) || !ownIds.Contains(item.Session.RetainerId))
             return new PriceProposal(0, 0, 0, "Your retainer ownership list is not ready. No price was applied; reopen the retainer list and retry.");
-        var proposal = Calculate(snapshot, item.ItemId, item.Session.WorldId, item.IsHq, ownIds,
-            snapshot.Source == PriceSource.Universalis && config.PriceScopeFor(item.ItemId) != 0
+        var strategy = StrifeStrategy(snapshot, item, ownIds);
+        var priced = snapshot;
+        // Strife part where someone else is cheapest: undercut the lowest listing on your home world only.
+        if (IsStrifePart(item.ItemId) && strategy == PriceStrategy.UndercutByOne && snapshot.Source == PriceSource.Universalis)
+            priced = snapshot with { Listings = snapshot.Listings.Where(l => l is not null && (l.WorldId == 0 || l.WorldId == item.Session.WorldId)).ToList() };
+        var proposal = Calculate(priced, item.ItemId, item.Session.WorldId, item.IsHq, ownIds,
+            snapshot.Source == PriceSource.Universalis && ScopeFor(item.ItemId) != 0
                 ? item.Session.DataCenterName : null,
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
             checkThinMarket: true, currentPrice: item.IsExisting ? item.CurrentPrice : null,
             allowIncrease: config.AllowListingPriceIncreases is not false,
-            strategy: StrifeStrategy(snapshot, item, ownIds));
+            strategy: strategy);
         if (config.DebugListingSelector &&
             (!ReferenceEquals(lastDiagnosticSnapshot, snapshot) || lastDiagnosticDialog != item.DialogGeneration))
         {
@@ -3068,7 +3077,7 @@ internal sealed class PricingController : IDisposable
     // Other items keep the normal rule, except that a Strife retainer still matches another cheapest Strife retainer.
     private PriceStrategy? StrifeStrategy(PriceSnapshot snapshot, SellItem item, IReadOnlySet<ulong> ownIds)
     {
-        if (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(item.ItemId))
+        if (IsStrifePart(item.ItemId))
             return CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : PriceStrategy.UndercutByOne;
         return IsStrifeRetainer(item.Session.RetainerId) && CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : null;
     }
