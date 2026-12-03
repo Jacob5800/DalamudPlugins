@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.39",
+  "AssemblyVersion": "0.5.4.40",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.39\n\n- Sales tab: sales made while you are online are recorded straight from the game's \"…have sold for … gil (after fees)\" message.\n- Sales tab: offline sales are no longer lost when the game shows the retainer's new gil only on a later visit in the same run.",
+  "Changelog": "## 0.5.4.40\n\n- Sales tab: new Retainer filter next to Period to show one retainer's sales.\n- Sales tab: new \"This session\" period: sales detected since you last logged in, including offline sales found on your first retainer visit.\n- Sales tab: a sale from the game's sale message that could not be tied to a retainer is assigned to the right retainer, with its listed price, once automation visits that retainer.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
