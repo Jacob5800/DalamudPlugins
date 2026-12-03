@@ -1749,6 +1749,14 @@ internal sealed class MainWindow : Window
         {
             ImGui.SetNextItemWidth(220);
             ImGui.InputTextWithHint("##salesFilter", "Filter by item or retainer", ref salesFilter, 64);
+            var shown = salesFilter.Length == 0 ? sales : sales.Where(sale =>
+                ItemName(sale.ItemId).Contains(salesFilter, StringComparison.OrdinalIgnoreCase) ||
+                sale.RetainerName.Contains(salesFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (salesFilter.Length > 0)
+            {
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"{shown.Count:N0} sale(s), {shown.Sum(sale => (long)sale.Quantity):N0} unit(s), {shown.Sum(sale => (long)sale.NetGil):N0} gil after tax ({SalesPeriods[salesPeriod].ToLowerInvariant()}).");
+            }
             RetainerSaleRecord? delete = null;
             if (ImGui.BeginTable("SalesList", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 320)))
             {
@@ -1757,11 +1765,9 @@ internal sealed class MainWindow : Window
                 ImGui.TableSetupColumn("Qty"); ImGui.TableSetupColumn("Unit price"); ImGui.TableSetupColumn("Gil"); ImGui.TableSetupColumn("");
                 ImGui.TableHeadersRow();
                 var index = 0;
-                foreach (var sale in sales.OrderByDescending(sale => sale.DetectedAt))
+                foreach (var sale in shown.OrderByDescending(sale => sale.DetectedAt))
                 {
                     var name = ItemName(sale.ItemId);
-                    if (salesFilter.Length > 0 && !name.Contains(salesFilter, StringComparison.OrdinalIgnoreCase) &&
-                        !sale.RetainerName.Contains(salesFilter, StringComparison.OrdinalIgnoreCase)) continue;
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(sale.DetectedAt.ToLocalTime().ToString("dd-MM-yyyy HH:mm"));
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Sold between {sale.ListedSeenAt.ToLocalTime():dd-MM-yyyy HH:mm} and {sale.DetectedAt.ToLocalTime():dd-MM-yyyy HH:mm}.");

@@ -1488,12 +1488,35 @@ internal sealed class PricingController : IDisposable
             if (same >= 0) remaining.RemoveAt(same); else gone.Add(old);
         }
         if (gone.Count == 0) return [];
+        // Name the retainer on chat-announced sales now, before any gil check can end this visit early: each gone
+        // listing explains one sale that had no retainer yet.
+        var unexplained = gone.ToList();
+        // A gone listing already tied to one of this retainer's announced sales cannot also explain an unnamed one.
+        foreach (var named in config.SalesHistory.Where(sale => sale.FromGameMessage && sale.RetainerId == retainer.RetainerId &&
+                     sale.DetectedAt >= since))
+        {
+            var used = unexplained.FindIndex(item => item.ItemId == named.ItemId && item.IsHq == named.IsHq &&
+                item.Quantity == named.Quantity);
+            if (used >= 0) unexplained.RemoveAt(used);
+        }
+        // An unnamed sale may predate this retainer's last read, so it is not limited to the window since that read.
+        foreach (var unknown in config.SalesHistory.Where(sale => sale.FromGameMessage && sale.RetainerId == 0 &&
+                     sale.DetectedAt >= now - TimeSpan.FromDays(1)).ToList())
+        {
+            var match = unexplained.FindIndex(item => item.ItemId == unknown.ItemId && item.IsHq == unknown.IsHq &&
+                item.Quantity == unknown.Quantity);
+            if (match < 0 || config.SalesHistory.IndexOf(unknown) is not (var at and >= 0)) continue;
+            config.SalesHistory[at] = unknown with { RetainerId = retainer.RetainerId, RetainerName = retainer.Name,
+                WorldId = worldId, UnitPrice = unexplained[match].Price, ListedSeenAt = previous.RefreshedAt };
+            unexplained.RemoveAt(match);
+        }
         if (previous.Gil is not { } oldGil) return [];
         if (newGil is not { } readGil) return gone;
         long budget = (long)readGil - oldGil;
         // Sales the game already announced in chat in this window are recorded; only use up their gil here.
-        var announced = config.SalesHistory.Where(sale => sale.FromGameMessage && sale.DetectedAt >= since &&
-            (sale.RetainerId == 0 || sale.RetainerId == retainer.RetainerId)).ToList();
+        var announced = config.SalesHistory.Where(sale => sale.FromGameMessage &&
+            (sale.RetainerId == retainer.RetainerId ? sale.DetectedAt >= since
+                : sale.RetainerId == 0 && sale.DetectedAt >= now - TimeSpan.FromDays(1))).ToList();
         var unpaid = new List<RetainerListingCacheEntry>();
         foreach (var sold in gone.OrderByDescending(item => (long)item.Price * item.Quantity))
         {
@@ -1995,8 +2018,29 @@ internal sealed class PricingController : IDisposable
     private bool IsSnapshotTraversal => work == Work.SnapshotAllRetainers;
     private string TraversalOperation => IsSnapshotTraversal ? "Retainer snapshot" : "Auto update";
 
+    // After every retainer was read, name chat-announced sales that still have no retainer: the owner is the one
+    // retainer whose listing for that item, quality and quantity is gone but not yet paid out.
+    private void ResolveUnknownSaleRetainers()
+    {
+        var changed = false;
+        foreach (var unknown in config.SalesHistory.Where(sale => sale.FromGameMessage && sale.RetainerId == 0).ToList())
+        {
+            var owners = config.UniversalisRetainerListings.Values.Where(cache => cache.PendingSold.Any(item =>
+                item.ItemId == unknown.ItemId && item.IsHq == unknown.IsHq && item.Quantity == unknown.Quantity)).ToList();
+            if (owners.Count != 1 || config.SalesHistory.IndexOf(unknown) is not (var at and >= 0)) continue;
+            var owner = owners[0];
+            var listing = owner.PendingSold.First(item => item.ItemId == unknown.ItemId && item.IsHq == unknown.IsHq &&
+                item.Quantity == unknown.Quantity);
+            config.SalesHistory[at] = unknown with { RetainerId = owner.RetainerId, RetainerName = owner.RetainerName,
+                WorldId = owner.WorldId, UnitPrice = listing.Price };
+            changed = true;
+        }
+        if (changed) saveConfiguration();
+    }
+
     private void FinishRetainerTraversal()
     {
+        ResolveUnknownSaleRetainers();
         if (!IsSnapshotTraversal) { FinishAutoUpdate(); return; }
 
         var currentRetainerIds = autoRetainers.Select(retainer => retainer.RetainerId).ToHashSet();
