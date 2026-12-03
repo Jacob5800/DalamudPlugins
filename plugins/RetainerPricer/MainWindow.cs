@@ -1814,6 +1814,7 @@ internal sealed class MainWindow : Window
         ImGui.TextUnformatted("Tabs");
         ImGui.BulletText("Saved retainer snapshots show venture time remaining after refreshing. Which venture lets you type an item name to filter the dropdown; leave the search empty to browse.");
         ImGui.BulletText("New / selected item: shows the item sale window currently open in game. Check price again gets a suggestion; Apply price to selling window fills the price without confirming the sale. The automatic new-item option can price and confirm newly opened eligible sale windows.");
+        ImGui.BulletText("Price lookup also sets a maximum number of one item that may be listed across all your retainers; manual, batch and automatic runs skip the item once it is reached, and existing listings keep updating.");
         ImGui.BulletText("Settings can enable home-world item-tooltip prices and marketboard ROI labels. Lookup results provide Retry after failures and Copy price. New listings with materia require Proceed or Skip; the batch-only checkbox suppresses further warnings for that run.");
         ImGui.BulletText("Price lookup: use Search or Captured items to retrieve a read-only Universalis price. The result appears below the search and on the Retrieved price tab, including when you use a Retrieve button in an inventory or retainer-list row. Marketboard Price shows the cheapest and home-world listings; Most Recent Purchase shows available sales for the selected HQ/NQ quality, with world names and data ages. The two Marketboard Price rows also estimate ROI against the cheapest matching home-world listing minus 1 gil, using Sniper purchase fee and resale tax assumptions. Under a selected item you can lock it to World, Data Center or Region pricing instead of the global scope.");
         ImGui.BulletText("Universalis lookup: refresh snapshots from the retainer picker or a selling list, then obtain Universalis info for queued item IDs. If no marketboard is open, dismiss the prompt and open one; searches start automatically. Results are opened one by one, and completed items leave the queue. XIVLauncher marketboard reporting must be enabled for contribution; Retainer Pricer does not upload the data itself.");
@@ -2847,6 +2848,7 @@ internal sealed class MainWindow : Window
             var world = homeWorld();
             ImGui.TextUnformatted(world is null ? "Waiting for character home-world data." : $"World: {world.Name}");
             DrawItemScopeOverride(selected.ItemId, selected.Name);
+            DrawItemListingCap(selected.ItemId);
             ImGui.BeginDisabled(UiBusy || ventures.IsRunning || world is null);
             if (ImGui.Button("Retrieve price") && world is not null)
                 dispatch(() => controller.CheckManualItem(selected, lookupHq, world));
@@ -2863,6 +2865,37 @@ internal sealed class MainWindow : Window
     }
 
     private static readonly string[] ScopeNames = ["World", "Data Center", "Region"];
+
+    // Caps how many units of one item may be listed across all retainers (0 = no cap), plus a list of items that have one.
+    private void DrawItemListingCap(uint itemId)
+    {
+        var cap = (int)Math.Min(config.ListingCapFor(itemId), int.MaxValue);
+        ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
+        ImGui.SetNextItemWidth(140);
+        if (ImGui.InputInt($"Maximum listed across retainers (0 = no limit)##itemCap{itemId}", ref cap))
+        {
+            cap = Math.Clamp(cap, 0, 999_999);
+            if (cap == 0) config.ItemListingCaps.Remove(itemId);
+            else config.ItemListingCaps[itemId] = (uint)cap;
+            save();
+        }
+        ImGui.EndDisabled();
+        ImGui.TextDisabled("Applies to every listing run, manual or automatic: once this many units are listed across your retainers (counting ones already up), the item is skipped. It only limits new listings; existing ones keep updating. With a limit set, automatic runs refresh every retainer's listings first so the count is accurate.");
+        if (config.ItemListingCaps.Count == 0) return;
+        ImGui.TextUnformatted($"Items with a listing limit · {config.ItemListingCaps.Count}");
+        if (ImGui.BeginChild("##itemCapList", new Vector2(0, Math.Min(150, config.ItemListingCaps.Count * 24 + 8)), true))
+        {
+            foreach (var pair in config.ItemListingCaps.OrderBy(pair => ItemName(pair.Key)).ToArray())
+            {
+                ImGui.PushID("listingCap" + pair.Key);
+                if (ImGui.SmallButton("Remove")) { config.ItemListingCaps.Remove(pair.Key); save(); }
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"{ItemName(pair.Key)} · max {pair.Value:N0}");
+                ImGui.PopID();
+            }
+        }
+        ImGui.EndChild();
+    }
 
     // Lets one item use its own price scope instead of the global Pricing setting, plus a scrollable list of all such items.
     private void DrawItemScopeOverride(uint itemId, string itemName)

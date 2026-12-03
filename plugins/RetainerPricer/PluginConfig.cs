@@ -77,6 +77,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool UseRegionPrices { get; set; }
     // Per-item price scope that replaces the global one: 0 = World, 1 = Data Center, 2 = Region. Missing = use the global scope.
     public Dictionary<uint, int> ItemPriceScopeOverrides { get; set; } = [];
+    // Per-item cap on the total quantity listed across all your retainers. Missing or 0 = no cap.
+    public Dictionary<uint, uint> ItemListingCaps { get; set; } = [];
     public int MinimumPrice { get; set; } = 1;
     public PriceStrategy PriceStrategy { get; set; } = PriceStrategy.UndercutByOne;
     public int UndercutGilAmount { get; set; } = 1;
@@ -189,6 +191,9 @@ public sealed class PluginConfig : IPluginConfiguration
         ItemPriceScopeOverrides = (ItemPriceScopeOverrides ?? [])
             .Where(pair => pair.Key != 0 && pair.Value is >= 0 and <= 2)
             .ToDictionary(pair => pair.Key, pair => pair.Value);
+        ItemListingCaps = (ItemListingCaps ?? [])
+            .Where(pair => pair.Key != 0 && pair.Value != 0)
+            .ToDictionary(pair => pair.Key, pair => (uint)Math.Clamp((long)pair.Value, 1, 999_999));
         MinimumPrice = Math.Clamp(MinimumPrice, 1, 999_999_999);
         AutoVendorPriceThreshold = Math.Clamp(AutoVendorPriceThreshold, 1, 999_999_999);
         DontVendorItemIds = (DontVendorItemIds ?? []).Where(id => id != 0).Distinct().ToList();
@@ -234,6 +239,10 @@ public sealed class PluginConfig : IPluginConfiguration
         SniperPurchaseFeePercent = double.IsFinite(SniperPurchaseFeePercent) ? Math.Clamp(SniperPurchaseFeePercent, 0, 100) : 5;
         if (SniperUseRegionPrices) SniperUseDataCenterPrices = false;
     }
+
+    /// <summary>Most units of an item that may be listed across all retainers; 0 means no cap.</summary>
+    public uint ListingCapFor(uint itemId) =>
+        ItemListingCaps.TryGetValue(itemId, out var cap) ? cap : 0;
 
     public int GlobalPriceScope => UseRegionPrices ? 2 : UseDataCenterPrices ? 1 : 0;
 

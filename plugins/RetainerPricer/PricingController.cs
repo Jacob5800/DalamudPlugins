@@ -295,7 +295,7 @@ internal sealed class PricingController : IDisposable
     {
         if (largeStackPlans.TryGetValue((item.ItemId, item.IsHq), out var plan)) plan.Confirm(quantity);
         if (session is { } listedSession)
-            strifeRunListed[(listedSession.RetainerId, item.ItemId)] = strifeRunListed.GetValueOrDefault((listedSession.RetainerId, item.ItemId)) + 1;
+            strifeRunListed[(listedSession.RetainerId, item.ItemId)] = strifeRunListed.GetValueOrDefault((listedSession.RetainerId, item.ItemId)) + (int)Math.Clamp(quantity, 1u, 999_999u);
         if (batchSellingOnly && config.BatchSaleMaxQuantities.GetValueOrDefault(item.ItemId) > 0)
             batchSoldQuantitiesByItemId[item.ItemId] = batchSoldQuantitiesByItemId.GetValueOrDefault(item.ItemId) + quantity;
     }
@@ -305,6 +305,7 @@ internal sealed class PricingController : IDisposable
     private bool batchSellingOnly;
     private readonly Dictionary<uint, uint> batchSoldQuantitiesByItemId = [];
     private readonly HashSet<uint> batchMaximumReachedItemIds = [];
+    private readonly HashSet<uint> listingCapReachedItemIds = [];
     private readonly List<RetainerIdentity> autoRetainers = [];
     private int autoRetainerIndex;
     private int autoRetainersCompleted;
@@ -714,6 +715,7 @@ internal sealed class PricingController : IDisposable
         requestedListingQuantity = 0;
         batchSoldQuantitiesByItemId.Clear();
         batchMaximumReachedItemIds.Clear();
+        listingCapReachedItemIds.Clear();
         step = Step.Start;
         batchSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
         approvedMateriaItem = null;
@@ -1143,7 +1145,8 @@ internal sealed class PricingController : IDisposable
     private void ListNewItemsAllRetainers(bool skipStrifeSnapshot)
     {
         if (Busy) return;
-        if (config.StrifeMatchPricing && !skipStrifeSnapshot)
+        // Refresh all retainers' listings first when counts matter: Strife stock warnings or per-item listing caps.
+        if ((config.StrifeMatchPricing || config.ItemListingCaps.Count > 0) && !skipStrifeSnapshot)
         {
             SnapshotAllRetainerListings();
             if (work == Work.SnapshotAllRetainers) { strifeListAfterSnapshot = true; return; }
@@ -2350,6 +2353,23 @@ internal sealed class PricingController : IDisposable
                 return;
             }
 
+            // Per-item listing cap (Price lookup): total units listed across all retainers, counting what is already up.
+            var listingCap = config.ListingCapFor(candidate.ItemId);
+            var capRemaining = uint.MaxValue;
+            if (listingCap > 0)
+            {
+                var listedTotal = (uint)Math.Max(0, StrifeListedCount(candidate.ItemId, session?.RetainerId ?? 0, listedBefore));
+                if (listedTotal >= listingCap)
+                {
+                    if (listingCapReachedItemIds.Add(candidate.ItemId))
+                        Status = $"Reached the listing cap of {listingCap:N0} for {candidate.Name} ({listedTotal:N0} already listed); leaving the rest unlisted.";
+                    RunSummary?.Skip("Item listing cap reached", candidate.Name);
+                    index++;
+                    return;
+                }
+                capRemaining = listingCap - listedTotal;
+            }
+
             if (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(candidate.ItemId) && !strifeStockApproved.Contains(candidate.ItemId))
             {
                 if (strifeStockSkipped.Contains(candidate.ItemId))
@@ -2381,6 +2401,7 @@ internal sealed class PricingController : IDisposable
             requestedListingQuantity = !batchSellingOnly && largeStackPlans.TryGetValue((candidate.ItemId, candidate.IsHq), out var stackPlan)
                 ? stackPlan.Next(candidate.Quantity) : !batchSellingOnly && !config.AskBeforeSplittingLargeStacks
                     ? candidate.Quantity : Math.Min(Math.Min(perListing, remainingTotal), 99);
+            requestedListingQuantity = Math.Min(requestedListingQuantity, capRemaining);
             preListingSlots = listedBefore.Select(row => row.Slot).ToHashSet();
             if (!bridge.TryOpenInventoryItem(candidate, out var openError, config.DebugListingSelector))
             { Cancel($"Automatic listing stopped before opening {candidate.Name}: {openError}"); return; }
@@ -2725,6 +2746,7 @@ internal sealed class PricingController : IDisposable
         batchCandidates.Clear();
         batchSoldQuantitiesByItemId.Clear();
         batchMaximumReachedItemIds.Clear();
+        listingCapReachedItemIds.Clear();
         Status = message;
         ResetRequest();
         if (continueTraversal)
