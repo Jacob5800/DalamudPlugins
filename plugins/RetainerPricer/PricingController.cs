@@ -1443,6 +1443,9 @@ internal sealed class PricingController : IDisposable
         var pending = config.UniversalisPendingItemIds.ToHashSet();
         pending.UnionWith(changedIds);
         bridge.TryGetActiveRetainerVentureSnapshot(retainer, out var ventureId, out var ventureCompletesAt);
+        uint? gil = bridge.TryGetActiveRetainerGil(retainer.RetainerId, out var liveGil, out var taxRate) ? liveGil : null;
+        if (previous is not null && gil is { } newGil)
+            RecordSales(retainer, session.WorldId, previous, current, newGil, taxRate);
         config.UniversalisRetainerListings[retainer.RetainerId] = new RetainerListingCache
         {
             WorldId = session.WorldId,
@@ -1451,13 +1454,50 @@ internal sealed class PricingController : IDisposable
             RefreshedAt = DateTimeOffset.UtcNow,
             VentureId = ventureId,
             VentureCompletesAt = ventureCompletesAt,
-            Listings = current
+            Listings = current,
+            Gil = gil ?? previous?.Gil
         };
         var stillListed = GetCachedRetainerItemIds();
         config.UniversalisPendingItemIds = pending.Where(stillListed.Contains).Order().ToList();
         foreach (var searchedItemId in config.UniversalisLastBoardSearchAt.Keys.Where(id => !stillListed.Contains(id)).ToArray())
             config.UniversalisLastBoardSearchAt.Remove(searchedItemId);
         saveConfiguration();
+    }
+
+    // Sales are inferred like Allagan Market does: a listing that is gone since the last visit counts as sold when the
+    // retainer's gil rose by at least its after-tax value. A listing still up with the same item, quality and quantity
+    // but a new price is a reprice, not a sale. If gil did not rise enough, the listing was taken down.
+    private void RecordSales(RetainerIdentity retainer, uint worldId, RetainerListingCache previous,
+        IReadOnlyList<RetainerListingCacheEntry> current, uint newGil, double taxRate)
+    {
+        if (previous.Gil is not { } oldGil || newGil <= oldGil) return;
+        var remaining = current.ToList();
+        var gone = new List<RetainerListingCacheEntry>();
+        foreach (var old in previous.Listings)
+        {
+            var same = remaining.FindIndex(item => item == old);
+            if (same < 0) same = remaining.FindIndex(item => item.ItemId == old.ItemId && item.IsHq == old.IsHq && item.Quantity == old.Quantity);
+            if (same >= 0) remaining.RemoveAt(same); else gone.Add(old);
+        }
+        if (gone.Count == 0) return;
+        long budget = newGil - oldGil;
+        var now = DateTimeOffset.UtcNow;
+        foreach (var sold in gone.OrderByDescending(item => (long)item.Price * item.Quantity))
+        {
+            var total = (long)sold.Price * sold.Quantity;
+            var net = total - (long)Math.Floor(total * taxRate);
+            if (net <= 0 || net > budget) continue;
+            budget -= net;
+            config.SalesHistory.Add(new RetainerSaleRecord(retainer.RetainerId, retainer.Name, worldId, sold.ItemId, sold.IsHq,
+                sold.Quantity, sold.Price, (uint)Math.Min(net, uint.MaxValue), now, previous.RefreshedAt));
+        }
+    }
+
+    public IReadOnlyList<RetainerSaleRecord> SalesHistory => config.SalesHistory;
+
+    public void DeleteSale(RetainerSaleRecord sale)
+    {
+        if (config.SalesHistory.Remove(sale)) saveConfiguration();
     }
 
     private void TickMarketboardLookup(DateTimeOffset now)

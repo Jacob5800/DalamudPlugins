@@ -325,6 +325,22 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         return true;
     }
 
+    // Gil held by the active retainer and its market tax rate (3% in Kugane, the Crystarium and Old Sharlayan, else 5%).
+    public bool TryGetActiveRetainerGil(ulong expectedRetainerId, out uint gil, out double taxRate)
+    {
+        gil = 0;
+        taxRate = 0.05;
+        if (!retainerFieldsSupported) return false;
+        var manager = RetainerManager.Instance();
+        if (manager == null || !manager->IsReady) return false;
+        var active = manager->GetActiveRetainer();
+        if (active == null || active->RetainerId != expectedRetainerId) return false;
+        gil = active->Gil;
+        var town = active->Town.ToString();
+        if (town.Contains("Kugane") || town.Contains("Crystarium") || town.Contains("Sharlayan")) taxRate = 0.03;
+        return true;
+    }
+
     public bool TryGetActiveRetainerVentureSnapshot(RetainerIdentity expected, out ushort? ventureId,
         out DateTimeOffset? completesAt)
     {
