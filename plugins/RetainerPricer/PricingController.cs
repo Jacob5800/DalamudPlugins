@@ -257,9 +257,13 @@ internal sealed class PricingController : IDisposable
     {
         long count = liveListings.Where(row => row.ItemId == itemId).Sum(row => (long)Math.Max(1u, row.Quantity));
         var seen = new HashSet<ulong>();
+        // Count only this character's own retainers. Saved snapshots can include retainers of other
+        // characters; Strife-list retainers are only used to match prices and never count here.
+        HashSet<ulong>? own = bridge.TryGetOwnRetainers(out var ownRetainers) && ownRetainers.Count > 0
+            ? ownRetainers.Select(retainer => retainer.RetainerId).ToHashSet() : null;
         foreach (var cache in config.UniversalisRetainerListings.Values)
         {
-            if (cache.RetainerId == currentRetainerId) continue;
+            if (cache.RetainerId == currentRetainerId || (own is not null && !own.Contains(cache.RetainerId))) continue;
             seen.Add(cache.RetainerId);
             var cached = cache.Listings.Where(row => row.ItemId == itemId).Sum(row => (long)Math.Max(1u, row.Quantity));
             count += Math.Max(cached, strifeRunListed.GetValueOrDefault((cache.RetainerId, itemId)));
@@ -2391,18 +2395,18 @@ internal sealed class PricingController : IDisposable
                 capRemaining = listingCap - listedTotal;
             }
 
-            if (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(candidate.ItemId) && !strifeStockApproved.Contains(candidate.ItemId))
+            // Strife: at most StrifeStockWarningCount of a submarine part across your own retainers, without asking.
+            if (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(candidate.ItemId))
             {
-                if (strifeStockSkipped.Contains(candidate.ItemId))
-                { SkipBatchItem($"Skipped {candidate.Name}: already listed {StrifeStockWarningCount} or more."); return; }
                 var strifeCount = StrifeListedCount(candidate.ItemId, session?.RetainerId ?? 0, listedBefore);
                 if (strifeCount >= StrifeStockWarningCount)
                 {
-                    StrifeStockReviewItem = candidate;
-                    StrifeStockReviewCount = strifeCount;
-                    Status = $"{candidate.Name}: you already listed {strifeCount}. Skip or continue listing?";
+                    RunSummary?.Skip($"Strife maximum of {StrifeStockWarningCount} reached", candidate.Name);
+                    index++;
+                    Status = $"Skipped {candidate.Name}: {strifeCount} already listed on your retainers (maximum {StrifeStockWarningCount}).";
                     return;
                 }
+                capRemaining = Math.Min(capRemaining, (uint)(StrifeStockWarningCount - strifeCount));
             }
             if (!batchSellingOnly && !largeStackPlans.ContainsKey((candidate.ItemId, candidate.IsHq)) &&
                 config.AskBeforeSplittingLargeStacks && candidate.Quantity > 50)

@@ -1,3 +1,7 @@
+## 0.5.4.30
+
+- Strife: submarine parts are now limited to 5 listed across your own retainers, without asking. Parts already at 5 are skipped, and fewer than 5 are topped up to 5. Retainers of your other characters no longer count toward the 5.
+
 ## 0.5.4.29
 
 - Start listing items can now list crystals, shards and clusters (off by default; turn it on in Settings). You choose how many of each to keep (default 2,000), the size of each listing (default 500) and the most listings per crystal per run (default 2); you can also set a different keep amount for one crystal. Crystals are listed after your other items.
