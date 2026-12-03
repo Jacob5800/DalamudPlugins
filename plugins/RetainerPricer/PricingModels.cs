@@ -73,13 +73,17 @@ public sealed class RetainerListingCache
     public List<RetainerListingCacheEntry> Listings { get; set; } = [];
     // Retainer gil when the listings were read; used to tell sales apart from listings you took down.
     public uint? Gil { get; set; }
+    // Listings that disappeared before the retainer's gil showed the matching rise (the game can report it later).
+    public List<RetainerListingCacheEntry> PendingSold { get; set; } = [];
+    public DateTimeOffset? PendingSoldSince { get; set; }
 }
 
 public sealed record RetainerListingCacheEntry(uint ItemId, bool IsHq, uint Quantity, uint Price);
 
 // A listing that disappeared between two visits while the retainer's gil rose by at least its after-tax value.
 public sealed record RetainerSaleRecord(ulong RetainerId, string RetainerName, uint WorldId, uint ItemId, bool IsHq,
-    uint Quantity, uint UnitPrice, uint NetGil, DateTimeOffset DetectedAt, DateTimeOffset ListedSeenAt);
+    uint Quantity, uint UnitPrice, uint NetGil, DateTimeOffset DetectedAt, DateTimeOffset ListedSeenAt,
+    bool FromGameMessage = false);
 
 public sealed record PriceSnapshot(
     uint ItemId,

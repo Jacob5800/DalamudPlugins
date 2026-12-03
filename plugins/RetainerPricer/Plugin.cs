@@ -591,7 +591,12 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private void Toggle() { if (!disposed) window.Toggle(); }
-    private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message) { if (!disposed) submarines.NoteChat(message.Message.TextValue); }
+    private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message) {
+        if (disposed) return;
+        submarines.NoteChat(message.Message.TextValue);
+        try { controller.NoteSaleMessage(message.Message); }
+        catch (Exception ex) { log.Warning(ex, "Could not record a retainer sale from chat."); }
+    }
     // Background undercut checks wait while any automation or pricing run is active, so they never compete with it for Universalis requests.
     private bool AutomationBusy() => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
         submarines.IsRunning || desynthesis?.IsRunning == true || ttCards?.IsRunning == true || jobPurchase?.IsRunning == true ||
