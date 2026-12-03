@@ -53,6 +53,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly HashSet<(ulong, long)> notifiedVentures = [];
     private DateTimeOffset nextVentureNoticeCheck;
     private readonly ItemPriceTooltip itemPriceTooltip;
+    private readonly RetainerHistoryImport retainerHistory;
     private readonly MarketboardRoi marketboardRoi;
     private readonly ArmouryGearsetMarkers armouryMarkers;
     private bool wasOpen;
@@ -122,6 +123,10 @@ public sealed class Plugin : IDalamudPlugin
             .ToDictionary(group => group.Key, group => group.First().Name.ToString());
         var liveObservations = new LiveMarketObservations();
         controller = new PricingController(bridge, universalis, config, marketableItemIds, Save, liveObservations);
+        var itemIdsByName = itemChoices.GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Min(item => item.ItemId), StringComparer.OrdinalIgnoreCase);
+        retainerHistory = new RetainerHistoryImport(addons, log, controller,
+            name => itemIdsByName.TryGetValue(name, out var id) ? id : null);
         this.marketBoard = marketBoard;
         marketBoard.HistoryReceived += OnSaleHistory;
         universalis.DiagnosticLog = message => statusHistory.Add("Universalis", message);
@@ -650,6 +655,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Undercut notifier", undercuts.Dispose),
             ("Listings dashboard", dashboard.Dispose),
             ("Tooltip", itemPriceTooltip.Dispose),
+            ("Sale history import", retainerHistory.Dispose),
             ("ROI", marketboardRoi.Dispose),
             ("Native hooks", bridge.Dispose),
             ("Market HTTP client", universalis.Dispose),

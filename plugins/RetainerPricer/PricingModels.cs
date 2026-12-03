@@ -83,7 +83,7 @@ public sealed record RetainerListingCacheEntry(uint ItemId, bool IsHq, uint Quan
 // A listing that disappeared between two visits while the retainer's gil rose by at least its after-tax value.
 public sealed record RetainerSaleRecord(ulong RetainerId, string RetainerName, uint WorldId, uint ItemId, bool IsHq,
     uint Quantity, uint UnitPrice, uint NetGil, DateTimeOffset DetectedAt, DateTimeOffset ListedSeenAt,
-    bool FromGameMessage = false);
+    bool FromGameMessage = false, DateTimeOffset? SoldAt = null, string? Buyer = null);
 
 public sealed record PriceSnapshot(
     uint ItemId,

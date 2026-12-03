@@ -1,3 +1,8 @@
+## 0.5.4.44
+
+- Sales tab: opening a retainer's Sale History window in the game (Summoning Bell, retainer, View sale history) now imports its sales. Sales the plugin already inferred get the real time, buyer and gil received, and sales it missed are added.
+- Sales tab: new Buyer column in the Individual sales table.
+
 ## 0.5.4.43
 
 - Sales tab: a sale the game announced in chat that had no retainer is now named when its retainer is read, and reading a retainer no longer records the same sale a second time.

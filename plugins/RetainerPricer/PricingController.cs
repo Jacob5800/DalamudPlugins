@@ -1574,6 +1574,51 @@ internal sealed class PricingController : IDisposable
 
     public IReadOnlyList<RetainerSaleRecord> SalesHistory => config.SalesHistory;
 
+    /// <summary>Retainers whose listings were read at least once, for naming the retainer of an opened Sale History window.</summary>
+    public IReadOnlyList<(ulong Id, string Name, uint WorldId)> KnownRetainers() =>
+        config.UniversalisRetainerListings.Values.Select(cache => (cache.RetainerId, cache.RetainerName, cache.WorldId)).ToList();
+
+    /// <summary>
+    /// Merges the rows of the game's own Sale History window for one retainer. A sale the plugin already inferred gets
+    /// the real time, buyer and gil received; a row the plugin has not seen is added when it is newer than the
+    /// oldest sale it tracked (older rows would duplicate sales it never saw). Rows already imported are skipped.
+    /// </summary>
+    public int ImportRetainerHistory(ulong retainerId, string retainerName, uint worldId, IReadOnlyList<HistoryRow> rows,
+        Func<string, uint?> itemIdByName)
+    {
+        if (retainerId == 0 || rows.Count == 0) return 0;
+        var changed = 0;
+        var trackedSince = config.SalesHistory.Count == 0 ? DateTimeOffset.UtcNow : config.SalesHistory.Min(sale => sale.DetectedAt);
+        var imported = config.SalesHistory.Where(sale => sale.SoldAt is not null && sale.RetainerId == retainerId).ToList();
+        foreach (var row in rows.OrderBy(row => row.SoldAt))
+        {
+            if (itemIdByName(row.Item) is not { } itemId) continue;
+            var already = imported.FindIndex(sale => sale.ItemId == itemId && sale.Quantity == row.Quantity &&
+                sale.SoldAt == row.SoldAt && string.Equals(sale.Buyer, row.Buyer, StringComparison.Ordinal));
+            if (already >= 0) { imported.RemoveAt(already); continue; }
+            var candidate = config.SalesHistory.Where(sale => sale.SoldAt is null && sale.ItemId == itemId &&
+                    sale.Quantity == row.Quantity && sale.IsHq == row.IsHq && (sale.RetainerId == retainerId || sale.RetainerId == 0) &&
+                    sale.DetectedAt >= row.SoldAt.AddMinutes(-2))
+                .OrderBy(sale => sale.DetectedAt).FirstOrDefault();
+            if (candidate is not null && config.SalesHistory.IndexOf(candidate) is var at and >= 0)
+            {
+                config.SalesHistory[at] = candidate with { RetainerId = retainerId, RetainerName = retainerName,
+                    WorldId = candidate.WorldId == 0 ? worldId : candidate.WorldId, NetGil = row.Price,
+                    SoldAt = row.SoldAt, Buyer = row.Buyer };
+                changed++;
+            }
+            else if (row.SoldAt >= trackedSince)
+            {
+                config.SalesHistory.Add(new RetainerSaleRecord(retainerId, retainerName, worldId, itemId, row.IsHq, row.Quantity,
+                    (uint)Math.Min((long)row.Price / row.Quantity, uint.MaxValue), row.Price, row.SoldAt, row.SoldAt,
+                    SoldAt: row.SoldAt, Buyer: row.Buyer));
+                changed++;
+            }
+        }
+        if (changed > 0) saveConfiguration();
+        return changed;
+    }
+
     public void DeleteSale(RetainerSaleRecord sale)
     {
         if (config.SalesHistory.Remove(sale)) saveConfiguration();
