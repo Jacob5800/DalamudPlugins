@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.42: `AutomationRunSummary.Items` (`RunItem`) recorded at the Listed/Repriced/Vendored counters; "Item details" table + Copy in `DrawRunSummary`. Not tested in game.
 - 0.5.4.41: `ShowSales` visible-tab toggle (default on); `ListCrystals` defaults to true (saved values kept). Not tested in game.
 - 0.5.4.40: Sales tab Retainer filter (by name) and "This session" period (`MainWindow.SessionStartedAt`, set on plugin load and `IClientState.Login`). `RecordSales` rewrites an announced sale with RetainerId 0 to the visited retainer (name, world, listed unit price) when its gone listing matches. Not tested in game.
 - 0.5.4.39: `NoteSaleMessage` records online sales from the game's sale notice (ItemPayload + regex; retainer attributed only when one cached listing matches, else RetainerId 0) with `FromGameMessage`; `RecordSales` skips those and keeps gone-but-unpaid listings in `RetainerListingCache.PendingSold` for 1 h with the old gil baseline. Evidence: 07:44 run, Windurst dropped 20→19 listings with stale gil, the +11,635 appeared only after relisting. Regex checked on the message text; not tested in game; JP/DE/FR clients not matched.

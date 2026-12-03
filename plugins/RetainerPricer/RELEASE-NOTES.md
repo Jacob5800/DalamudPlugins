@@ -1,4 +1,3 @@
-## 0.5.4.41
+## 0.5.4.42
 
-- Visible tabs: new "Show Sales" toggle (on by default).
-- "Start listing items also lists crystals" is now on by default for new setups.
+- Last automation run: new expandable "Item details" table showing each item listed, repriced or sold to an NPC, with quantity and old → new price, the total value newly listed, and a Copy button.

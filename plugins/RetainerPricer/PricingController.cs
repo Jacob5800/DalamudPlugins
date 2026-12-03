@@ -987,7 +987,7 @@ internal sealed class PricingController : IDisposable
 
     private void CompleteReviewedVendor(SellItem sold, DateTimeOffset now)
     {
-        if (RunSummary is { } summary) summary.Vendored++;
+        if (RunSummary is { } summary) { summary.Vendored++; summary.AddItem("Vendored", sold, null, null); }
         vendorSalesAwaitingDeparture[sold.Session.RetainerId] = sold.Session;
         bridge.MarkApprovedVendorSale(sold.Session);
         // Keep the parent traversal alive, but never continue with slots captured before withdrawal.
@@ -2825,7 +2825,11 @@ internal sealed class PricingController : IDisposable
                     RecordListedQuantity(expected, submitted.Quantity);
                     batchCandidates[index] = remainingStack;
                     listingSucceeded++;
-                    if (RunSummary is { } splitListingSummary) splitListingSummary.Listed++;
+                    if (RunSummary is { } splitListingSummary)
+                    {
+                        splitListingSummary.Listed++;
+                        splitListingSummary.AddItem("Listed", expected.Name, expected.IsHq, submitted.Quantity, null, listingSubmittedPrice);
+                    }
                     listingCandidate = null;
                     workingItem = null;
                     step = Step.Start;
@@ -2837,7 +2841,11 @@ internal sealed class PricingController : IDisposable
 
                 RecordListedQuantity(expected, submitted.Quantity);
                 listingSucceeded++;
-                if (RunSummary is { } listingSummary) listingSummary.Listed++;
+                if (RunSummary is { } listingSummary)
+                {
+                    listingSummary.Listed++;
+                    listingSummary.AddItem("Listed", expected.Name, expected.IsHq, submitted.Quantity, null, listingSubmittedPrice);
+                }
                 index++;
                 listingCandidate = null;
                 workingItem = null;
@@ -2963,7 +2971,11 @@ internal sealed class PricingController : IDisposable
     {
         if (RunSummary is not { } summary || row.SummaryRecorded || row.Review is { Decided: false }) return;
         row.SummaryRecorded = true;
-        if (row.Status == "Updated") summary.Repriced++;
+        if (row.Status == "Updated")
+        {
+            summary.Repriced++;
+            summary.AddItem("Repriced", row.Item, row.Item.CurrentPrice, row.Proposal?.SuggestedPrice);
+        }
         else if (row.Status == "Already priced") summary.AlreadyPriced++;
         else if (row.FailedLookup is { } key) summary.SkipLookup(key, row.Status, row.Item.Name);
         else if (row.Status != "Sold to NPC") summary.Skip(row.Status, row.Item.Name);
