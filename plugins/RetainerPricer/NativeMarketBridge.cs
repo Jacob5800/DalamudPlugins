@@ -783,7 +783,8 @@ public sealed unsafe class NativeMarketBridge : IDisposable
 
     public IReadOnlyList<CarriedItemCandidate> ReadCarriedInventory(IReadOnlySet<uint> marketableItemIds,
         IReadOnlySet<uint> excludedItemIds, out int exceptionSkipped, out int unmarketableSkipped, out string error,
-        IReadOnlySet<uint>? additionalAllowedItemIds = null, bool includeUnmarketable = false, IReadOnlySet<uint>? allowedBoundItemIds = null, bool includeBound = false)
+        IReadOnlySet<uint>? additionalAllowedItemIds = null, bool includeUnmarketable = false, IReadOnlySet<uint>? allowedBoundItemIds = null, bool includeBound = false,
+        bool includeCrystals = false)
     {
         var result = new List<CarriedItemCandidate>();
         exceptionSkipped = 0;
@@ -825,9 +826,37 @@ public sealed unsafe class NativeMarketBridge : IDisposable
                     stock->GetQuantity(), (int)type, slot));
             }
         }
+        if (includeCrystals)
+        {
+            // Crystals, shards and clusters live in their own container. They are listed after the
+            // normal bags so the crystal keep/limit rules in the controller apply to them.
+            var crystals = inventory->GetInventoryContainer(InventoryType.Crystals);
+            if (crystals == null || !crystals->IsLoaded)
+            {
+                error = "The crystal inventory is still loading. Try again in a moment.";
+                return [];
+            }
+            for (var slot = 0; slot < crystals->Size; slot++)
+            {
+                var stock = crystals->GetInventorySlot(slot);
+                if (stock == null || stock->IsEmpty() || stock->GetQuantity() == 0) continue;
+                var itemId = stock->GetBaseItemId();
+                if (itemId == 0 || !marketableItemIds.Contains(itemId) || !CanListOnMarketboard(stock)) { unmarketableSkipped++; continue; }
+                if (excludedItemIds.Contains(itemId)) { exceptionSkipped++; continue; }
+                var name = ItemName(itemId);
+                if (string.IsNullOrWhiteSpace(name)) { unmarketableSkipped++; continue; }
+                result.Add(new CarriedItemCandidate(itemId, name, false, stock->GetQuantity(), (int)InventoryType.Crystals, slot));
+            }
+        }
         error = string.Empty;
         return result;
     }
+
+    public static bool IsCrystalContainer(int inventoryType) => inventoryType == (int)InventoryType.Crystals;
+
+    private static bool IsListableCarriedContainer(InventoryType type) =>
+        type is InventoryType.Inventory1 or InventoryType.Inventory2 or InventoryType.Inventory3 or InventoryType.Inventory4
+            or InventoryType.Crystals;
 
     public IReadOnlyList<CarriedItemCandidate> ReadSaddlebagInventory(out int untradeableSkipped, out string error)
     {
@@ -875,7 +904,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
     {
         quantity = 0;
         var type = (InventoryType)expected.InventoryType;
-        if (type is not (InventoryType.Inventory1 or InventoryType.Inventory2 or InventoryType.Inventory3 or InventoryType.Inventory4))
+        if (!IsListableCarriedContainer(type))
         { error = "The original carried inventory slot is invalid."; return false; }
         var inventory = InventoryManager.Instance();
         var container = inventory == null ? null : inventory->GetInventoryContainer(type);
@@ -1281,7 +1310,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
             return false;
         }
         var type = (InventoryType)expected.InventoryType;
-        if (type is not (InventoryType.Inventory1 or InventoryType.Inventory2 or InventoryType.Inventory3 or InventoryType.Inventory4) ||
+        if (!IsListableCarriedContainer(type) ||
             !TryGetStock(type, expected.Slot, out var stock, out error)) return false;
         if (stock->GetBaseItemId() != expected.ItemId || stock->IsHighQuality() != expected.IsHq ||
             stock->GetQuantity() != expected.Quantity)

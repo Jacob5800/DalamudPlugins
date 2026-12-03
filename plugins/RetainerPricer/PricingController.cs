@@ -627,14 +627,35 @@ internal sealed class PricingController : IDisposable
         }
         excludedItemIds.UnionWith(config.DontMarketItemIds);
         var items = bridge.ReadCarriedInventory(marketableItemIds, excludedItemIds,
-            out var exceptionSkipped, out var unmarketableSkipped, out var error);
-        InventoryCandidates.AddRange(items);
+            out var exceptionSkipped, out var unmarketableSkipped, out var error, includeCrystals: config.ListCrystals);
+        InventoryCandidates.AddRange(ApplyCrystalRules(items));
         InventoryExceptionSkipped = exceptionSkipped;
         InventoryUnmarketableSkipped = unmarketableSkipped;
         InventorySnapshotError = error.Length == 0 ? null : error;
         InventorySnapshotAt = error.Length == 0 ? DateTimeOffset.Now : null;
         Status = error.Length != 0 ? error :
             $"Inventory snapshot ready: {items.Count} marketable stack(s), {exceptionSkipped} excluded, {unmarketableSkipped} not marketable.";
+    }
+
+    // Crystals are listed only above the kept amount, in listings of CrystalPerListing, at most
+    // CrystalMaxListingsPerType listings per crystal per run. The limit reuses the large-stack plan,
+    // so the run splits the crystal stack without asking and stops at the planned total.
+    private IEnumerable<CarriedItemCandidate> ApplyCrystalRules(IReadOnlyList<CarriedItemCandidate> items)
+    {
+        foreach (var item in items)
+        {
+            if (!NativeMarketBridge.IsCrystalContainer(item.InventoryType)) { yield return item; continue; }
+            var sellable = (long)item.Quantity - config.CrystalKeepFor(item.ItemId);
+            if (sellable <= 0) continue;
+            var key = (item.ItemId, item.IsHq);
+            if (!largeStackPlans.ContainsKey(key))
+            {
+                var perListing = (uint)config.CrystalPerListing;
+                var total = (uint)Math.Min(sellable, (long)perListing * config.CrystalMaxListingsPerType);
+                largeStackPlans[key] = new LargeStackListingPlan(perListing, total);
+            }
+            yield return item;
+        }
     }
 
     public void SnapshotListedItems()
@@ -2332,7 +2353,7 @@ internal sealed class PricingController : IDisposable
             // Resolve the next planned item against current inventory before opening it, while still
             // validating the exact item/quality/quantity again in the sale window below.
             var currentInventory = bridge.ReadCarriedInventory(marketableItemIds, currentExcludedItemIds,
-                out _, out _, out var inventoryRefreshError);
+                out _, out _, out var inventoryRefreshError, includeCrystals: config.ListCrystals);
             if (inventoryRefreshError.Length != 0)
             { Cancel($"Automatic listing stopped because carried inventory could not be refreshed: {inventoryRefreshError}"); return; }
             var currentCandidate = currentInventory.FirstOrDefault(item =>
@@ -2444,7 +2465,11 @@ internal sealed class PricingController : IDisposable
             // Compare against that expected dialog quantity while retaining the full snapshot stack
             // quantity for the remaining-inventory calculation after the listing is confirmed.
             if (listingCandidate is not { } expected || opened.IsExisting || opened.ItemId != expected.ItemId ||
-                opened.IsHq != expected.IsHq || opened.Quantity != Math.Min(expected.Quantity, 99) ||
+                opened.IsHq != expected.IsHq ||
+                (NativeMarketBridge.IsCrystalContainer(expected.InventoryType)
+                    // The crystal dialog's prefilled quantity cap is not confirmed; accept any quantity within the stack.
+                    ? opened.Quantity == 0 || opened.Quantity > expected.Quantity
+                    : opened.Quantity != Math.Min(expected.Quantity, 99)) ||
                 opened.InventoryType != expected.InventoryType || opened.Slot != expected.Slot)
             { Cancel("Automatic listing stopped because the opened item differs from the inventory snapshot. No price was submitted."); return; }
 
@@ -2650,7 +2675,7 @@ internal sealed class PricingController : IDisposable
                     { Cancel($"The listing was confirmed, but {protectionError}"); return; }
                     currentExcludedItemIds.UnionWith(config.DontMarketItemIds);
                     var currentInventory = bridge.ReadCarriedInventory(marketableItemIds, currentExcludedItemIds,
-                        out _, out _, out var inventoryError);
+                        out _, out _, out var inventoryError, includeCrystals: config.ListCrystals);
                     var remainingStack = inventoryError.Length == 0
                         ? currentInventory.FirstOrDefault(item => item.ItemId == expected.ItemId && item.IsHq == expected.IsHq)
                         : null;

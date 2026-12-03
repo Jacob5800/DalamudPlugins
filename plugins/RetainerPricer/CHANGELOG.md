@@ -1,3 +1,7 @@
+## 0.5.4.29
+
+- Start listing items can now list crystals, shards and clusters (off by default; turn it on in Settings). You choose how many of each to keep (default 2,000), the size of each listing (default 500) and the most listings per crystal per run (default 2); you can also set a different keep amount for one crystal. Crystals are listed after your other items.
+
 ## 0.5.4.28
 
 - Price lookup: set a maximum number of one item that may be listed across all your retainers (for example submarine parts). Manual, batch and automatic runs skip the item once it is reached, counting listings already up; existing listings still update. With a limit set, automatic runs refresh every retainer's listings first so the count is accurate.
