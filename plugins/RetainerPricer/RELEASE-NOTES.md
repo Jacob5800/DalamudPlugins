@@ -1,3 +1,3 @@
-## 0.5.4.31
+## 0.5.4.32
 
-- Strife: retainers on the Strife list still match each other's prices, but when someone else is cheaper your normal pricing rule now undercuts them. Strife retainers are recognised from your saved retainers and from seller names in Universalis data.
+- Strife: with Strife pricing on, submarine parts match the price when a Strife retainer is cheapest, and undercut by 1 gil when anyone else is cheaper, whatever your pricing rule is.

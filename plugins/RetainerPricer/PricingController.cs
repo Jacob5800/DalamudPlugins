@@ -2988,7 +2988,7 @@ internal sealed class PricingController : IDisposable
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
             checkThinMarket: true, currentPrice: item.IsExisting ? item.CurrentPrice : null,
             allowIncrease: config.AllowListingPriceIncreases is not false,
-            strategy: IsStrifeRetainer(item.Session.RetainerId) && CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : null);
+            strategy: StrifeStrategy(snapshot, item, ownIds));
         if (config.DebugListingSelector &&
             (!ReferenceEquals(lastDiagnosticSnapshot, snapshot) || lastDiagnosticDialog != item.DialogGeneration))
         {
@@ -3062,6 +3062,15 @@ internal sealed class PricingController : IDisposable
         }
         // No competing rows at all keeps the old behaviour (match); otherwise match only when a Strife retainer is cheapest.
         return otherLowest == uint.MaxValue || strifeLowest <= otherLowest;
+    }
+
+    // Submarine parts with Strife pricing on: match a Strife retainer that is cheapest, otherwise undercut by 1 gil.
+    // Other items keep the normal rule, except that a Strife retainer still matches another cheapest Strife retainer.
+    private PriceStrategy? StrifeStrategy(PriceSnapshot snapshot, SellItem item, IReadOnlySet<ulong> ownIds)
+    {
+        if (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(item.ItemId))
+            return CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : PriceStrategy.UndercutByOne;
+        return IsStrifeRetainer(item.Session.RetainerId) && CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : null;
     }
 
     private bool IsStrifeRetainer(ulong retainerId)
