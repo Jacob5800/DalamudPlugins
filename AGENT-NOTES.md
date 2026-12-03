@@ -37,6 +37,8 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.28: per-item listing cap (`PluginConfig.ItemListingCaps`, `ListingCapFor`; UI in `DrawItemListingCap` on Price lookup). Checked in the listing loop in `PricingController` through `StrifeListedCount` (all retainers, run listings now counted by quantity), so manual, batch and automatic runs obey it; automatic all-retainer runs refresh every retainer snapshot first when any cap is set. Not tested in game; `profile-checks` has 3 new config checks (163 pass), the loop itself has no unit check.
+
 - 0.5.4.27: per-item price scope (`ItemPriceScopeOverrides`, `PluginConfig.PriceScopeFor`, UI in `DrawItemScopeOverride` on Price lookup; `workSource` is now derived from `batchSource` plus the item's scope) and one automatic retry of a timed-out approved vendor operation (`vendorRetried`). Not tested in game. `profile-checks` had a stale HQ-minimum check (fixed, 160 pass); the `checks` project hangs on build/run here and was not verified.
 - 0.5.4.26: default Strife retainer list extended (config version 19 adds the new names once to existing lists). Changelog is deliberately vague about names. Not tested in game.
 - 0.5.4.25: Strife tab (`DrawStrife`, shown only while `StrifeMatchPricing` is on). Manifest `Changelog` holds ONLY the current version's section: Discord posts that whole field, and 0.5.4.22 to 0.5.4.24 wrongly stacked older sections into it. Not tested in game.

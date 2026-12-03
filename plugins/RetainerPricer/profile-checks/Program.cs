@@ -32,6 +32,13 @@ c.SettingsProfiles["Broken"] = "invalid json";
 var before = c.ExcludedItemIds.ToArray();
 try { SettingsProfiles.Switch(c,"Broken"); throw new Exception("invalid accepted"); } catch (JsonException) { checks++; }
 Check(c.ActiveSettingsProfile == "Farm" && before.SequenceEqual(c.ExcludedItemIds),"invalid profile leaves settings intact");
+var capConfig = new PluginConfig { ItemListingCaps = new() { [5] = 0, [0] = 3, [7] = 2_000_000, [8] = 4 } };
+capConfig.Normalize();
+Check(capConfig.ListingCapFor(5) == 0 && capConfig.ListingCapFor(0) == 0 && capConfig.ListingCapFor(99) == 0, "listing cap: zero, item 0 and missing mean no cap");
+Check(capConfig.ListingCapFor(7) == 999_999 && capConfig.ListingCapFor(8) == 4 && capConfig.ItemListingCaps.Count == 2, "listing cap: clamped and kept");
+var capRoundTrip = JsonSerializer.Deserialize<PluginConfig>(JsonSerializer.Serialize(capConfig))!;
+capRoundTrip.Normalize();
+Check(capRoundTrip.ListingCapFor(8) == 4, "listing cap survives a file round trip");
 Check(ShiftStopPolicy.ShouldStop(true,true,true,false,true), "standalone venture stop");
 Check(ShiftStopPolicy.ShouldStop(true,true,true,true,false), "full sequence stop");
 Check(!ShiftStopPolicy.ShouldStop(false,true,true,true,true), "toggle respected");
