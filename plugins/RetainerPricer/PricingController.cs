@@ -2988,7 +2988,7 @@ internal sealed class PricingController : IDisposable
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
             checkThinMarket: true, currentPrice: item.IsExisting ? item.CurrentPrice : null,
             allowIncrease: config.AllowListingPriceIncreases is not false,
-            strategy: IsStrifeRetainer(item.Session.RetainerId) ? PriceStrategy.MatchLowest : null);
+            strategy: IsStrifeRetainer(item.Session.RetainerId) && CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : null);
         if (config.DebugListingSelector &&
             (!ReferenceEquals(lastDiagnosticSnapshot, snapshot) || lastDiagnosticDialog != item.DialogGeneration))
         {
@@ -3036,6 +3036,34 @@ internal sealed class PricingController : IDisposable
             currentPrice: currentPrice, allowIncrease: allowIncrease);
 
     // Strife pricing: listed retainers match the lowest competing price instead of undercutting, whatever the pricing rule is.
+    // Strife retainers match each other, but undercut anyone else. The listing rows only carry retainer IDs,
+    // so Strife names are resolved through the saved retainer snapshots; an unknown ID counts as someone else.
+    private bool CheapestIsStrifeRetainer(PriceSnapshot snapshot, SellItem item, IReadOnlySet<ulong> ownIds)
+    {
+        bool IsStrifeName(string? name) => !string.IsNullOrWhiteSpace(name) && config.StrifeRetainerNames.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
+        var learned = false;
+        foreach (var listing in snapshot.Listings)
+            if (listing is { RetainerId: not 0 } && IsStrifeName(listing.RetainerName) &&
+                !(config.StrifeRetainerIds.TryGetValue(listing.RetainerId, out var known) && known == listing.RetainerName!.Trim()))
+            { config.StrifeRetainerIds[listing.RetainerId] = listing.RetainerName!.Trim(); learned = true; }
+        if (learned) saveConfiguration();
+        var strifeIds = config.UniversalisRetainerListings.Values
+            .Where(cache => IsStrifeName(cache.RetainerName))
+            .Select(cache => cache.RetainerId)
+            .Concat(config.StrifeRetainerIds.Where(pair => IsStrifeName(pair.Value)).Select(pair => pair.Key))
+            .ToHashSet();
+        uint strifeLowest = uint.MaxValue, otherLowest = uint.MaxValue;
+        foreach (var listing in snapshot.Listings)
+        {
+            if (listing is null || listing.ItemId != item.ItemId || listing.IsHq != item.IsHq || listing.OnMannequin ||
+                listing.PricePerUnit == 0 || listing.RetainerId == 0 || ownIds.Contains(listing.RetainerId)) continue;
+            if (strifeIds.Contains(listing.RetainerId)) strifeLowest = Math.Min(strifeLowest, listing.PricePerUnit);
+            else otherLowest = Math.Min(otherLowest, listing.PricePerUnit);
+        }
+        // No competing rows at all keeps the old behaviour (match); otherwise match only when a Strife retainer is cheapest.
+        return otherLowest == uint.MaxValue || strifeLowest <= otherLowest;
+    }
+
     private bool IsStrifeRetainer(ulong retainerId)
         => config.StrifeMatchPricing && bridge.RetainerNameById(retainerId) is { } name &&
            config.StrifeRetainerNames.Contains(name, StringComparer.OrdinalIgnoreCase);
