@@ -311,7 +311,8 @@ public sealed class Plugin : IDalamudPlugin
                 var text = new SeStringBuilder();
                 if (completed.Count > 0) text.AddUiForeground(45);
                 text.AddText("\uE049 ");
-                text.AddText(scanning ? "RP (scanning…)" : "RP");
+                // Fixed text: a longer label while scanning left the bar entry wide afterwards.
+                text.AddText("RP");
                 if (completed.Count > 0) text.AddUiForegroundOff();
                 serverInfoBarEntry.Text = text.Build();
                 serverInfoBarEntry.Tooltip = (completed.Count > 0

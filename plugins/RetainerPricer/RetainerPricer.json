@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.37",
+  "AssemblyVersion": "0.5.4.38",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.37\n\n- Sales tab: sales are no longer missed when the plugin relists the same item and quantity during a visit, or when a retainer has listings to reprice. Each retainer's first visit only records its listings and gil, so sales show up from the next visit.",
+  "Changelog": "## 0.5.4.38\n\n- Server info bar: the RP entry keeps a fixed width; scanning is shown only in its tooltip, so no wide gap is left behind.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
