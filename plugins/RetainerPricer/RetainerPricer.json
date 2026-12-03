@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.43",
+  "AssemblyVersion": "0.5.4.44",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.43\n\n- Sales tab: a sale the game announced in chat that had no retainer is now named when its retainer is read, and reading a retainer no longer records the same sale a second time.\n- Sales tab: typing in the Individual sales filter now shows the sales, units and gil for that filter in the chosen period, next to the filter.",
+  "Changelog": "## 0.5.4.44\n\n- Sales tab: opening a retainer's Sale History window in the game (Summoning Bell, retainer, View sale history) now imports its sales. Sales the plugin already inferred get the real time, buyer and gil received, and sales it missed are added.\n- Sales tab: new Buyer column in the Individual sales table.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

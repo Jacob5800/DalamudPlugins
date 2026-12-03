@@ -1706,7 +1706,7 @@ internal sealed class MainWindow : Window
             4 => SessionStartedAt,
             _ => null
         };
-        var sales = all.Where(sale => (from is null || sale.DetectedAt >= from) &&
+        var sales = all.Where(sale => (from is null || (sale.SoldAt ?? sale.DetectedAt) >= from) &&
             (salesRetainer.Length == 0 || sale.RetainerName == salesRetainer)).ToList();
         ImGui.TextUnformatted($"{sales.Count:N0} sale(s), {sales.Sum(sale => (long)sale.NetGil):N0} gil after tax.");
 
@@ -1758,24 +1758,28 @@ internal sealed class MainWindow : Window
                 ImGui.TextUnformatted($"{shown.Count:N0} sale(s), {shown.Sum(sale => (long)sale.Quantity):N0} unit(s), {shown.Sum(sale => (long)sale.NetGil):N0} gil after tax ({SalesPeriods[salesPeriod].ToLowerInvariant()}).");
             }
             RetainerSaleRecord? delete = null;
-            if (ImGui.BeginTable("SalesList", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 320)))
+            if (ImGui.BeginTable("SalesList", 8, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 320)))
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
                 ImGui.TableSetupColumn("Detected"); ImGui.TableSetupColumn("Retainer"); ImGui.TableSetupColumn("Item");
-                ImGui.TableSetupColumn("Qty"); ImGui.TableSetupColumn("Unit price"); ImGui.TableSetupColumn("Gil"); ImGui.TableSetupColumn("");
+                ImGui.TableSetupColumn("Qty"); ImGui.TableSetupColumn("Unit price"); ImGui.TableSetupColumn("Gil");
+                ImGui.TableSetupColumn("Buyer"); ImGui.TableSetupColumn("");
                 ImGui.TableHeadersRow();
                 var index = 0;
-                foreach (var sale in shown.OrderByDescending(sale => sale.DetectedAt))
+                foreach (var sale in shown.OrderByDescending(sale => sale.SoldAt ?? sale.DetectedAt))
                 {
                     var name = ItemName(sale.ItemId);
                     ImGui.TableNextRow();
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted(sale.DetectedAt.ToLocalTime().ToString("dd-MM-yyyy HH:mm"));
-                    if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Sold between {sale.ListedSeenAt.ToLocalTime():dd-MM-yyyy HH:mm} and {sale.DetectedAt.ToLocalTime():dd-MM-yyyy HH:mm}.");
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted((sale.SoldAt ?? sale.DetectedAt).ToLocalTime().ToString("dd-MM-yyyy HH:mm"));
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip(sale.SoldAt is null
+                        ? $"Sold between {sale.ListedSeenAt.ToLocalTime():dd-MM-yyyy HH:mm} and {sale.DetectedAt.ToLocalTime():dd-MM-yyyy HH:mm}."
+                        : "Time taken from the game's Sale History window.");
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(sale.RetainerName);
                     ImGui.TableNextColumn(); ImGui.TextUnformatted(name + (sale.IsHq ? " (HQ)" : ""));
                     ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sale.Quantity:N0}");
                     ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sale.UnitPrice:N0}");
                     ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sale.NetGil:N0}");
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(sale.Buyer ?? "-");
                     ImGui.TableNextColumn();
                     if (ImGui.SmallButton($"Remove##sale{index++}")) delete = sale;
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remove this entry if it was not really a sale.");
