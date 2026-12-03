@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.46",
+  "AssemblyVersion": "0.5.4.47",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.46\n\n- The listing run no longer stops early with 'all 20 listing slots filled' when the retainer's inventory shows free slots. It re-checks a few times first, and the log records the slot count it saw.",
+  "Changelog": "## 0.5.4.47\n\n- The status box keeps the result of Retainer sales, ventures, desynthesis or automation after they finish, instead of the older red pricing message (such as the 20-slots stop) coming back.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
