@@ -1500,7 +1500,12 @@ internal sealed class PricingController : IDisposable
             var known = announced.FindIndex(sale => sale.ItemId == sold.ItemId && sale.IsHq == sold.IsHq && sale.Quantity == sold.Quantity);
             if (known >= 0)
             {
-                budget -= announced[known].NetGil;
+                // The visit shows which retainer's listing is gone: attribute an announced sale that had no retainer yet.
+                var sale = announced[known];
+                if (sale.RetainerId == 0 && config.SalesHistory.IndexOf(sale) is var at and >= 0)
+                    config.SalesHistory[at] = sale with { RetainerId = retainer.RetainerId, RetainerName = retainer.Name,
+                        WorldId = worldId, UnitPrice = sold.Price, ListedSeenAt = previous.RefreshedAt };
+                budget -= sale.NetGil;
                 announced.RemoveAt(known);
                 continue;
             }

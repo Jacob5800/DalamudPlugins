@@ -1,3 +1,9 @@
+## 0.5.4.40
+
+- Sales tab: new Retainer filter next to Period to show one retainer's sales.
+- Sales tab: new "This session" period: sales detected since you last logged in, including offline sales found on your first retainer visit.
+- Sales tab: a sale from the game's sale message that could not be tied to a retainer is assigned to the right retainer, with its listed price, once automation visits that retainer.
+
 ## 0.5.4.39
 
 - Sales tab: sales made while you are online are recorded straight from the game's "…have sold for … gil (after fees)" message.

@@ -47,6 +47,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly UndercutNotifier dashboard;
     private readonly ICondition condition;
     private readonly IChatGui chat;
+    private readonly IClientState clientState;
+    private void OnLogin() => window.SessionStartedAt = DateTimeOffset.Now;
     private readonly INotificationManager notifications;
     private readonly HashSet<(ulong, long)> notifiedVentures = [];
     private DateTimeOffset nextVentureNoticeCheck;
@@ -182,6 +184,8 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.OpenConfigUi += Toggle;
         framework.Update += Update;
         chat.ChatMessage += OnChatMessage;
+        this.clientState = clientState;
+        clientState.Login += OnLogin;
         commands.AddHandler("/retainerpricer", new CommandInfo((_, _) => Toggle())
         { HelpMessage = "Open Retainer Pricer: automatically price new listings and review existing listing updates." });
         commands.AddHandler("/retainer", new CommandInfo((_, _) => Toggle())
@@ -615,6 +619,7 @@ public sealed class Plugin : IDalamudPlugin
         var failures = shutdown.Run(
             ("Framework update", () => framework.Update -= Update),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
+            ("Login listener", () => clientState.Login -= OnLogin),
             ("Sale history", () => marketBoard.HistoryReceived -= OnSaleHistory),
             ("Window drawing", () => pluginInterface.UiBuilder.Draw -= windows.Draw),
             ("Clipboard drawing", () => pluginInterface.UiBuilder.Draw -= DrawMarketboardClipboard),

@@ -1644,8 +1644,11 @@ internal sealed class MainWindow : Window
     internal string ItemName(uint id) => itemChoices.FirstOrDefault(item => item.ItemId == id)?.Name ?? $"Item #{id}";
 
     private int salesPeriod = 1;
+    private string salesRetainer = string.Empty; // empty = all retainers
+    // Last login, or when the plugin loaded if you were already logged in.
+    public DateTimeOffset SessionStartedAt { get; set; } = DateTimeOffset.Now;
     private string salesFilter = string.Empty;
-    private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time"];
+    private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time", "This session"];
 
     private void DrawSales()
     {
@@ -1654,15 +1657,26 @@ internal sealed class MainWindow : Window
         if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. Each retainer's first visit only records its listings and gil; sales show up from the next visit once something has sold."); return; }
         ImGui.SetNextItemWidth(160);
         ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(180);
+        if (ImGui.BeginCombo("Retainer##salesRetainer", salesRetainer.Length == 0 ? "All retainers" : salesRetainer))
+        {
+            if (ImGui.Selectable("All retainers", salesRetainer.Length == 0)) salesRetainer = string.Empty;
+            foreach (var name in all.Select(sale => sale.RetainerName).Distinct().Order())
+                if (ImGui.Selectable(name, name == salesRetainer)) salesRetainer = name;
+            ImGui.EndCombo();
+        }
         var now = DateTimeOffset.Now;
         DateTimeOffset? from = salesPeriod switch
         {
             0 => new DateTimeOffset(now.Date, now.Offset),
             1 => now.AddDays(-7),
             2 => now.AddDays(-30),
+            4 => SessionStartedAt,
             _ => null
         };
-        var sales = all.Where(sale => from is null || sale.DetectedAt >= from).ToList();
+        var sales = all.Where(sale => (from is null || sale.DetectedAt >= from) &&
+            (salesRetainer.Length == 0 || sale.RetainerName == salesRetainer)).ToList();
         ImGui.TextUnformatted($"{sales.Count:N0} sale(s), {sales.Sum(sale => (long)sale.NetGil):N0} gil after tax.");
 
         if (ImGui.CollapsingHeader("Per retainer", ImGuiTreeNodeFlags.DefaultOpen) &&
