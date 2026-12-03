@@ -80,7 +80,9 @@ public sealed class PluginConfig : IPluginConfiguration
     // Per-item cap on the total quantity listed across all your retainers. Missing or 0 = no cap.
     public Dictionary<uint, uint> ItemListingCaps { get; set; } = [];
     // Start listing items: also list crystals, shards and clusters above a kept amount.
-    public bool ListCrystals { get; set; }
+    public bool ListCrystals { get; set; } = true;
+    // Sales tab visibility; recording continues while hidden.
+    public bool ShowSales { get; set; } = true;
     public int CrystalKeepAmount { get; set; } = 2000;
     public int CrystalPerListing { get; set; } = 500;
     public int CrystalMaxListingsPerType { get; set; } = 2;

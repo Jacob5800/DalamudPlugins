@@ -1,3 +1,8 @@
+## 0.5.4.41
+
+- Visible tabs: new "Show Sales" toggle (on by default).
+- "Start listing items also lists crystals" is now on by default for new setups.
+
 ## 0.5.4.40
 
 - Sales tab: new Retainer filter next to Period to show one retainer's sales.
