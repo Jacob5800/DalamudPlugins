@@ -230,11 +230,9 @@ internal sealed class PricingController : IDisposable
     private PriceSource batchSource;
     private PriceSource workSource => SourceFor(workingItem?.ItemId ?? 0);
     private PriceSource SourceFor(uint itemId) =>
-        batchSource == PriceSource.Local && itemId != 0 && (config.PriceScopeFor(itemId) != 0 || IsStrifePart(itemId)) ? PriceSource.Universalis : batchSource;
-    // Strife submarine parts are always priced from Universalis at Data Center scope (or Region when set), because
-    // only Universalis rows carry retainer names.
+        batchSource == PriceSource.Local && itemId != 0 && config.PriceScopeFor(itemId) != 0 ? PriceSource.Universalis : batchSource;
     private bool IsStrifePart(uint itemId) => config.StrifeMatchPricing && itemId != 0 && bridge.IsSubmarinePartItem(itemId);
-    private int ScopeFor(uint itemId) => IsStrifePart(itemId) ? Math.Max(1, config.PriceScopeFor(itemId)) : config.PriceScopeFor(itemId);
+    private int ScopeFor(uint itemId) => config.PriceScopeFor(itemId);
     private uint submittedPrice;
     private List<CarriedItemCandidate> batchCandidates = [];
     private HashSet<int> preListingSlots = [];
@@ -2987,11 +2985,7 @@ internal sealed class PricingController : IDisposable
         if (!bridge.TryGetOwnRetainerIds(out var ownIds) || !ownIds.Contains(item.Session.RetainerId))
             return new PriceProposal(0, 0, 0, "Your retainer ownership list is not ready. No price was applied; reopen the retainer list and retry.");
         var strategy = StrifeStrategy(snapshot, item, ownIds);
-        var priced = snapshot;
-        // Strife part where someone else is cheapest: undercut the lowest listing on your home world only.
-        if (IsStrifePart(item.ItemId) && strategy == PriceStrategy.UndercutByOne && snapshot.Source == PriceSource.Universalis)
-            priced = snapshot with { Listings = snapshot.Listings.Where(l => l is not null && (l.WorldId == 0 || l.WorldId == item.Session.WorldId)).ToList() };
-        var proposal = Calculate(priced, item.ItemId, item.Session.WorldId, item.IsHq, ownIds,
+        var proposal = Calculate(snapshot,item.ItemId, item.Session.WorldId, item.IsHq, ownIds,
             snapshot.Source == PriceSource.Universalis && ScopeFor(item.ItemId) != 0
                 ? item.Session.DataCenterName : null,
             allowSalesFallback: !item.IsExisting || (snapshot.Source == PriceSource.Local && snapshot.Sales is not null),
@@ -3073,12 +3067,12 @@ internal sealed class PricingController : IDisposable
         return otherLowest == uint.MaxValue || strifeLowest <= otherLowest;
     }
 
-    // Submarine parts with Strife pricing on: match a Strife retainer that is cheapest, otherwise undercut by 1 gil.
-    // Other items keep the normal rule, except that a Strife retainer still matches another cheapest Strife retainer.
+    // Submarine parts with Strife pricing on, in the item's own price scope (world, Data Center or Region):
+    // match a Strife retainer that is cheapest there, otherwise follow the normal pricing rule.
     private PriceStrategy? StrifeStrategy(PriceSnapshot snapshot, SellItem item, IReadOnlySet<ulong> ownIds)
     {
         if (IsStrifePart(item.ItemId))
-            return CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : PriceStrategy.UndercutByOne;
+            return CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : null;
         return IsStrifeRetainer(item.Session.RetainerId) && CheapestIsStrifeRetainer(snapshot, item, ownIds) ? PriceStrategy.MatchLowest : null;
     }
 
