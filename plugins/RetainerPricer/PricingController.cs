@@ -3240,7 +3240,7 @@ internal sealed class PricingController : IDisposable
                     ownIds.Contains(listing.RetainerId) ? "own-retainer" : "eligible";
                 bridge.LogAutomationDiagnostic($"Price row item={item.ItemId} row={rowIndex} rowItem={listing?.ItemId} unitPrice={listing?.PricePerUnit} quantity={listing?.Quantity} HQ={listing?.IsHq} mannequin={listing?.OnMannequin} retainer={listing?.RetainerId} own={(listing is not null && ownIds.Contains(listing.RetainerId))} reason={reason}");
             }
-            bridge.LogAutomationDiagnostic($"Price result item={item.ItemId} lowest={proposal.LowestPrice} suggested={proposal.SuggestedPrice} eligible={proposal.MatchingListings} historyFallback={proposal.UsedSalesFallback} matchingSales={proposal.MatchingSales} median={proposal.SaleHistoryMedian} rejection={proposal.Rejection} error={proposal.Error ?? "none"}");
+            bridge.LogAutomationDiagnostic($"Price result item={item.ItemId} lowest={proposal.LowestPrice} suggested={proposal.SuggestedPrice} eligible={proposal.MatchingListings} historyFallback={proposal.UsedSalesFallback} matchingSales={proposal.MatchingSales} median={proposal.SaleHistoryMedian} sales=[{(proposal.SalesUsed is null ? "" : string.Join(", ", proposal.SalesUsed.Take(25).Select(sale => $"{sale.PricePerUnit}@{sale.SoldAt.ToLocalTime():MM-dd HH:mm}")))}] rejection={proposal.Rejection} error={proposal.Error ?? "none"}");
         }
         if (proposal.Rejection is (PriceRejection.InsufficientHistory or PriceRejection.UnusualHistoryPrice or PriceRejection.FarAboveSales) && approvedHistoryPrice is { } review &&
             SameListing(item, review.Item) && workingItem is { } active && SameDialog(active, review.Item))
