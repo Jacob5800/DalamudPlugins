@@ -155,6 +155,7 @@ public sealed class PluginConfig : IPluginConfiguration
     // Zero or missing means unlimited total quantity for that item during one listing run.
     public Dictionary<uint, uint> BatchSaleMaxQuantities { get; set; } = [];
     public Dictionary<ulong, RetainerListingCache> UniversalisRetainerListings { get; set; } = [];
+    public List<RetainerSaleRecord> SalesHistory { get; set; } = [];
     public List<uint> UniversalisPendingItemIds { get; set; } = [];
     public Dictionary<uint, DateTimeOffset> UniversalisLastBoardSearchAt { get; set; } = [];
     public double SniperThresholdFraction { get; set; } = 0.910;
@@ -236,8 +237,10 @@ public sealed class PluginConfig : IPluginConfiguration
                 RefreshedAt = pair.Value.RefreshedAt,
                 VentureId = pair.Value.VentureId,
                 VentureCompletesAt = pair.Value.VentureCompletesAt,
-                Listings = (pair.Value.Listings ?? []).Where(item => item.ItemId != 0 && item.Quantity != 0).ToList()
+                Listings = (pair.Value.Listings ?? []).Where(item => item.ItemId != 0 && item.Quantity != 0).ToList(),
+                Gil = pair.Value.Gil
             });
+        SalesHistory = (SalesHistory ?? []).Where(sale => sale is not null && sale.ItemId != 0 && sale.Quantity != 0).ToList();
         UniversalisPendingItemIds = (UniversalisPendingItemIds ?? []).Where(id => id != 0).Distinct().ToList();
         UniversalisLastBoardSearchAt = (UniversalisLastBoardSearchAt ?? []).Where(pair => pair.Key != 0)
             .ToDictionary(pair => pair.Key, pair => pair.Value);

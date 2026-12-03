@@ -549,6 +549,7 @@ internal sealed class MainWindow : Window
         {
             if (ImGui.BeginTabItem("Price lookup", openPriceLookupTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Listings dashboard")) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Sales")) { DrawTabContents(nameof(DrawSales), DrawSales); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Existing listings")) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Universalis lookup")) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
             if (config.ShowSniper && BeginColoredTab("Sniper", new Vector4(.46f,.26f,.68f,1))) { DrawTabContents(nameof(DrawSniper), DrawSniper); ImGui.EndTabItem(); }
@@ -1641,6 +1642,98 @@ internal sealed class MainWindow : Window
     }
 
     internal string ItemName(uint id) => itemChoices.FirstOrDefault(item => item.ItemId == id)?.Name ?? $"Item #{id}";
+
+    private int salesPeriod = 1;
+    private string salesFilter = string.Empty;
+    private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time"];
+
+    private void DrawSales()
+    {
+        ImGui.TextWrapped("Sales are detected when a retainer is visited: a listing that is gone while the retainer's gil went up by at least its after-tax value counts as sold. Gil is after market tax. Sales between two visits share one detection time, and gil you withdraw from a retainer in between can hide sales.");
+        var all = controller.SalesHistory;
+        if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. They appear after a retainer is visited again once something has sold."); return; }
+        ImGui.SetNextItemWidth(160);
+        ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length);
+        var now = DateTimeOffset.Now;
+        DateTimeOffset? from = salesPeriod switch
+        {
+            0 => new DateTimeOffset(now.Date, now.Offset),
+            1 => now.AddDays(-7),
+            2 => now.AddDays(-30),
+            _ => null
+        };
+        var sales = all.Where(sale => from is null || sale.DetectedAt >= from).ToList();
+        ImGui.TextUnformatted($"{sales.Count:N0} sale(s), {sales.Sum(sale => (long)sale.NetGil):N0} gil after tax.");
+
+        if (ImGui.CollapsingHeader("Per retainer", ImGuiTreeNodeFlags.DefaultOpen) &&
+            ImGui.BeginTable("SalesByRetainer", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+        {
+            ImGui.TableSetupColumn("Retainer"); ImGui.TableSetupColumn("Sales"); ImGui.TableSetupColumn("Gil");
+            ImGui.TableHeadersRow();
+            foreach (var group in sales.GroupBy(sale => sale.RetainerId).OrderByDescending(group => group.Sum(sale => (long)sale.NetGil)))
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(group.Last().RetainerName);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{group.Count():N0}");
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{group.Sum(sale => (long)sale.NetGil):N0}");
+            }
+            ImGui.EndTable();
+        }
+
+        if (ImGui.CollapsingHeader("Per item", ImGuiTreeNodeFlags.DefaultOpen) &&
+            ImGui.BeginTable("SalesByItem", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+        {
+            ImGui.TableSetupColumn("Item"); ImGui.TableSetupColumn("Units"); ImGui.TableSetupColumn("Gil");
+            ImGui.TableSetupColumn("Average per unit"); ImGui.TableSetupColumn("Retainers");
+            ImGui.TableHeadersRow();
+            foreach (var group in sales.GroupBy(sale => (sale.ItemId, sale.IsHq)).OrderByDescending(group => group.Sum(sale => (long)sale.NetGil)))
+            {
+                var units = group.Sum(sale => (long)sale.Quantity);
+                var gross = group.Sum(sale => (long)sale.UnitPrice * sale.Quantity);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(ItemName(group.Key.ItemId) + (group.Key.IsHq ? " (HQ)" : ""));
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{units:N0}");
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{group.Sum(sale => (long)sale.NetGil):N0}");
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(units == 0 ? "-" : $"{gross / units:N0}");
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(string.Join(", ", group.Select(sale => sale.RetainerName).Distinct()));
+            }
+            ImGui.EndTable();
+        }
+
+        if (ImGui.CollapsingHeader("Individual sales"))
+        {
+            ImGui.SetNextItemWidth(220);
+            ImGui.InputTextWithHint("##salesFilter", "Filter by item or retainer", ref salesFilter, 64);
+            RetainerSaleRecord? delete = null;
+            if (ImGui.BeginTable("SalesList", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 320)))
+            {
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableSetupColumn("Detected"); ImGui.TableSetupColumn("Retainer"); ImGui.TableSetupColumn("Item");
+                ImGui.TableSetupColumn("Qty"); ImGui.TableSetupColumn("Unit price"); ImGui.TableSetupColumn("Gil"); ImGui.TableSetupColumn("");
+                ImGui.TableHeadersRow();
+                var index = 0;
+                foreach (var sale in sales.OrderByDescending(sale => sale.DetectedAt))
+                {
+                    var name = ItemName(sale.ItemId);
+                    if (salesFilter.Length > 0 && !name.Contains(salesFilter, StringComparison.OrdinalIgnoreCase) &&
+                        !sale.RetainerName.Contains(salesFilter, StringComparison.OrdinalIgnoreCase)) continue;
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(sale.DetectedAt.ToLocalTime().ToString("dd-MM-yyyy HH:mm"));
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Sold between {sale.ListedSeenAt.ToLocalTime():dd-MM-yyyy HH:mm} and {sale.DetectedAt.ToLocalTime():dd-MM-yyyy HH:mm}.");
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(sale.RetainerName);
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(name + (sale.IsHq ? " (HQ)" : ""));
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sale.Quantity:N0}");
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sale.UnitPrice:N0}");
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sale.NetGil:N0}");
+                    ImGui.TableNextColumn();
+                    if (ImGui.SmallButton($"Remove##sale{index++}")) delete = sale;
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remove this entry if it was not really a sale.");
+                }
+                ImGui.EndTable();
+            }
+            if (delete is not null) controller.DeleteSale(delete);
+        }
+    }
 
     private void DrawListingsDashboard()
     {
