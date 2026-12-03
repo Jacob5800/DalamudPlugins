@@ -4,8 +4,21 @@ namespace RetainerPricer;
 
 internal sealed record SkippedItem(string Name, string Reason, PriceCacheKey? LookupKey);
 
+internal sealed record RunItem(string Action, string Name, bool IsHq, uint Quantity, uint? OldPrice, uint? NewPrice);
+
 internal sealed class AutomationRunSummary
 {
+    public List<RunItem> Items { get; } = [];
+
+    public void AddItem(string action, SellItem item, uint? oldPrice, uint? newPrice) =>
+        AddItem(action, item.Name, item.IsHq, item.Quantity, oldPrice, newPrice);
+
+    public void AddItem(string action, string name, bool isHq, uint quantity, uint? oldPrice, uint? newPrice)
+    {
+        if (Finished) return;
+        Items.Add(new(action, name, isHq, quantity, oldPrice, newPrice));
+    }
+
     private readonly long startedAt = Stopwatch.GetTimestamp();
     private long phaseStartedAt;
     private string? currentPhase;

@@ -961,6 +961,36 @@ internal sealed class MainWindow : Window
             foreach (var reason in summary.SkipReasons)
                 ImGui.TextWrapped($"{reason.Value} skipped — {reason.Key}");
             ImGui.TextWrapped(summary.Detail);
+            if (summary.Items.Count > 0 && ImGui.TreeNode($"Item details ({summary.Items.Count})"))
+            {
+                if (ImGui.BeginTable("RunItems", 4, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable, new Vector2(0, 200)))
+                {
+                    ImGui.TableSetupScrollFreeze(0, 1);
+                    ImGui.TableSetupColumn("Action");
+                    ImGui.TableSetupColumn("Item");
+                    ImGui.TableSetupColumn("Qty");
+                    ImGui.TableSetupColumn("Old → new price");
+                    ImGui.TableHeadersRow();
+                    foreach (var item in summary.Items)
+                    {
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn(); ImGui.TextUnformatted(item.Action);
+                        ImGui.TableNextColumn(); ImGui.TextUnformatted(item.IsHq ? $"{item.Name} (HQ)" : item.Name);
+                        ImGui.TableNextColumn(); ImGui.TextUnformatted($"{item.Quantity:N0}");
+                        ImGui.TableNextColumn();
+                        var oldText = item.OldPrice is { } o ? $"{o:N0}" : "";
+                        var newText = item.NewPrice is { } n ? $"{n:N0}" : "";
+                        ImGui.TextUnformatted(item.Action == "Vendored" ? "sold to NPC" : $"{oldText} → {newText}".Trim());
+                    }
+                    ImGui.EndTable();
+                }
+                var listedGil = summary.Items.Where(i => i.Action == "Listed" && i.NewPrice.HasValue).Sum(i => (long)i.NewPrice!.Value * i.Quantity);
+                ImGui.TextUnformatted($"Newly listed value: {listedGil:N0} gil");
+                if (ImGui.Button("Copy item details"))
+                    ImGui.SetClipboardText(string.Join("\n", summary.Items.Select(i =>
+                        $"{i.Action}\t{i.Name}{(i.IsHq ? " (HQ)" : "")}\t{i.Quantity}\t{i.OldPrice}\t{i.NewPrice}")));
+                ImGui.TreePop();
+            }
             if (summary.SkippedItems.Count > 0 && ImGui.TreeNode("Skipped item details"))
             {
                 ImGui.BeginChild("SkippedRunItems", new Vector2(0, 160), true);
