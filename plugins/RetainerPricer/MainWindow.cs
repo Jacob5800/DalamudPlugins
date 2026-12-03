@@ -94,6 +94,7 @@ internal sealed class MainWindow : Window
     private ItemChoice? batchSelection;
     private int batchQuantityInput = 10;
     private int batchMaximumTotalInput;
+    private string? heldOperation, heldStatus, heldPricingStatus;
     private string dontVendorSearch = "";
     private string dontVendorSearchCache = "";
     private List<ItemChoice> dontVendorMatches = [];
@@ -521,6 +522,13 @@ internal sealed class MainWindow : Window
 
         var operation = desynthesis.IsRunning ? "Desynthesis" : automation.IsRunning ? "Automation" : ventures.IsRunning ? "Ventures" : vendor.IsRunning ? "Retainer sales" : "Pricing";
         var status = desynthesis.IsRunning ? desynthesis.Status : automation.IsRunning ? automation.Status : ventures.IsRunning ? ventures.Status : vendor.IsRunning ? vendor.Status : controller.Status;
+        // When another operation ends, keep its result on screen instead of the older pricing status coming back.
+        if (operation != "Pricing") { heldOperation = operation; heldStatus = status; heldPricingStatus = controller.Status; }
+        else if (heldStatus is not null)
+        {
+            if (controller.Status != heldPricingStatus) heldStatus = null;
+            else { operation = heldOperation ?? operation; status = heldStatus; }
+        }
         var completed = StatusHistory.IsComplete(status);
         var failed = StatusHistory.IsFailure(status);
         var awaiting = controller.MateriaWarningItem is not null || status.Contains("Review", StringComparison.OrdinalIgnoreCase) || status.Contains("choose", StringComparison.OrdinalIgnoreCase);

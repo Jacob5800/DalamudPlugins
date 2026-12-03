@@ -36,6 +36,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- 0.5.4.47: MainWindow status box holds the last non-pricing operation's status until the pricing status changes (a finished Retainer sales run reverted to the old red 20-slots message).
 - 0.5.4.46: batch-listing full-slot stop cross-checks the sale list with the RetainerMarket container (CountOccupiedMarketSlots), retries up to 5 ticks and logs Full-slot check. A run stopped at 20 slots while the game showed 18/20; cause unconfirmed, read the Full-slot check line next time.
 
 - 0.5.4.45: `PriceCalculator.Calculate` now wraps `CalculateCore` and attaches `PriceProposal.SalesUsed` (the sales behind the median, newest first); the review dialog lists them and the `Price result` log line ends with `sales=[price@date, ...]`. Pricing rules unchanged. Cause that prompted it: Shark-class Bow showed a home-world median of 449,999 from the game's 20 sales while Universalis showed about 600,000-666,660; the sales were not visible. Not tested in game.
