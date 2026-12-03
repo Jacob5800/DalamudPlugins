@@ -868,6 +868,7 @@ internal sealed class PricingController : IDisposable
             if (listingsError.Length > 0)
             { Status = $"Automatic listing stopped because the current retainer stock could not be verified: {listingsError}"; return; }
             preListingSlots = currentListings.Select(item => item.Slot).ToHashSet();
+            CaptureSalesBaseline(currentListings);
         }
         workingItem = target;
         session = target.Session;
@@ -1598,7 +1599,8 @@ internal sealed class PricingController : IDisposable
         Rows.AddRange(listings.Where(item => marketableItemIds.Contains(item.ItemId) && !excludedItemIds.Contains(item.ItemId) && !IsNoReprice(item.ItemId))
             .Select(item => new PriceRow(item, autoRetainers.FirstOrDefault(retainer => retainer.RetainerId == active.RetainerId)?.Name
                 ?? config.UniversalisRetainerListings.GetValueOrDefault(active.RetainerId)?.RetainerName ?? $"#{active.RetainerId}")));
-        if (Rows.Count == 0) SavePricingListingSnapshot(active, listings);
+        // Snapshot before any reprice so sales since the last visit are detected against untouched listings.
+        SavePricingListingSnapshot(active, listings);
         session = active;
         step = Step.Start;
         batchSource = config.UseDataCenterPrices || config.UseRegionPrices ? PriceSource.Universalis : PriceSource.Local;
@@ -2120,6 +2122,15 @@ internal sealed class PricingController : IDisposable
         }
     }
 
+    // Read before a new listing is placed: a sold stack relisted with the same item and quantity would otherwise look
+    // like a reprice once the new listing is in the snapshot.
+    private void CaptureSalesBaseline(IReadOnlyList<SellItem> listings)
+    {
+        if (!bridge.TryGetSession(out var active, out _)) return;
+        if (listings.Any(item => item.Session.RetainerId != active.RetainerId || item.Session.ContentId != active.ContentId)) return;
+        SavePricingListingSnapshot(active, listings);
+    }
+
     private void SavePricingListingSnapshot(MarketSession active, IReadOnlyList<SellItem> listings)
     {
         if (!bridge.TryGetOwnRetainers(out var retainers)) return;
@@ -2398,6 +2409,7 @@ internal sealed class PricingController : IDisposable
             { index++; return; }
             var listedBefore = bridge.ReadExistingListings(out var listingError);
             if (listingError.Length != 0) { Cancel($"Automatic listing stopped: {listingError}"); return; }
+            CaptureSalesBaseline(listedBefore);
             if (listedBefore.Count >= NativeMarketBridge.RetainerMarketSlotLimit)
             {
                 RunSummary?.Skip("Retainer has 20 listings", session?.RetainerId.ToString());

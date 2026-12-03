@@ -1651,7 +1651,7 @@ internal sealed class MainWindow : Window
     {
         ImGui.TextWrapped("Sales are detected when a retainer is visited: a listing that is gone while the retainer's gil went up by at least its after-tax value counts as sold. Gil is after market tax. Sales between two visits share one detection time, and gil you withdraw from a retainer in between can hide sales.");
         var all = controller.SalesHistory;
-        if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. They appear after a retainer is visited again once something has sold."); return; }
+        if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. Each retainer's first visit only records its listings and gil; sales show up from the next visit once something has sold."); return; }
         ImGui.SetNextItemWidth(160);
         ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length);
         var now = DateTimeOffset.Now;
