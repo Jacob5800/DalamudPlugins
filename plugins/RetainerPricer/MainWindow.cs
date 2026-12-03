@@ -918,7 +918,15 @@ internal sealed class MainWindow : Window
             ImGui.TextWrapped(entry.Reason);
             ImGui.TextUnformatted(entry.Item.IsExisting ? $"Current asking price: {entry.Item.CurrentPrice:N0} gil each" : "New listing");
             if (entry.Proposal.SaleHistoryMedian is { } median)
+            {
                 ImGui.TextUnformatted($"History median: {median:N0} gil · {entry.Proposal.MatchingSales} matching sales");
+                if (entry.Proposal.SalesUsed is { Count: > 0 } used && ImGui.TreeNode($"Sales behind this median ({used[0].SoldAt.ToLocalTime():dd-MM} to {used[^1].SoldAt.ToLocalTime():dd-MM})##salesUsed"))
+                {
+                    foreach (var sale in used.Take(25))
+                        ImGui.TextUnformatted($"{sale.SoldAt.ToLocalTime():dd-MM-yyyy HH:mm}   {sale.PricePerUnit:N0} gil{(string.IsNullOrEmpty(sale.WorldName) ? "" : $"   {sale.WorldName}")}");
+                    ImGui.TreePop();
+                }
+            }
             var price = entry.Price;
             ImGui.SetNextItemWidth(160);
             if (ImGui.InputInt("Price per item", ref price)) entry.Price = price;

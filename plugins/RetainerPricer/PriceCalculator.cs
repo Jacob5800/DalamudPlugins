@@ -13,6 +13,7 @@ public static class PriceCalculator
     public const int ThinMarketListings = 3;
     public const uint UnverifiedHighPrice = 100_000;
 
+    /// <summary>The same result as the pricing rule, plus the sales its median was taken from (newest first), so they can be shown.</summary>
     public static PriceProposal Calculate(
         PriceSnapshot snapshot,
         uint itemId,
@@ -27,6 +28,29 @@ public static class PriceCalculator
         int undercutGilAmount = 1, double undercutPercentage = 1,
         bool requireRecentSale = true, bool allowSalesFallback = false, bool checkThinMarket = false,
         uint? currentPrice = null, bool allowIncrease = true)
+    {
+        var proposal = CalculateCore(snapshot, itemId, worldId, isHq, ownRetainerIds, minimumPrice, now, maxAge, dataCenterName,
+            strategy, undercutGilAmount, undercutPercentage, requireRecentSale, allowSalesFallback, checkThinMarket, currentPrice, allowIncrease);
+        if (snapshot?.Sales is not { } all || proposal.MatchingSales == 0) return proposal;
+        var used = all.Where(sale => sale.IsHq == isHq && sale.PricePerUnit is > 0 and <= MaximumPrice && sale.SoldAt <= now &&
+            now - sale.SoldAt <= RequiredSaleHistoryWindow).OrderByDescending(sale => sale.SoldAt).ToList();
+        return proposal with { SalesUsed = used };
+    }
+
+    private static PriceProposal CalculateCore(
+        PriceSnapshot snapshot,
+        uint itemId,
+        uint worldId,
+        bool isHq,
+        IReadOnlySet<ulong> ownRetainerIds,
+        uint minimumPrice,
+        DateTimeOffset now,
+        TimeSpan? maxAge,
+        string? dataCenterName,
+        PriceStrategy strategy,
+        int undercutGilAmount, double undercutPercentage,
+        bool requireRecentSale, bool allowSalesFallback, bool checkThinMarket,
+        uint? currentPrice, bool allowIncrease)
     {
         static PriceProposal Fail(string message, uint lowest = 0, int count = 0, uint? salesMedian = null, PriceRejection rejection = PriceRejection.None)
             => new(lowest, 0, count, message, salesMedian, Rejection: rejection);
