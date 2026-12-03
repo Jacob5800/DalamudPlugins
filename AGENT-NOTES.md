@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.35: listing traversal picker check excludes items at their limit (`ListingLimitReached`: Strife 5 or `ListingCapFor`, counted via `StrifeListedCount(item,0,[])`); the pre-listing `SnapshotAllRetainerListings` runs only if `CarriesLimitedItem()`. Not tested in game.
 - 0.5.4.34: reverts the 0.5.4.32/33 Strife overrides. Submarine parts keep the item's own scope/source; `StrifeStrategy` returns MatchLowest when a Strife retainer is cheapest in that snapshot, else null (normal rule). Not tested in game.
 - 0.5.4.33: Strife submarine parts (`IsStrifePart`) always use Universalis via `SourceFor`, at least DC scope (`ScopeFor`, Region kept). Strife cheapest → MatchLowest on DC rows; else UndercutByOne on home-world rows only (filtered by `WorldId` in `Calculate`). Not tested in game.
 - 0.5.4.32: `StrifeStrategy` in `PricingController`: submarine parts with `StrifeMatchPricing` on use MatchLowest when a Strife retainer is cheapest, else UndercutByOne regardless of `config.PriceStrategy`; other items keep the 0.5.4.31 rule. Not tested in game.
