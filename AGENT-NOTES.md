@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.33: Strife submarine parts (`IsStrifePart`) always use Universalis via `SourceFor`, at least DC scope (`ScopeFor`, Region kept). Strife cheapest → MatchLowest on DC rows; else UndercutByOne on home-world rows only (filtered by `WorldId` in `Calculate`). Not tested in game.
 - 0.5.4.32: `StrifeStrategy` in `PricingController`: submarine parts with `StrifeMatchPricing` on use MatchLowest when a Strife retainer is cheapest, else UndercutByOne regardless of `config.PriceStrategy`; other items keep the 0.5.4.31 rule. Not tested in game.
 - 0.5.4.31: Strife pricing matches only when the cheapest competing row is a Strife retainer (`CheapestIsStrifeRetainer`), otherwise the normal strategy undercuts. Native market rows carry no retainer names, so Strife IDs come from saved retainer snapshots plus `PluginConfig.StrifeRetainerIds`, learned from Universalis `retainerName` (new `MarketListing.RetainerName`). Unknown Strife IDs are undercut until learned. Not tested in game.
 - 0.5.4.30: Strife stock limit is automatic (no popup): `StrifeListedCount` counts only the live own-retainer IDs (saved snapshots of other characters were counted before), skip at `StrifeStockWarningCount` (5) and cap the listing quantity to the rest. The `StrifeStockReviewItem` popup code remains but is no longer triggered. Not tested in game.
