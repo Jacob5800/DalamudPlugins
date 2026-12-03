@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.29",
+  "AssemblyVersion": "0.5.4.30",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.29\n\n- Start listing items can now list crystals, shards and clusters (off by default; turn it on in Settings). You choose how many of each to keep (default 2,000), the size of each listing (default 500) and the most listings per crystal per run (default 2); you can also set a different keep amount for one crystal. Crystals are listed after your other items.",
+  "Changelog": "## 0.5.4.30\n\n- Strife: submarine parts are now limited to 5 listed across your own retainers, without asking. Parts already at 5 are skipped, and fewer than 5 are topped up to 5. Retainers of your other characters no longer count toward the 5.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
