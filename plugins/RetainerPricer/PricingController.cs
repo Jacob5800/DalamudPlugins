@@ -274,6 +274,18 @@ internal sealed class PricingController : IDisposable
             if (listedItemId == itemId && retainerId != currentRetainerId && !seen.Contains(retainerId)) count += listed;
         return (int)Math.Min(count, int.MaxValue);
     }
+    // True when no retainer may list more of this item: the Strife maximum or the per-item listing cap is reached
+    // across all your retainers. Used at the picker so a traversal does not open retainers only to skip every item.
+    private bool ListingLimitReached(uint itemId)
+    {
+        if (listingCapReachedItemIds.Contains(itemId)) return true;
+        var strife = config.StrifeMatchPricing && bridge.IsSubmarinePartItem(itemId);
+        var cap = config.ListingCapFor(itemId);
+        if (!strife && cap <= 0) return false;
+        var listed = StrifeListedCount(itemId, 0, []);
+        return (strife && listed >= StrifeStockWarningCount) || (cap > 0 && listed >= cap);
+    }
+
     // Your retainers by name: the live roster when the game has it, otherwise the saved snapshots.
     public IReadOnlyList<string> KnownRetainerNames()
     {
@@ -1173,13 +1185,23 @@ internal sealed class PricingController : IDisposable
     {
         if (Busy) return;
         // Refresh all retainers' listings first when counts matter: Strife stock warnings or per-item listing caps.
-        if ((config.StrifeMatchPricing || config.ItemListingCaps.Count > 0) && !skipStrifeSnapshot)
+        // Only when carried inventory actually holds a Strife submarine part or a capped item; otherwise the
+        // snapshot pass would open every retainer for nothing.
+        if ((config.StrifeMatchPricing || config.ItemListingCaps.Count > 0) && !skipStrifeSnapshot && CarriesLimitedItem())
         {
             SnapshotAllRetainerListings();
             if (work == Work.SnapshotAllRetainers) { strifeListAfterSnapshot = true; return; }
         }
         StartRetainerPriceUpdate(runVenturesAfter: false);
         if (work == Work.AutoUpdateAllRetainers) listingTraversal = true;
+    }
+
+    private bool CarriesLimitedItem()
+    {
+        SnapshotInventory();
+        if (InventorySnapshotError is not null) return true; // let the normal path report or retry
+        return InventoryCandidates.Any(item =>
+            (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(item.ItemId)) || config.ListingCapFor(item.ItemId) > 0);
     }
 
     public void AutoUpdateAllRetainers() => StartRetainerPriceUpdate(runVenturesAfter: false);
@@ -1739,7 +1761,8 @@ internal sealed class PricingController : IDisposable
                     var remaining = InventoryCandidates.Count(item =>
                         !listingPriceRejections.Contains(item.ItemId, item.IsHq) &&
                         !listingPriceRejections.Declined(item.ItemId, item.IsHq) &&
-                        (!largeStackPlans.TryGetValue((item.ItemId, item.IsHq), out var plan) || plan.Remaining > 0));
+                        (!largeStackPlans.TryGetValue((item.ItemId, item.IsHq), out var plan) || plan.Remaining > 0) &&
+                        !ListingLimitReached(item.ItemId));
                     if (remaining == 0)
                     {
                         bridge.LogAutomationDiagnostic($"Listing pass finished at retainer picker: no eligible carried items remain; visited={autoRetainersCompleted}, nextRetainerIndex={autoRetainerIndex}, queuedRetainers={autoRetainers.Count}.");

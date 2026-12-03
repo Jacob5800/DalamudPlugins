@@ -1,3 +1,8 @@
+## 0.5.4.35
+
+- Listing on all retainers: the run now stops once every carried item has reached its Strife maximum or listing cap, instead of opening each remaining retainer only to skip everything.
+- The all-retainer refresh before listing now only runs when you carry a Strife submarine part or an item with a listing cap.
+
 ## 0.5.4.34
 
 - Strife: submarine parts use your own price scope again (world, Data Center or Region). When a Strife retainer is cheapest within that scope, the price matches it; otherwise your normal pricing rule applies.

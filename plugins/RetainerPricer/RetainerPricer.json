@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.34",
+  "AssemblyVersion": "0.5.4.35",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.34\n\n- Strife: submarine parts use your own price scope again (world, Data Center or Region). When a Strife retainer is cheapest within that scope, the price matches it; otherwise your normal pricing rule applies.",
+  "Changelog": "## 0.5.4.35\n\n- Listing on all retainers: the run now stops once every carried item has reached its Strife maximum or listing cap, instead of opening each remaining retainer only to skip everything.\n- The all-retainer refresh before listing now only runs when you carry a Strife submarine part or an item with a listing cap.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
