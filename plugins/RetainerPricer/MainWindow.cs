@@ -1079,6 +1079,7 @@ internal sealed class MainWindow : Window
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Log each initial attempt, retry and opened selling form to the Dalamud log. No listing behavior changes. Disable after reproducing the issue.");
         Feature("Ask before splitting Auto list stacks over 50", config.AskBeforeSplittingLargeStacks, v => config.AskBeforeSplittingLargeStacks = v);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Restore the large-stack prompt after choosing Do not ask again. When disabled, Auto list keeps full carried stacks; Batch selling retains its own rules.");
+        DrawCrystalListingSettings();
         ImGui.Separator();
         if (ImGui.CollapsingHeader("Visible tabs", ImGuiTreeNodeFlags.DefaultOpen))
         {
@@ -2867,6 +2868,54 @@ internal sealed class MainWindow : Window
     private static readonly string[] ScopeNames = ["World", "Data Center", "Region"];
 
     // Caps how many units of one item may be listed across all retainers (0 = no cap), plus a list of items that have one.
+    private int crystalOverrideItemIndex;
+    private int crystalOverrideKeep = 2000;
+
+    private void DrawCrystalListingSettings()
+    {
+        var listCrystals = config.ListCrystals;
+        if (ImGui.Checkbox("Start listing items also lists crystals", ref listCrystals)) { config.ListCrystals = listCrystals; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Lists shards, crystals and clusters from the crystal inventory after your normal items, only above the amount you keep.");
+        if (!config.ListCrystals) return;
+        ImGui.Indent();
+        var keep = config.CrystalKeepAmount;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt("Keep at least (each crystal)", ref keep)) { config.CrystalKeepAmount = Math.Clamp(keep, 0, 999_999); save(); }
+        var perListing = config.CrystalPerListing;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt("Crystals per listing", ref perListing)) { config.CrystalPerListing = Math.Clamp(perListing, 1, 999); save(); }
+        var maxListings = config.CrystalMaxListingsPerType;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt("Most listings per crystal per run", ref maxListings)) { config.CrystalMaxListingsPerType = Math.Clamp(maxListings, 1, 20); save(); }
+        ImGui.TextDisabled($"Example: with {config.CrystalKeepAmount + config.CrystalPerListing * config.CrystalMaxListingsPerType:N0} of one crystal, {config.CrystalMaxListingsPerType} listing(s) of {config.CrystalPerListing:N0} are made and {config.CrystalKeepAmount:N0} kept.");
+
+        // Item IDs 2-19 are the fire..water shards, crystals and clusters.
+        var crystalIds = Enumerable.Range(2, 18).Select(id => (uint)id).ToArray();
+        crystalOverrideItemIndex = Math.Clamp(crystalOverrideItemIndex, 0, crystalIds.Length - 1);
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.BeginCombo("##crystalOverrideItem", ItemName(crystalIds[crystalOverrideItemIndex])))
+        {
+            for (var i = 0; i < crystalIds.Length; i++)
+                if (ImGui.Selectable(ItemName(crystalIds[i]), i == crystalOverrideItemIndex)) crystalOverrideItemIndex = i;
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(100);
+        ImGui.InputInt("##crystalOverrideKeep", ref crystalOverrideKeep);
+        crystalOverrideKeep = Math.Clamp(crystalOverrideKeep, 0, 999_999);
+        ImGui.SameLine();
+        if (ImGui.Button("Set keep amount")) { config.CrystalKeepOverrides[crystalIds[crystalOverrideItemIndex]] = crystalOverrideKeep; save(); }
+        foreach (var pair in config.CrystalKeepOverrides.OrderBy(pair => pair.Key).ToArray())
+        {
+            ImGui.PushID("crystalKeep" + pair.Key);
+            if (ImGui.SmallButton("Remove")) { config.CrystalKeepOverrides.Remove(pair.Key); save(); }
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"{ItemName(pair.Key)}: keep {pair.Value:N0}");
+            ImGui.PopID();
+        }
+        ImGui.Unindent();
+    }
+
     private void DrawItemListingCap(uint itemId)
     {
         var cap = (int)Math.Min(config.ListingCapFor(itemId), int.MaxValue);

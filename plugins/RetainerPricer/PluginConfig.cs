@@ -79,6 +79,13 @@ public sealed class PluginConfig : IPluginConfiguration
     public Dictionary<uint, int> ItemPriceScopeOverrides { get; set; } = [];
     // Per-item cap on the total quantity listed across all your retainers. Missing or 0 = no cap.
     public Dictionary<uint, uint> ItemListingCaps { get; set; } = [];
+    // Start listing items: also list crystals, shards and clusters above a kept amount.
+    public bool ListCrystals { get; set; }
+    public int CrystalKeepAmount { get; set; } = 2000;
+    public int CrystalPerListing { get; set; } = 500;
+    public int CrystalMaxListingsPerType { get; set; } = 2;
+    // Per-crystal keep amount that replaces CrystalKeepAmount.
+    public Dictionary<uint, int> CrystalKeepOverrides { get; set; } = [];
     public int MinimumPrice { get; set; } = 1;
     public PriceStrategy PriceStrategy { get; set; } = PriceStrategy.UndercutByOne;
     public int UndercutGilAmount { get; set; } = 1;
@@ -194,6 +201,12 @@ public sealed class PluginConfig : IPluginConfiguration
         ItemListingCaps = (ItemListingCaps ?? [])
             .Where(pair => pair.Key != 0 && pair.Value != 0)
             .ToDictionary(pair => pair.Key, pair => (uint)Math.Clamp((long)pair.Value, 1, 999_999));
+        CrystalKeepAmount = Math.Clamp(CrystalKeepAmount, 0, 999_999);
+        CrystalPerListing = Math.Clamp(CrystalPerListing, 1, 999);
+        CrystalMaxListingsPerType = Math.Clamp(CrystalMaxListingsPerType, 1, 20);
+        CrystalKeepOverrides = (CrystalKeepOverrides ?? [])
+            .Where(pair => pair.Key != 0)
+            .ToDictionary(pair => pair.Key, pair => Math.Clamp(pair.Value, 0, 999_999));
         MinimumPrice = Math.Clamp(MinimumPrice, 1, 999_999_999);
         AutoVendorPriceThreshold = Math.Clamp(AutoVendorPriceThreshold, 1, 999_999_999);
         DontVendorItemIds = (DontVendorItemIds ?? []).Where(id => id != 0).Distinct().ToList();
@@ -243,6 +256,9 @@ public sealed class PluginConfig : IPluginConfiguration
     /// <summary>Most units of an item that may be listed across all retainers; 0 means no cap.</summary>
     public uint ListingCapFor(uint itemId) =>
         ItemListingCaps.TryGetValue(itemId, out var cap) ? cap : 0;
+
+    public int CrystalKeepFor(uint itemId) =>
+        CrystalKeepOverrides.TryGetValue(itemId, out var keep) ? keep : CrystalKeepAmount;
 
     public int GlobalPriceScope => UseRegionPrices ? 2 : UseDataCenterPrices ? 1 : 0;
 
