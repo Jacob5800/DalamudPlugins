@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 
+- 0.5.4.38: server bar entry always "RP" (scanning only in tooltip) to stop a leftover wide gap. Cause not confirmed in game.
 - 0.5.4.37: Sales baseline is now taken before any change each visit (`TryBeginExistingListingScan` always snapshots; `CaptureSalesBaseline` before auto/batch listing), so relisting the same item+quantity no longer masks a sale. First visit after a cache without `Gil` only seeds. Not tested in game; check programs not run (they did not finish within 5 min).
 - 0.5.4.36: Sales tab (`DrawSales`). `RefreshRetainerListingCache` now stores retainer gil (`RetainerListingCache.Gil`, via `bridge.TryGetActiveRetainerGil`, tax 3% Kugane/Crystarium/Sharlayan else 5%) and calls `RecordSales`, which diffs the previous vs current listings (same item+HQ+quantity = reprice) and records gone listings as `RetainerSaleRecord` in `PluginConfig.SalesHistory` while the gil rise covers their after-tax value (Allagan Market method). Not tested in game; no unit check.
 - 0.5.4.35: listing traversal picker check excludes items at their limit (`ListingLimitReached`: Strife 5 or `ListingCapFor`, counted via `StrifeListedCount(item,0,[])`); the pre-listing `SnapshotAllRetainerListings` runs only if `CarriesLimitedItem()`. Not tested in game.

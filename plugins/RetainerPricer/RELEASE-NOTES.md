@@ -1,6 +1,6 @@
-## 0.5.4.37
+## 0.5.4.38
 
-- Sales tab: sales are no longer missed when the plugin relists the same item and quantity during a visit, or when a retainer has listings to reprice. Each retainer's first visit only records its listings and gil, so sales show up from the next visit.
+- Server info bar: the RP entry keeps a fixed width; scanning is shown only in its tooltip, so no wide gap is left behind.
 
 ## 0.5.4.36
 
