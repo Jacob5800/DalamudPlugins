@@ -1,3 +1,10 @@
+## 0.5.4.51
+
+- Submarines tab: a deployables table shows each submersible's name, rank with progress to the next rank, build (S/U/W/C/Y, + for modified parts), route and time until its voyage returns. It is saved per character, so the last known state also shows outside the workshop. A submersible that needs repair is shown in red.
+- Submarines tab: route plans. Make named routes of up to 5 sectors on one sea, then set a submersible to "Use plan" in the table. When Redeploy submarines reaches it and its last route differs, it is sent on the plan's route instead of the same route; a locked or out-of-range sector stops the run without sending anything.
+- 0.5.4.51 route plans: SubmarineController PickMap (SubmarineExplorationMapSelect callback 2,0,mapRowId) and PickPoints (AirShipExploration sectors from AtkValue 13 stride 7, selected with ReceiveEvent 35 and AutoRetainer's input layout; deploy button node 2), then the existing Confirm/Verify. Approach learned from AutoRetainer (BSD-3); code written here. Untested in game: map index = row ID and the event input layout are unverified.
+- 0.5.4.51: SubmarineController.ReadOverview (SubmersibleData RankId/CurrentExp/NextLevelExp, part IDs mapped by (id-1)/4 class groups, SubmarineExploration.Location letters), cached in config.SubmarineOverviews per content ID. Build letter mapping and route letters not yet compared with AutoRetainer in game.
+
 ## 0.5.4.50
 
 - Holding Shift now also stops Update existing listings when you start it on its own (with "Shift stops automation" on).

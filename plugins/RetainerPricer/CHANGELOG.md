@@ -1,3 +1,8 @@
+## 0.5.4.51
+
+- Submarines tab: a deployables table shows each submersible's name, rank with progress to the next rank, build (S/U/W/C/Y, + for modified parts), route and time until its voyage returns. It is saved per character, so the last known state also shows outside the workshop. A submersible that needs repair is shown in red.
+- Submarines tab: route plans. Make named routes of up to 5 sectors on one sea, then set a submersible to "Use plan" in the table. When Redeploy submarines reaches it and its last route differs, it is sent on the plan's route instead of the same route; a locked or out-of-range sector stops the run without sending anything.
+
 ## 0.5.4.50
 
 - Holding Shift now also stops Update existing listings when you start it on its own (with "Shift stops automation" on).
