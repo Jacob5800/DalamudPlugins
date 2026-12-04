@@ -1415,6 +1415,35 @@ internal sealed class MainWindow : Window
         DrawRoutePlans(submarines);
     }
 
+    private const string RoutePlanPrefix = "RPPlan:";
+    private string routePlanMessage = string.Empty;
+
+    // Accepts the Export text; the imported plan gets a free name and only valid sector IDs (1-5, nonzero).
+    private string ImportRoutePlan(string text)
+    {
+        text = text.Trim();
+        if (!text.StartsWith(RoutePlanPrefix, StringComparison.Ordinal)) return "The clipboard does not hold an exported route plan.";
+        try
+        {
+            var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(text[RoutePlanPrefix.Length..]));
+            var imported = System.Text.Json.JsonSerializer.Deserialize<SubmarineRoutePlan>(json);
+            var points = imported?.Points?.Where(point => point is > 0 and < 10_000).Distinct().Take(5).ToList() ?? [];
+            if (imported is null || points.Count == 0) return "The exported plan has no sectors.";
+            var baseName = string.IsNullOrWhiteSpace(imported.Name) ? "Imported plan" : imported.Name.Trim();
+            if (baseName.Length > 40) baseName = baseName[..40];
+            var name = baseName;
+            for (var number = 2; config.SubmarineRoutePlans.Any(plan => plan.Name == name); number++) name = $"{baseName} {number}";
+            config.SubmarineRoutePlans.Add(new SubmarineRoutePlan { Name = name, Points = points });
+            routePlanIndex = config.SubmarineRoutePlans.Count - 1;
+            save();
+            return $"Imported \"{name}\".";
+        }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or ArgumentException)
+        {
+            return "The exported plan could not be read.";
+        }
+    }
+
     private int routePlanIndex;
     private uint routePlanMap;
 
@@ -1432,6 +1461,10 @@ internal sealed class MainWindow : Window
             routePlanIndex = plans.Count - 1;
             save();
         }
+        ImGui.SameLine();
+        if (ImGui.Button("Import from clipboard")) routePlanMessage = ImportRoutePlan(ImGui.GetClipboardText() ?? "");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Adds a plan copied with Export (Retainer Pricer route plan text).");
+        if (routePlanMessage.Length > 0) ImGui.TextDisabled(routePlanMessage);
         if (plans.Count == 0) { ImGui.TextDisabled("No route plans yet."); return; }
         routePlanIndex = Math.Clamp(routePlanIndex, 0, plans.Count - 1);
         ImGui.SameLine();
@@ -1456,6 +1489,13 @@ internal sealed class MainWindow : Window
         }
         var used = config.SubmarinePlanAssignments.Count(pair => pair.Value == selected.Name);
         ImGui.TextDisabled($"Used by {used} submersible(s). Press Enter to rename.");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Export"))
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new { selected.Name, selected.Points });
+            ImGui.SetClipboardText(RoutePlanPrefix + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)));
+            routePlanMessage = $"Copied \"{selected.Name}\" to the clipboard.";
+        }
         ImGui.SameLine();
         if (ImGui.SmallButton("Delete plan (hold Ctrl)") && ImGui.GetIO().KeyCtrl)
         {

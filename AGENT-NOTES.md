@@ -78,3 +78,5 @@ Newest first. One line per release or open item: what changed, and anything left
 - 0.5.4.13: completed-venture popup and collapsible Visible tabs. Downloaded ZIP version and changelog verified against the historical feed at `7e51b04`; positive package timestamp verified. In-game behavior and Discord delivery unverified.
 - 0.5.4.10: NQ-above-HQ price review. Not tested in game.
 - 0.5.4.6: respects the 4-voyage fleet limit, submarines before airships. Not tested in game.
+
+- 04-12-2026 (Claude): RetainerPricer 0.5.4.54 route plan export/import (MainWindow ImportRoutePlan, RPPlan: prefix). Untested in game.
