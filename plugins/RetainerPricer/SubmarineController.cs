@@ -15,7 +15,7 @@ namespace RetainerPricer;
 
 /// <summary>One submersible as the deployables table shows it: rank, part build (S/U/W/C/Y, + for modified), route.</summary>
 public sealed record SubmarineOverview(string Name, int Rank, uint CurrentExp, uint NextLevelExp, string Build, string Route,
-    DateTimeOffset? Returns);
+    DateTimeOffset? Returns, string RouteIds = "");
 
 public sealed class SubmarineRoutePlan
 {
@@ -183,10 +183,11 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
             static string Part(ushort id) => id == 0 ? "?" : "SUWCY"[(id - 1) / 4 % 5] + ((id - 1) / 4 >= 5 ? "+" : "");
             var build = Part(sub->HullId) + Part(sub->SternId) + Part(sub->BowId) + Part(sub->BridgeId);
             var route = string.Empty;
+            var ids = new List<uint>();
             foreach (var point in sub->CurrentExplorationPoints)
-                if (point != 0 && exploration.TryGetRow(point, out var row)) route += row.Location.ExtractText();
+                if (point != 0 && exploration.TryGetRow(point, out var row)) { route += row.Location.ExtractText(); ids.Add(point); }
             result.Add(new SubmarineOverview(sub->NameString, sub->RankId, sub->CurrentExp, sub->NextLevelExp, build, route,
-                sub->ReturnTime == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(sub->ReturnTime)));
+                sub->ReturnTime == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(sub->ReturnTime), string.Join(",", ids)));
         }
         return result;
     }
