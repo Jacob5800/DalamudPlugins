@@ -240,16 +240,17 @@ public class SettingsUI : Window, IDisposable {
   }
 
   private static void DrawEurekaQuests() {
-    var quests = EurekaQuests.All;
-    if (quests.Count == 0) {
-      ImGui.TextDisabled("No Eureka quests found in the game data.");
-      return;
-    }
     using var indent = ImRaii.PushIndent(ScaledIndent5);
-    foreach (var quest in quests) {
-      if (ImGui.SmallButton($"Flag##EurekaQuest{quest.QuestId}")) EurekaQuests.Flag(quest);
-      ImGui.SameLine();
-      ImGui.TextUnformatted($"{quest.Name} - {quest.Place} ({quest.MapX:0.0}, {quest.MapY:0.0})");
+    ImGui.TextDisabled("Krile's story steps inside each zone, by elemental level.");
+    foreach (var zone in EurekaQuests.Zones) {
+      var flags = EurekaQuests.IsCurrentZone(zone) ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None;
+      if (!ImGui.CollapsingHeader($"{zone.Name}##EurekaZone{zone.TerritoryId}", flags)) continue;
+      for (var i = 0; i < zone.Steps.Length; i++) {
+        var step = zone.Steps[i];
+        if (ImGui.SmallButton($"Flag##EurekaStep{zone.TerritoryId}-{i}")) EurekaQuests.Flag(zone, step);
+        ImGui.SameLine();
+        ImGui.TextUnformatted($"Lv {step.Level}: {step.Objective} ({step.X:0.0}, {step.Y:0.0})");
+      }
     }
   }
 
