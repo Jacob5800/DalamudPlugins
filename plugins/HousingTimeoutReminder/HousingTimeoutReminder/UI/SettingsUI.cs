@@ -245,9 +245,13 @@ public class SettingsUI : Window, IDisposable {
     foreach (var zone in EurekaQuests.Zones) {
       var flags = EurekaQuests.IsCurrentZone(zone) ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None;
       if (!ImGui.CollapsingHeader($"{zone.Name}##EurekaZone{zone.TerritoryId}", flags)) continue;
+      var here = EurekaQuests.IsCurrentZone(zone);
+      if (!here) ImGui.TextDisabled($"Flags work only while you are in {zone.Name}.");
       for (var i = 0; i < zone.Steps.Length; i++) {
         var step = zone.Steps[i];
-        if (ImGui.SmallButton($"Flag##EurekaStep{zone.TerritoryId}-{i}")) EurekaQuests.Flag(zone, step);
+        using (ImRaii.Disabled(!here)) {
+          if (ImGui.SmallButton($"Flag##EurekaStep{zone.TerritoryId}-{i}")) EurekaQuests.Flag(zone, step);
+        }
         ImGui.SameLine();
         ImGui.TextUnformatted($"Lv {step.Level}: {step.Objective} ({step.X:0.0}, {step.Y:0.0})");
       }
