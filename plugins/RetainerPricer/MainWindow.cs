@@ -1383,10 +1383,23 @@ internal sealed class MainWindow : Window
             var key = $"{contentId}:{sub.Name}";
             var assigned = config.SubmarinePlanAssignments.GetValueOrDefault(key) ?? "";
             ImGui.SetNextItemWidth(-1);
-            if (ImGui.BeginCombo($"##plan{sub.Name}", assigned.Length == 0 ? "Redeploy" : $"Use plan: {assigned}"))
+            var label = assigned switch
+            {
+                "" => "Redeploy",
+                SubmarineController.FinalizeOnly => "Finalize only",
+                SubmarineController.UnlockMode => "Unlock",
+                _ => $"Use plan: {assigned}"
+            };
+            if (ImGui.BeginCombo($"##plan{sub.Name}", label))
             {
                 if (ImGui.Selectable("Redeploy (same route)", assigned.Length == 0))
                 { config.SubmarinePlanAssignments.Remove(key); save(); }
+                if (ImGui.Selectable("Finalize only (collect, stay docked)", assigned == SubmarineController.FinalizeOnly))
+                { config.SubmarinePlanAssignments[key] = SubmarineController.FinalizeOnly; save(); }
+                if (ImGui.Selectable("Unlock (next locked sector)", assigned == SubmarineController.UnlockMode))
+                { config.SubmarinePlanAssignments[key] = SubmarineController.UnlockMode; save(); }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Each voyage goes to one sector that unlocks something new: submersible slots first, then the next sea, then the rest. When nothing is left within its rank, it redeploys on the same route.");
                 foreach (var plan in config.SubmarineRoutePlans)
                     if (ImGui.Selectable($"Use plan: {plan.Name}", plan.Name == assigned))
                     { config.SubmarinePlanAssignments[key] = plan.Name; save(); }

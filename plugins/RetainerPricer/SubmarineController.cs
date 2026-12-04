@@ -390,7 +390,9 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 // Finished voyages open their report directly; idle ones go through their previous voyage log.
                 var due = states.FirstOrDefault(sub => !handled.Contains(sub.Index) &&
                     (resumeVesselIndex == null || sub.Index == resumeVesselIndex) &&
-                    (sub.Returns is null || sub.Returns <= now));
+                    (sub.Returns is null || sub.Returns <= now) &&
+                    // Finalize-only submersibles are only opened to collect a finished voyage.
+                    (sub.Returns is not null || airships || BehaviorFor?.Invoke(sub.Name) != FinalizeOnly));
                 if (resumeVesselIndex != null && due == null)
                 {
                     Stop("The vessel changed while fetching Company Chest supplies.");
@@ -450,6 +452,12 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 }
                 var current = Read().FirstOrDefault(sub => sub.Index == vessel!.Index);
                 if (current is null) { Stop($"{vessel!.Name} could not be read, so it was not redeployed."); return; }
+                // Finalize only: the report was collected; no repair and no new voyage.
+                if (!airships && BehaviorFor?.Invoke(vessel!.Name) == FinalizeOnly)
+                {
+                    LeaveVessel(now, $"{vessel!.Name} finalized and left docked (Finalize only)", problem: false);
+                    return;
+                }
                 // Airship parts are not always readable here; then the repair check is skipped and the game decides.
                 if (!current.PartsKnown && !partsWarned)
                 {
@@ -482,7 +490,14 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     return;
                 }
                 // A route plan that differs from the last route is sent as a new voyage instead of a redeploy.
+                var behavior = airships ? null : BehaviorFor?.Invoke(vessel!.Name);
                 planRoute = airships ? null : PlanFor?.Invoke(vessel!.Name);
+                if (behavior == UnlockMode)
+                {
+                    planRoute = NextUnlockSector(vessel!.Index) is { } sector ? [sector] : null;
+                    if (planRoute is null)
+                        bridge.LogAutomationDiagnostic($"Submarines: {vessel.Name} has nothing left to unlock within its rank; redeploying on the same route.");
+                }
                 if (planRoute is { Count: > 0 } plan && !plan.SequenceEqual(CurrentRoute(vessel!.Index)))
                 {
                     if (!Select(text => text == DeployText())) return;
@@ -647,11 +662,30 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         }
     }
 
-    private void LeaveVessel(DateTimeOffset now, string why)
+    private void LeaveVessel(DateTimeOffset now, string why, bool problem = true)
     {
         if (!SelectLeave()) return;
-        problems.Add(why);
-        Move(Stage.PickVessel, now, why + ". Checking the next {Kind}...");
+        if (problem) problems.Add(why);
+        Move(Stage.PickVessel, now, $"{why}. Checking the next {Kind}...");
+    }
+
+    public const string FinalizeOnly = "@finalize", UnlockMode = "@unlock";
+
+    /// <summary>"@finalize", "@unlock" or null (redeploy or a route plan) for a submersible by name.</summary>
+    public Func<string, string?>? BehaviorFor { get; set; }
+
+    // Visiting this sector unlocks the next one (submersible slots first, then the next sea). Null when nothing is left.
+    private uint? NextUnlockSector(int index)
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || housing->WorkshopTerritory == null) return null;
+        var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
+        if (sub == null) return null;
+        var rank = sub->RankId;
+        var sheet = data.GetExcelSheet<SubmarineExploration>();
+        return SubmarineUnlocks.NextTarget(
+            sector => sector <= byte.MaxValue && HousingManager.IsSubmarineExplorationUnlocked((byte)sector),
+            sector => sheet.TryGetRow(sector, out var row) && row.RankReq <= rank);
     }
 
     // The item's data row points at the submersible part, which carries its fixed repair cost.
