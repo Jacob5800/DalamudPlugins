@@ -30,6 +30,9 @@ public sealed class PluginConfig : IPluginConfiguration
 
     // null asks before each increase; true allows; false skips increases.
     public bool DebugListingSelector { get; set; } = true;
+    public bool StaleListingAlerts { get; set; } = true;
+    public int StaleListingDays { get; set; } = 7;
+    public List<uint> StaleIgnoredItemIds { get; set; } = [];
     public bool? AllowListingPriceIncreases { get; set; }
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
@@ -217,6 +220,8 @@ public sealed class PluginConfig : IPluginConfiguration
         MinimumPrice = Math.Clamp(MinimumPrice, 1, 999_999_999);
         AutoVendorPriceThreshold = Math.Clamp(AutoVendorPriceThreshold, 1, 999_999_999);
         DontVendorItemIds = (DontVendorItemIds ?? []).Where(id => id != 0).Distinct().ToList();
+        StaleIgnoredItemIds = (StaleIgnoredItemIds ?? []).Where(id => id != 0).Distinct().ToList();
+        StaleListingDays = Math.Clamp(StaleListingDays, 1, 60);
         RetainerSaleWhitelistItemIds = (RetainerSaleWhitelistItemIds ?? []).Where(id => id != 0).Distinct().ToList();
         PriceDropUnder10KPercent = Math.Clamp(PriceDropUnder10KPercent, 1, 99);
         PriceDrop10KTo999KPercent = Math.Clamp(PriceDrop10KTo999KPercent, 1, 99);

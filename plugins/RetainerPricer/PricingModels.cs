@@ -76,7 +76,11 @@ public sealed class RetainerListingCache
     // Listings that disappeared before the retainer's gil showed the matching rise (the game can report it later).
     public List<RetainerListingCacheEntry> PendingSold { get; set; } = [];
     public DateTimeOffset? PendingSoldSince { get; set; }
+    // When each listing (item|hq|quantity) was first seen unsold; a reprice keeps it, Keep restarts it.
+    public Dictionary<string, DateTimeOffset> ListedSince { get; set; } = [];
 }
+
+public sealed record StaleListing(ulong RetainerId, string RetainerName, uint ItemId, bool IsHq, uint Quantity, uint Price, string Key, DateTimeOffset Since);
 
 public sealed record RetainerListingCacheEntry(uint ItemId, bool IsHq, uint Quantity, uint Price);
 

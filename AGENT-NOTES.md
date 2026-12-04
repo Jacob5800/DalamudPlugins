@@ -36,6 +36,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- 0.5.4.48: stale-listing reminder popup (7 days, ListedSince per listing) with Keep/Withdraw/Skip item/Reprice; Withdraw = withdrawOnly path of the vendor state machine during the existing-listing scan. Untested in game; to test set Days unsold to 1.
 - 0.5.4.47: MainWindow status box holds the last non-pricing operation's status until the pricing status changes (a finished Retainer sales run reverted to the old red 20-slots message).
 - 0.5.4.46: batch-listing full-slot stop cross-checks the sale list with the RetainerMarket container (CountOccupiedMarketSlots), retries up to 5 ticks and logs Full-slot check. A run stopped at 20 slots while the game showed 18/20; cause unconfirmed, read the Full-slot check line next time.
 

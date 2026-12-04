@@ -1,3 +1,8 @@
+## 0.5.4.48
+
+- New reminder for listings that have not sold: after 7 days (adjustable, or off, in settings) a popup lists them with Keep (another 7 days), Withdraw (takes the item back during the next Update existing listings run so you can list it again), and Skip this item (remembered). Reprice runs Update existing listings. Counting starts from the first retainer visit after this update.
+- 0.5.4.48: RetainerListingCache.ListedSince (item|hq|qty first seen unsold, kept across reprices), PricingController.FindStaleListings/KeepStaleListing/IgnoreStaleItem/QueueWithdraw, config StaleListingAlerts/StaleListingDays/StaleIgnoredItemIds. Withdraw reuses the below-NPC vendor state machine with withdrawOnly (stages 1-3, no sale) and is triggered in the existing-listing scan at Step.Closing. Untested in game.
+
 ## 0.5.4.47
 
 - The status box keeps the result of Retainer sales, ventures, desynthesis or automation after they finish, instead of the older red pricing message (such as the 20-slots stop) coming back.

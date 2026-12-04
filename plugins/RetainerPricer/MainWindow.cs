@@ -196,6 +196,44 @@ internal sealed class MainWindow : Window
             { largeStackPopupItem = large; largeStackPerListing = 50; largeStackTotal = (int)large.Quantity; }
             ImGui.OpenPopup("Large inventory stack");
         }
+        // Unsold-listing reminder: only while nothing else is running or waiting for a decision.
+        if (!UiBusy && !desynthesis.IsRunning && !automation.IsRunning && !ventures.IsRunning && !vendor.IsRunning &&
+            controller.LargeStackReviewItem is null && controller.StrifeStockReviewItem is null && controller.BelowVendorItem is null &&
+            controller.HistoryReviewItem is null && controller.PriceIncreaseItem is null && controller.MateriaWarningItem is null &&
+            !controller.WaitingForPriceReviews)
+        {
+            var staleNow = controller.FindStaleListings();
+            if (staleNow.Count > 0) ImGui.OpenPopup("Unsold listings");
+        }
+        if (ImGui.BeginPopupModal("Unsold listings", ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            var shownStale = controller.FindStaleListings();
+            if (shownStale.Count == 0) ImGui.CloseCurrentPopup();
+            else
+            {
+                ImGui.TextWrapped($"These listings have been up for {config.StaleListingDays}+ days without selling. Keep them, reprice them, withdraw them to relist, or stop asking about an item.");
+                if (controller.QueuedWithdrawCount > 0) ImGui.TextColored(new Vector4(0.45f, 0.85f, 1f, 1f), $"{controller.QueuedWithdrawCount} listing(s) will be withdrawn in the next Update existing listings run.");
+                foreach (var stale in shownStale.Take(15))
+                {
+                    var days = (int)(DateTimeOffset.UtcNow - stale.Since).TotalDays;
+                    ImGui.TextUnformatted($"{ItemName(stale.ItemId)}{(stale.IsHq ? " (HQ)" : "")} x{stale.Quantity} · {stale.Price:N0} gil · {stale.RetainerName} · {days} days");
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton($"Keep##k{stale.RetainerId}{stale.Key}")) controller.KeepStaleListing(stale);
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton($"Withdraw##w{stale.RetainerId}{stale.Key}")) controller.QueueWithdraw(stale);
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Takes it back to your inventory during the next Update existing listings run, so the next listing run lists it again.");
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton($"Skip this item##s{stale.RetainerId}{stale.Key}")) controller.IgnoreStaleItem(stale.ItemId);
+                }
+                if (shownStale.Count > 15) ImGui.TextDisabled($"…and {shownStale.Count - 15} more.");
+                if (ImGui.Button("Reprice (Update existing listings)")) { controller.DismissStaleListingsThisSession(shownStale); dispatch(controller.UpdateExistingListings); ImGui.CloseCurrentPopup(); }
+                ImGui.SameLine();
+                if (ImGui.Button("Keep all")) { foreach (var stale in shownStale) controller.KeepStaleListing(stale); ImGui.CloseCurrentPopup(); }
+                ImGui.SameLine();
+                if (ImGui.Button("Ask me later")) { controller.DismissStaleListingsThisSession(shownStale); ImGui.CloseCurrentPopup(); }
+            }
+            ImGui.EndPopup();
+        }
         if (controller.StrifeStockReviewItem is not null) ImGui.OpenPopup("Strife: already listed");
         if (ImGui.BeginPopupModal("Strife: already listed", ImGuiWindowFlags.AlwaysAutoResize))
         {
@@ -1164,6 +1202,20 @@ internal sealed class MainWindow : Window
             if (ImGui.Checkbox("Show Start listing items on Markets menu", ref showListing)) { config.ShowRetainerListingButton = showListing; save(); }
             var showVendor = config.ShowRetainerVendorButton;
             if (ImGui.Checkbox("Show Retainer vendor items on Markets menu", ref showVendor)) { config.ShowRetainerVendorButton = showVendor; save(); }
+        }
+        var staleAlerts = config.StaleListingAlerts;
+        if (ImGui.Checkbox("Remind me about listings that have not sold", ref staleAlerts)) { config.StaleListingAlerts = staleAlerts; save(); }
+        if (config.StaleListingAlerts)
+        {
+            ImGui.SetNextItemWidth(100);
+            var staleDays = config.StaleListingDays;
+            if (ImGui.InputInt("Days unsold before reminding", ref staleDays)) { config.StaleListingDays = Math.Clamp(staleDays, 1, 60); save(); }
+            if (config.StaleIgnoredItemIds.Count > 0)
+            {
+                ImGui.TextDisabled($"{config.StaleIgnoredItemIds.Count} item(s) are skipped.");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Ask about all items again")) { config.StaleIgnoredItemIds.Clear(); save(); }
+            }
         }
         var marketRoi = config.ShowMarketboardRoi;
         if (ImGui.Checkbox("Show ROI beside marketboard search results", ref marketRoi)) { config.ShowMarketboardRoi = marketRoi; save(); }
