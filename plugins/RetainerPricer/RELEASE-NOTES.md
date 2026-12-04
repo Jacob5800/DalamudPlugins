@@ -1,3 +1,8 @@
+## 0.5.4.49
+
+- Sales tab: each row in the Per item table has a Reset button that removes every recorded sale of that item (after a confirmation).
+- 0.5.4.49: PricingController.ResetItemSales(itemId, isHq) removes the item's SalesHistory and PendingSold entries; a later Sale History window import can re-add rows newer than the oldest remaining sale. Untested in game.
+
 ## 0.5.4.48
 
 - New reminder for listings that have not sold: after 7 days (adjustable, or off, in settings) a popup lists them with Keep (another 7 days), Withdraw (takes the item back during the next Update existing listings run so you can list it again), and Skip this item (remembered). Reprice runs Update existing listings. Counting starts from the first retainer visit after this update.

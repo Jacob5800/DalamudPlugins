@@ -1662,6 +1662,15 @@ internal sealed class PricingController : IDisposable
 
     public IReadOnlyList<RetainerSaleRecord> SalesHistory => config.SalesHistory;
 
+    /// <summary>Removes every recorded sale of one item and quality, and any unsettled sale guesses for it, so it starts from nothing.</summary>
+    public void ResetItemSales(uint itemId, bool isHq)
+    {
+        config.SalesHistory.RemoveAll(sale => sale.ItemId == itemId && sale.IsHq == isHq);
+        foreach (var cache in config.UniversalisRetainerListings.Values)
+            cache.PendingSold.RemoveAll(entry => entry.ItemId == itemId && entry.IsHq == isHq);
+        saveConfiguration();
+    }
+
     /// <summary>Retainers whose listings were read at least once, for naming the retainer of an opened Sale History window.</summary>
     public IReadOnlyList<(ulong Id, string Name, uint WorldId)> KnownRetainers() =>
         config.UniversalisRetainerListings.Values.Select(cache => (cache.RetainerId, cache.RetainerName, cache.WorldId)).ToList();
