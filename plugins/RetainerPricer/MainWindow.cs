@@ -95,6 +95,8 @@ internal sealed class MainWindow : Window
     private int batchQuantityInput = 10;
     private int batchMaximumTotalInput;
     private string? heldOperation, heldStatus, heldPricingStatus;
+    private (uint ItemId, bool IsHq)? resetSalesItem;
+    private bool openResetPopup;
     private string dontVendorSearch = "";
     private string dontVendorSearchCache = "";
     private List<ItemChoice> dontVendorMatches = [];
@@ -1794,10 +1796,10 @@ internal sealed class MainWindow : Window
         }
 
         if (ImGui.CollapsingHeader("Per item", ImGuiTreeNodeFlags.DefaultOpen) &&
-            ImGui.BeginTable("SalesByItem", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+            ImGui.BeginTable("SalesByItem", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
         {
             ImGui.TableSetupColumn("Item"); ImGui.TableSetupColumn("Units"); ImGui.TableSetupColumn("Gil");
-            ImGui.TableSetupColumn("Average per unit"); ImGui.TableSetupColumn("Retainers");
+            ImGui.TableSetupColumn("Average per unit"); ImGui.TableSetupColumn("Retainers"); ImGui.TableSetupColumn("");
             ImGui.TableHeadersRow();
             foreach (var group in sales.GroupBy(sale => (sale.ItemId, sale.IsHq)).OrderByDescending(group => group.Sum(sale => (long)sale.NetGil)))
             {
@@ -1809,8 +1811,25 @@ internal sealed class MainWindow : Window
                 ImGui.TableNextColumn(); ImGui.TextUnformatted($"{group.Sum(sale => (long)sale.NetGil):N0}");
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(units == 0 ? "-" : $"{gross / units:N0}");
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(string.Join(", ", group.Select(sale => sale.RetainerName).Distinct()));
+                ImGui.TableNextColumn();
+                if (ImGui.SmallButton($"Reset##resetItem{group.Key.ItemId}{group.Key.IsHq}")) { resetSalesItem = (group.Key.ItemId, group.Key.IsHq); openResetPopup = true; }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Removes every recorded sale of this item (all periods and retainers).");
             }
             ImGui.EndTable();
+        }
+        if (openResetPopup) { ImGui.OpenPopup("Reset item sales"); openResetPopup = false; }
+        if (ImGui.BeginPopupModal("Reset item sales", ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (resetSalesItem is not { } resetting) ImGui.CloseCurrentPopup();
+            else
+            {
+                var count = all.Count(sale => sale.ItemId == resetting.ItemId && sale.IsHq == resetting.IsHq);
+                ImGui.TextWrapped($"Remove all {count:N0} recorded sale(s) of {ItemName(resetting.ItemId)}{(resetting.IsHq ? " (HQ)" : "")}? This cannot be undone.");
+                if (ImGui.Button("Reset item")) { controller.ResetItemSales(resetting.ItemId, resetting.IsHq); resetSalesItem = null; ImGui.CloseCurrentPopup(); }
+                ImGui.SameLine();
+                if (ImGui.Button("Cancel")) { resetSalesItem = null; ImGui.CloseCurrentPopup(); }
+            }
+            ImGui.EndPopup();
         }
 
         if (ImGui.CollapsingHeader("Individual sales"))
