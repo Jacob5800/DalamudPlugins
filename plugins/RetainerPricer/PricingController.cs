@@ -893,6 +893,34 @@ internal sealed class PricingController : IDisposable
     private DateTimeOffset vendorDeadline;
     private uint vendorBeforeTotal;
     private IReadOnlyList<CarriedItemCandidate> vendorBeforeInventory = [];
+    // Stale listings the user chose to withdraw; each is taken back during the next update run that reaches it.
+    private readonly HashSet<string> withdrawRequests = [];
+    private bool withdrawOnly;
+    private static string WithdrawKey(ulong retainerId, uint itemId, bool isHq, uint quantity) => $"{retainerId}|{itemId}|{(isHq ? 1 : 0)}|{quantity}";
+    public void QueueWithdraw(StaleListing listing)
+    {
+        withdrawRequests.Add(WithdrawKey(listing.RetainerId, listing.ItemId, listing.IsHq, listing.Quantity));
+        DismissStaleListingsThisSession([listing]);
+    }
+    public int QueuedWithdrawCount => withdrawRequests.Count;
+
+    // Takes an existing listing back to the inventory (no NPC sale) so the next listing run lists it again at the current price.
+    private void StartQueuedWithdraw(SellItem item)
+    {
+        if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error)) { Status = error; return; }
+        if (excluded.Contains(item.ItemId)) { Status = "Item is protected; no withdrawal submitted."; return; }
+        vendorBeforeInventory = bridge.ReadCarriedInventory(marketableItemIds, new HashSet<uint>(), out _, out _, out error);
+        if (error.Length != 0) { Status = error; return; }
+        if (!bridge.TryGetCarriedItemTotal(item.ItemId, item.IsHq, out vendorBeforeTotal, out error)) { Status = error; return; }
+        vendorCarriedCandidate = null;
+        if (!bridge.TryClosePriceWindows(item, out error)) { Status = error; return; }
+        withdrawRequests.Remove(WithdrawKey(item.Session.RetainerId, item.ItemId, item.IsHq, item.Quantity));
+        withdrawOnly = true; vendorRetried = false;
+        vendorListing = item; vendorStage = 1; vendorDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
+        Status = $"Withdrawing {item.Name} so it can be listed again...";
+        bridge.LogAutomationDiagnostic($"Stale listing withdrawal started: item={item.ItemId}, HQ={item.IsHq}, qty={item.Quantity}, retainer={item.Session.RetainerId}.");
+    }
+
     public void VendorReviewedListing()
     {
         if (BelowVendorItem is not { } item) return;
@@ -939,7 +967,7 @@ internal sealed class PricingController : IDisposable
             return;
         }
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error)) { Cancel(error); return; }
-        if (excluded.Contains(item.ItemId) || config.DontVendorItemIds.Contains(item.ItemId)) { Cancel("Item protection changed; vendor operation stopped."); return; }
+        if (excluded.Contains(item.ItemId) || (!withdrawOnly && config.DontVendorItemIds.Contains(item.ItemId))) { Cancel("Item protection changed; vendor operation stopped."); return; }
         if (vendorStage == 5)
         {
             if (bridge.IsSellWindowVisible || bridge.IsComparisonVisible) return;
@@ -972,6 +1000,7 @@ internal sealed class PricingController : IDisposable
             if (total != (ulong)vendorBeforeTotal + item.Quantity) return;
             var listings = bridge.ReadExistingListings(out error);
             if (error.Length != 0 || listings.Any(x => SameListingIdentity(x, item))) return;
+            if (withdrawOnly) { CompleteReviewedVendor(item, now); return; }
             var inventory = bridge.ReadCarriedInventory(marketableItemIds, new HashSet<uint>(), out _, out _, out error);
             if (error.Length != 0) return;
             var returned = inventory.Where(x => x.ItemId == item.ItemId && x.IsHq == item.IsHq && x.Quantity == item.Quantity &&
@@ -988,9 +1017,13 @@ internal sealed class PricingController : IDisposable
 
     private void CompleteReviewedVendor(SellItem sold, DateTimeOffset now)
     {
-        if (RunSummary is { } summary) { summary.Vendored++; summary.AddItem("Vendored", sold, null, null); }
-        vendorSalesAwaitingDeparture[sold.Session.RetainerId] = sold.Session;
-        bridge.MarkApprovedVendorSale(sold.Session);
+        if (!withdrawOnly)
+        {
+            if (RunSummary is { } summary) { summary.Vendored++; summary.AddItem("Vendored", sold, null, null); }
+            vendorSalesAwaitingDeparture[sold.Session.RetainerId] = sold.Session;
+            bridge.MarkApprovedVendorSale(sold.Session);
+        }
+        else bridge.LogAutomationDiagnostic($"Stale listing withdrawn: item={sold.ItemId}, HQ={sold.IsHq}, qty={sold.Quantity}, retainer={sold.Session.RetainerId}.");
         // Keep the parent traversal alive, but never continue with slots captured before withdrawal.
         if (work is Work.Scan or Work.AutoUpdateAllRetainers)
         {
@@ -999,7 +1032,7 @@ internal sealed class PricingController : IDisposable
             var soldRow = Rows[index];
             // Review approvals can revisit any earlier row. Refresh every unsold row,
             // including held reviews before the current cursor, after slots compact.
-            var pending = Rows.Where(row => !ReferenceEquals(row, soldRow) && row.Status != "Sold to NPC").ToArray();
+            var pending = Rows.Where(row => !ReferenceEquals(row, soldRow) && row.Status is not ("Sold to NPC" or "Withdrawn")).ToArray();
             static (ulong, ulong, uint, uint, bool, uint, uint) Key(SellItem x) =>
                 (x.Session.ContentId, x.Session.RetainerId, x.Session.WorldId, x.ItemId, x.IsHq, x.Quantity, x.CurrentPrice);
             if (!ListingRefresh.TryRemap(pending.Select(row => row.Item).ToArray(), fresh, Key, out var replacements))
@@ -1020,7 +1053,7 @@ internal sealed class PricingController : IDisposable
             }
             for (var i = 0; i < pending.Length; i++) pending[i].Item = replacements[i];
             bridge.LogAutomationDiagnostic($"Vendor refresh matched {pending.Length} unsold rows after selling item={sold.ItemId}; retainer={sold.Session.RetainerId}, cursor={index}.");
-            soldRow.Status = "Sold to NPC";
+            soldRow.Status = withdrawOnly ? "Withdrawn" : "Sold to NPC";
             AdvanceScanIndex(soldRow);
         }
         else if (work == Work.BatchListing)
@@ -1031,11 +1064,12 @@ internal sealed class PricingController : IDisposable
         }
         else
         {
-            vendorListing = null; vendorCarriedCandidate = null; vendorStage = 0; vendorBeforeInventory = [];
-            Finish($"Sold the approved {sold.Name} x {sold.Quantity} to the NPC.");
+            var wasWithdraw = withdrawOnly;
+            vendorListing = null; vendorCarriedCandidate = null; vendorStage = 0; vendorBeforeInventory = []; withdrawOnly = false;
+            Finish(wasWithdraw ? $"Withdrew {sold.Name} x {sold.Quantity} to your inventory." : $"Sold the approved {sold.Name} x {sold.Quantity} to the NPC.");
             return;
         }
-        vendorListing = null; vendorCarriedCandidate = null; vendorStage = 0; vendorBeforeInventory = [];
+        vendorListing = null; vendorCarriedCandidate = null; vendorStage = 0; vendorBeforeInventory = []; withdrawOnly = false;
         approvedBelowVendor = null;
         workingItem = null;
         step = Step.Start;
@@ -1425,6 +1459,58 @@ internal sealed class PricingController : IDisposable
         => config.UniversalisRetainerListings.Values.SelectMany(cache => cache.Listings)
             .Select(listing => listing.ItemId).Where(marketableItemIds.Contains).ToHashSet();
 
+    private static string StaleKey(RetainerListingCacheEntry entry) => $"{entry.ItemId}|{(entry.IsHq ? 1 : 0)}|{entry.Quantity}";
+
+    private static Dictionary<string, DateTimeOffset> BuildListedSince(RetainerListingCache? previous, IReadOnlyList<RetainerListingCacheEntry> current)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var since = new Dictionary<string, DateTimeOffset>();
+        foreach (var entry in current)
+        {
+            var key = StaleKey(entry);
+            since[key] = previous?.ListedSince is { } old && old.TryGetValue(key, out var seen) ? seen : now;
+        }
+        return since;
+    }
+
+    private readonly HashSet<string> staleDismissedThisSession = [];
+
+    /// <summary>Listings still unsold after the configured number of days, minus ignored items and ones dismissed this session.</summary>
+    public IReadOnlyList<StaleListing> FindStaleListings()
+    {
+        if (!config.StaleListingAlerts) return [];
+        var limit = TimeSpan.FromDays(Math.Max(1, config.StaleListingDays));
+        var now = DateTimeOffset.UtcNow;
+        var result = new List<StaleListing>();
+        foreach (var cache in config.UniversalisRetainerListings.Values)
+            foreach (var entry in cache.Listings)
+            {
+                var key = StaleKey(entry);
+                if (config.StaleIgnoredItemIds.Contains(entry.ItemId) || staleDismissedThisSession.Contains($"{cache.RetainerId}|{key}")) continue;
+                if (!cache.ListedSince.TryGetValue(key, out var since) || now - since < limit) continue;
+                if (result.Any(item => item.RetainerId == cache.RetainerId && item.Key == key)) continue;
+                result.Add(new StaleListing(cache.RetainerId, cache.RetainerName, entry.ItemId, entry.IsHq, entry.Quantity, entry.Price, key, since));
+            }
+        return result.OrderBy(item => item.Since).ToList();
+    }
+
+    public void KeepStaleListing(StaleListing listing)
+    {
+        if (config.UniversalisRetainerListings.TryGetValue(listing.RetainerId, out var cache)) cache.ListedSince[listing.Key] = DateTimeOffset.UtcNow;
+        saveConfiguration();
+    }
+
+    public void IgnoreStaleItem(uint itemId)
+    {
+        if (!config.StaleIgnoredItemIds.Contains(itemId)) config.StaleIgnoredItemIds.Add(itemId);
+        saveConfiguration();
+    }
+
+    public void DismissStaleListingsThisSession(IEnumerable<StaleListing> listings)
+    {
+        foreach (var listing in listings) staleDismissedThisSession.Add($"{listing.RetainerId}|{listing.Key}");
+    }
+
     private void RefreshRetainerListingCache(RetainerIdentity retainer, MarketSession session,
         IReadOnlyList<SellItem> listings)
     {
@@ -1457,6 +1543,7 @@ internal sealed class PricingController : IDisposable
             VentureId = ventureId,
             VentureCompletesAt = ventureCompletesAt,
             Listings = current,
+            ListedSince = BuildListedSince(previous, current),
             // Keep the old baseline while gone listings wait for their gil, so the later rise is measured from it.
             Gil = pendingSold.Count > 0 ? previous?.Gil : gil ?? previous?.Gil,
             PendingSold = pendingSold,
@@ -2451,6 +2538,14 @@ internal sealed class PricingController : IDisposable
                     return;
                 }
             }
+            if (workingItem is not null && withdrawRequests.Contains(WithdrawKey(workingItem.Session.RetainerId, workingItem.ItemId, workingItem.IsHq, workingItem.Quantity)))
+            {
+                if (workSource == PriceSource.Local && !bridge.TryCloseCompare(workingItem, out var withdrawCloseError))
+                { Cancel($"Could not close the price comparison before withdrawing {row.Item.Name}: {withdrawCloseError}"); return; }
+                StartQueuedWithdraw(workingItem);
+                if (vendorListing is null) Cancel($"Withdrawal could not start: {Status}");
+                return;
+            }
             if (workingItem is not null && row.Review is not { Decided: false } && !row.ReviewSkipped
                 && row.Proposal is { CanApply: true } proposal
                 && (row.Review is { VendorInstead: true } || proposal.SuggestedPrice != workingItem.CurrentPrice))
@@ -3356,7 +3451,7 @@ internal sealed class PricingController : IDisposable
         LargeStackReviewItem = null; largeStackPlans.Clear();
         if (disposed) return;
         vendorListing = null; vendorCarriedCandidate = null; vendorStage = 0; vendorBeforeInventory = [];
-        BelowVendorItem = null; belowVendorProceed = belowVendorSkip = null; approvedBelowVendor = null;
+        BelowVendorItem = null; belowVendorProceed = belowVendorSkip = null; approvedBelowVendor = null; withdrawOnly = false;
         HistoryReviewItem = null; HistoryReviewProposal = null; historyProceed = historySkip = null; approvedHistoryPrice = null;
         PriceIncreaseItem = null;
         increaseProceed = increaseSkip = null;
