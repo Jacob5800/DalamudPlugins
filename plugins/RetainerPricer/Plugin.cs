@@ -257,6 +257,10 @@ public sealed class Plugin : IDalamudPlugin
                 ventureVisitHandled = true;
                 venturePickerReadyAt = null;
             }
+            // Update existing listings started on its own (not part of automation) stops on Shift too.
+            else if (config.ShiftStopsAutomation && !automation.IsRunning && controller.IsUpdatingListings &&
+                (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]))
+                controller.Cancel("Update existing listings stopped: Shift held. Already submitted price changes remain applied.");
             UpdateVentureNotice();
             desynthesis.Update();
             if (desynthesis.WaitingForBuff || desynthesis.WaitingForMateria) window.IsOpen = true;

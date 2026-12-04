@@ -1,3 +1,7 @@
+## 0.5.4.50
+
+- Holding Shift now also stops Update existing listings when you start it on its own (with "Shift stops automation" on).
+
 ## 0.5.4.49
 
 - Sales tab: each row in the Per item table has a Reset button that removes every recorded sale of that item (after a confirmation).
