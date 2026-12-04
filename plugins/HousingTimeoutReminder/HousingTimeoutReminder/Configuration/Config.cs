@@ -79,6 +79,7 @@ public class Config : IPluginConfiguration {
   public bool ColorServerBarUrgency { get; set; }
   public bool EchoVisitRecorded { get; set; } = true;
   public bool EnableFcReminders { get; set; } = true;
+  public bool ShowEurekaQuests { get; set; }
 
 
   public void ResetAll() {

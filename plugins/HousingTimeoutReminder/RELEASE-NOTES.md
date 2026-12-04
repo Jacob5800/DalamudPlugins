@@ -1,3 +1,3 @@
-## 1.0.5.16
+## 1.0.5.17
 
-- Give the warning window more room so the Dismiss button stays fully visible.
+- New **Eureka** option in Settings: lists the Eureka quest givers, with a Flag button that marks each one on your map.
