@@ -1339,6 +1339,170 @@ internal sealed class MainWindow : Window
         ImGui.TextWrapped("Changing character, world, or active retainer stops a batch. Each price submission rechecks the exact item window first. Stop prevents further submissions; completed price changes stay applied.");
     }
 
+    // Deployables overview: read live in the workshop and saved per character, so the last known state shows anywhere.
+    private void DrawDeployables(SubmarineController submarines, IReadOnlyList<SubmarineState> states)
+    {
+        var contentId = CurrentContentId?.Invoke() ?? 0;
+        var live = submarines.ReadOverview();
+        if (live.Count > 0 && contentId != 0 &&
+            (!config.SubmarineOverviews.TryGetValue(contentId, out var saved) || !saved.SequenceEqual(live)))
+        { config.SubmarineOverviews[contentId] = live.ToList(); save(); }
+        var rows = live.Count > 0 ? live : config.SubmarineOverviews.GetValueOrDefault(contentId) ?? [];
+        if (rows.Count == 0)
+        {
+            ImGui.TextWrapped("Submersible data appears once you have been in the workshop on this character; open the panel once if the list stays empty.");
+            return;
+        }
+        if (live.Count == 0) ImGui.TextDisabled("Last seen in the workshop; times count down from then.");
+        if (!ImGui.BeginTable("Deployables", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg)) { DrawRoutePlans(submarines); return; }
+        ImGui.TableSetupColumn("Name"); ImGui.TableSetupColumn("Rank"); ImGui.TableSetupColumn("Build");
+        ImGui.TableSetupColumn("Route"); ImGui.TableSetupColumn("Voyage"); ImGui.TableSetupColumn("When it returns");
+        ImGui.TableHeadersRow();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var sub in rows)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            var repair = states.FirstOrDefault(state => state.Name == sub.Name)?.NeedsRepair == true;
+            if (repair) ImGui.TextColored(new Vector4(1, .3f, .3f, 1), sub.Name); else ImGui.TextUnformatted(sub.Name);
+            if (repair && ImGui.IsItemHovered()) ImGui.SetTooltip("A part is at 0% and needs repair.");
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(sub.NextLevelExp > 0 ? $"Lv{sub.Rank} ({100.0 * sub.CurrentExp / sub.NextLevelExp:0.00}%)" : $"Lv{sub.Rank}");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(sub.Build);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(sub.Route.Length == 0 ? "-" : sub.Route);
+            ImGui.TableNextColumn();
+            if (sub.Returns is not { } at) ImGui.TextDisabled("No voyage");
+            else if (at <= now) ImGui.TextColored(new Vector4(.3f, .85f, .4f, 1), "Voyage complete");
+            else
+            {
+                var left = at - now;
+                ImGui.TextUnformatted(left.TotalDays >= 1 ? $"{(int)left.TotalDays} days {left:hh\\:mm\\:ss}" : $"{left:hh\\:mm\\:ss}");
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Returns {at.ToLocalTime():dd/MM HH:mm}");
+            }
+            ImGui.TableNextColumn();
+            var key = $"{contentId}:{sub.Name}";
+            var assigned = config.SubmarinePlanAssignments.GetValueOrDefault(key) ?? "";
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.BeginCombo($"##plan{sub.Name}", assigned.Length == 0 ? "Redeploy" : $"Use plan: {assigned}"))
+            {
+                if (ImGui.Selectable("Redeploy (same route)", assigned.Length == 0))
+                { config.SubmarinePlanAssignments.Remove(key); save(); }
+                foreach (var plan in config.SubmarineRoutePlans)
+                    if (ImGui.Selectable($"Use plan: {plan.Name}", plan.Name == assigned))
+                    { config.SubmarinePlanAssignments[key] = plan.Name; save(); }
+                ImGui.EndCombo();
+            }
+        }
+        ImGui.EndTable();
+        DrawRoutePlans(submarines);
+    }
+
+    private int routePlanIndex;
+    private uint routePlanMap;
+
+    // Route plans: named lists of 1-5 sectors on one map. A submersible set to "Use plan" is sent on that route when it
+    // differs from its last one; otherwise it is redeployed as usual.
+    private void DrawRoutePlans(SubmarineController submarines)
+    {
+        if (!ImGui.CollapsingHeader($"Route plans · {config.SubmarineRoutePlans.Count}##routePlans")) return;
+        var plans = config.SubmarineRoutePlans;
+        if (ImGui.Button("New plan"))
+        {
+            var name = "New plan";
+            for (var number = 2; plans.Any(plan => plan.Name == name); number++) name = $"New plan {number}";
+            plans.Add(new SubmarineRoutePlan { Name = name });
+            routePlanIndex = plans.Count - 1;
+            save();
+        }
+        if (plans.Count == 0) { ImGui.TextDisabled("No route plans yet."); return; }
+        routePlanIndex = Math.Clamp(routePlanIndex, 0, plans.Count - 1);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.BeginCombo("##routePlanPick", plans[routePlanIndex].Name))
+        {
+            for (var index = 0; index < plans.Count; index++)
+                if (ImGui.Selectable($"{plans[index].Name}##plan{index}", index == routePlanIndex)) routePlanIndex = index;
+            ImGui.EndCombo();
+        }
+        var selected = plans[routePlanIndex];
+        var oldName = selected.Name;
+        var newName = oldName;
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.InputText("Name##routePlanName", ref newName, 40, ImGuiInputTextFlags.EnterReturnsTrue) &&
+            newName.Trim().Length > 0 && plans.All(plan => plan == selected || plan.Name != newName.Trim()))
+        {
+            selected.Name = newName.Trim();
+            foreach (var key in config.SubmarinePlanAssignments.Where(pair => pair.Value == oldName).Select(pair => pair.Key).ToList())
+                config.SubmarinePlanAssignments[key] = selected.Name;
+            save();
+        }
+        var used = config.SubmarinePlanAssignments.Count(pair => pair.Value == selected.Name);
+        ImGui.TextDisabled($"Used by {used} submersible(s). Press Enter to rename.");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Delete plan (hold Ctrl)") && ImGui.GetIO().KeyCtrl)
+        {
+            foreach (var key in config.SubmarinePlanAssignments.Where(pair => pair.Value == selected.Name).Select(pair => pair.Key).ToList())
+                config.SubmarinePlanAssignments.Remove(key);
+            plans.Remove(selected);
+            save();
+            return;
+        }
+
+        var sectors = submarines.Sectors();
+        var maps = sectors.GroupBy(sector => sector.Map).OrderBy(group => group.Key).ToList();
+        if (maps.Count == 0) return;
+        // A plan stays on the map of its first sector.
+        if (selected.Points.Count > 0) routePlanMap = sectors.FirstOrDefault(sector => sector.Id == selected.Points[0]).Map;
+        if (maps.All(group => group.Key != routePlanMap)) routePlanMap = maps[0].Key;
+        ImGui.BeginDisabled(selected.Points.Count > 0);
+        ImGui.SetNextItemWidth(200);
+        if (ImGui.BeginCombo("Sea##routePlanMap", maps.First(group => group.Key == routePlanMap).First().MapName))
+        {
+            foreach (var group in maps)
+                if (ImGui.Selectable(group.First().MapName, group.Key == routePlanMap)) routePlanMap = group.Key;
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+        if (selected.Points.Count > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Remove the plan's sectors to pick another sea.");
+
+        if (ImGui.BeginTable("routePlanEditor", 2, ImGuiTableFlags.BordersInnerV))
+        {
+            ImGui.TableNextColumn();
+            ImGui.TextDisabled("Click a sector to add it (up to 5):");
+            if (ImGui.BeginChild("routePlanSectors", new Vector2(0, 260)))
+            {
+                foreach (var sector in maps.First(group => group.Key == routePlanMap).OrderBy(sector => sector.Id))
+                {
+                    var inPlan = selected.Points.Contains(sector.Id);
+                    if (ImGui.Selectable($"[{sector.Letter}] {sector.Name}##sector{sector.Id}", inPlan) && !inPlan && selected.Points.Count < 5)
+                    { selected.Points.Add(sector.Id); save(); }
+                }
+            }
+            ImGui.EndChild();
+            ImGui.TableNextColumn();
+            ImGui.TextDisabled("Route, in order:");
+            for (var index = 0; index < selected.Points.Count; index++)
+            {
+                var sector = sectors.FirstOrDefault(entry => entry.Id == selected.Points[index]);
+                ImGui.PushID($"routePoint{index}");
+                if (ImGui.SmallButton("Up") && index > 0)
+                { (selected.Points[index - 1], selected.Points[index]) = (selected.Points[index], selected.Points[index - 1]); save(); }
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Down") && index < selected.Points.Count - 1)
+                { (selected.Points[index + 1], selected.Points[index]) = (selected.Points[index], selected.Points[index + 1]); save(); }
+                ImGui.SameLine();
+                var remove = ImGui.SmallButton("Remove");
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"[{sector.Letter}] {sector.Name}");
+                ImGui.PopID();
+                if (remove) { selected.Points.RemoveAt(index); save(); break; }
+            }
+            if (selected.Points.Count == 0) ImGui.TextDisabled("Empty: submersibles using it are redeployed instead.");
+            ImGui.EndTable();
+        }
+    }
+
     private void DrawSubmarines()
     {
         if (Submarines is not { } submarines) return;
@@ -1396,15 +1560,15 @@ internal sealed class MainWindow : Window
                 ImGui.TextWrapped("Register a free company house path for each character in Lifestream: Path to house (plot entrance to front door) and Path to workshop (inside to the additional chambers door).");
         }
         var states = submarines.Read(false);
-        if (states.Count == 0) ImGui.TextWrapped("Submersible data appears while you are in the workshop; open the panel once if the list stays empty.");
-        if (config.IncludeAirships) states = states.Concat(submarines.Read(true).Select(ship => ship with { Name = ship.Name + " (airship)" })).ToList();
-        foreach (var sub in states)
-        {
-            var state = sub.Returns is not { } at ? "not deployed"
-                : at <= DateTimeOffset.UtcNow ? "voyage complete"
-                : $"returns {at.ToLocalTime():dd/MM HH:mm}";
-            ImGui.BulletText($"{sub.Name}: {state}{(sub.NeedsRepair ? " - needs repair" : "")}");
-        }
+        DrawDeployables(submarines, states);
+        if (config.IncludeAirships)
+            foreach (var ship in submarines.Read(true))
+            {
+                var state = ship.Returns is not { } at ? "not deployed"
+                    : at <= DateTimeOffset.UtcNow ? "voyage complete"
+                    : $"returns {at.ToLocalTime():dd/MM HH:mm}";
+                ImGui.BulletText($"{ship.Name} (airship): {state}{(ship.NeedsRepair ? " - needs repair" : "")}");
+            }
         ImGui.BeginDisabled(!submarines.IsRunning && (blocked || UiBusy || ventures.IsRunning || vendor.IsRunning));
         if (ImGui.Button(submarines.IsRunning ? "Stop##Submarines" : "Redeploy submarines"))
             dispatch(() => { if (submarines.IsRunning) submarines.Stop(); else submarines.Start(); });

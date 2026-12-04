@@ -13,6 +13,16 @@ using NativeObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace RetainerPricer;
 
+/// <summary>One submersible as the deployables table shows it: rank, part build (S/U/W/C/Y, + for modified), route.</summary>
+public sealed record SubmarineOverview(string Name, int Rank, uint CurrentExp, uint NextLevelExp, string Build, string Route,
+    DateTimeOffset? Returns);
+
+public sealed class SubmarineRoutePlan
+{
+    public string Name { get; set; } = "New plan";
+    public List<uint> Points { get; set; } = [];
+}
+
 internal sealed record SubmarineState(int Index, string Name, DateTimeOffset? Returns, IReadOnlyList<BrokenPart> Broken, bool PartsKnown)
 {
     public bool NeedsRepair => Broken.Count > 0;
@@ -42,7 +52,24 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     private string RepairText() => KindText(11, 10);
     // A voyage covers up to 5 sectors and each can give two different items, so up to 10 new stacks.
     private const uint FreeSlotsToCollect = 10;
-    private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave, ExitForChest, SupplyChest, CloseChest, ResumePanel }
+    private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave, ExitForChest, SupplyChest, CloseChest, ResumePanel, PickMap, PickPoints }
+
+    /// <summary>Route plan points for a submersible by name, or null to redeploy on its last route.</summary>
+    public Func<string, IReadOnlyList<uint>?>? PlanFor { get; set; }
+    private IReadOnlyList<uint>? planRoute;
+    private int planPoint;
+    private DateTimeOffset pointsDoneAt;
+
+    private IReadOnlyList<uint> CurrentRoute(int index)
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || housing->WorkshopTerritory == null) return [];
+        var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
+        if (sub == null) return [];
+        var route = new List<uint>();
+        foreach (var point in sub->CurrentExplorationPoints) if (point != 0) route.Add(point);
+        return route;
+    }
 
     private Stage stage;
     private readonly WorkshopChest chest = new(scanner);
@@ -129,6 +156,37 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 }
             result.Add(new SubmarineState(index, name,
                 returnTime == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(returnTime), broken, known));
+        }
+        return result;
+    }
+
+    /// <summary>Every voyage sector for the route plan editor, grouped by map.</summary>
+    public IReadOnlyList<(uint Id, uint Map, string MapName, string Name, string Letter)> Sectors() =>
+        data.GetExcelSheet<SubmarineExploration>()
+            .Where(row => !row.StartingPoint && row.Map.RowId != 0 && !row.Destination.IsEmpty)
+            .Select(row => (row.RowId, row.Map.RowId, row.Map.Value.Name.ExtractText(), row.Destination.ExtractText(), row.Location.ExtractText()))
+            .ToList();
+
+    /// <summary>Submersibles with rank, build and route; empty outside the workshop.</summary>
+    public IReadOnlyList<SubmarineOverview> ReadOverview()
+    {
+        var result = new List<SubmarineOverview>();
+        var housing = HousingManager.Instance();
+        if (housing == null || housing->WorkshopTerritory == null) return result;
+        var exploration = data.GetExcelSheet<SubmarineExploration>();
+        for (var index = 0; index < 4; index++)
+        {
+            var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
+            if (sub == null || string.IsNullOrEmpty(sub->NameString)) continue;
+            // SubmarinePart rows come in groups of four per class (hull, stern, bow, bridge): Shark, Unkiu, Whale,
+            // Coelacanth, Syldra, then their modified versions.
+            static string Part(ushort id) => id == 0 ? "?" : "SUWCY"[(id - 1) / 4 % 5] + ((id - 1) / 4 >= 5 ? "+" : "");
+            var build = Part(sub->HullId) + Part(sub->SternId) + Part(sub->BowId) + Part(sub->BridgeId);
+            var route = string.Empty;
+            foreach (var point in sub->CurrentExplorationPoints)
+                if (point != 0 && exploration.TryGetRow(point, out var row)) route += row.Location.ExtractText();
+            result.Add(new SubmarineOverview(sub->NameString, sub->RankId, sub->CurrentExp, sub->NextLevelExp, build, route,
+                sub->ReturnTime == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(sub->ReturnTime)));
         }
         return result;
     }
@@ -423,6 +481,17 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     LeaveVessel(now, $"{vessel!.Name} was left docked: {SubmarineRepairPlan.MaxVoyages} voyages are already out");
                     return;
                 }
+                // A route plan that differs from the last route is sent as a new voyage instead of a redeploy.
+                planRoute = airships ? null : PlanFor?.Invoke(vessel!.Name);
+                if (planRoute is { Count: > 0 } plan && !plan.SequenceEqual(CurrentRoute(vessel!.Index)))
+                {
+                    if (!Select(text => text == DeployText())) return;
+                    planPoint = 0;
+                    Move(Stage.PickMap, now, $"Sending {vessel.Name} on its route plan...");
+                    next = now.AddSeconds(2);
+                    return;
+                }
+                planRoute = null;
                 if (Select(text => text == LogText())) { Move(Stage.Report, now, $"Reading {vessel!.Name}'s previous voyage log..."); return; }
                 LeaveVessel(now, $"{vessel!.Name} has no previous voyage to repeat");
                 break;
@@ -483,10 +552,62 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 next = now.AddSeconds(3);
                 break;
 
+            case Stage.PickMap:
+            {
+                if (Addon("AirShipExploration") != null) { Move(Stage.PickPoints, now, $"Choosing {vessel!.Name}'s sectors..."); return; }
+                var mapSelect = Addon("SubmarineExplorationMapSelect");
+                if (mapSelect == null || planRoute is null) return;
+                if (!data.GetExcelSheet<SubmarineExploration>().TryGetRow(planRoute[0], out var first))
+                { Stop($"{vessel!.Name}'s route plan has an unknown sector."); return; }
+                // The map list is in SubmarineMap row order, so the row ID is its position.
+                FireValues(mapSelect, 2, 0, (int)first.Map.RowId);
+                next = now.AddSeconds(2);
+                break;
+            }
+
+            case Stage.PickPoints:
+            {
+                var map = Addon("AirShipExploration");
+                if (map == null || planRoute is null) return;
+                if (planPoint < planRoute.Count)
+                {
+                    if (!data.GetExcelSheet<SubmarineExploration>().TryGetRow(planRoute[planPoint], out var sector))
+                    { Fire(map, -1); Stop($"{vessel!.Name}'s route plan has an unknown sector."); return; }
+                    var position = FindDestination(map, sector.Destination.ExtractText(), sector.Location.ExtractText(), out var selectable);
+                    if (position < 0 || !selectable)
+                    {
+                        Fire(map, -1);
+                        Stop($"{vessel!.Name} could not go to {sector.Destination.ExtractText()} ({(position < 0 ? "not on the map" : "not unlocked or out of range")}); nothing was sent.");
+                        return;
+                    }
+                    SelectDestination(map, position);
+                    planPoint++;
+                    pointsDoneAt = now;
+                    next = now.AddSeconds(1);
+                    return;
+                }
+                // The game enables the deploy button only for a valid route.
+                if (map->UldManager.NodeListCount > 2 && map->UldManager.NodeList[2] != null &&
+                    map->UldManager.NodeList[2]->GetAsAtkComponentButton() is var button && button != null && !button->IsEnabled)
+                {
+                    if (now < pointsDoneAt.AddSeconds(5)) return;
+                    Fire(map, -1);
+                    Stop($"The game did not accept {vessel!.Name}'s route plan (too long for its range?); nothing was sent.");
+                    return;
+                }
+                Fire(map, 0);
+                Move(Stage.Confirm, now, $"Confirming {vessel!.Name}'s new route...");
+                next = now.AddSeconds(2);
+                break;
+            }
+
             case Stage.Verify:
                 var sent = Read().FirstOrDefault(sub => sub.Index == vessel!.Index);
                 if (sent?.Returns is { } returns && returns > now)
                 {
+                    if (planRoute is { } wanted && !wanted.SequenceEqual(CurrentRoute(vessel!.Index)))
+                        problems.Add($"{vessel!.Name} left on a different route than its plan");
+                    planRoute = null;
                     redeployed++;
                     bridge.LogAutomationDiagnostic($"Submarines: {vessel!.Name} redeployed, returns {returns:O}.");
                     Move(Stage.PickVessel, now, $"Checking the next {Kind}...");
@@ -729,6 +850,57 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         if (addon == null) return;
         var argument = new AtkValue { Type = AtkValueType.Int, Int = value };
         addon->FireCallback(1, &argument, true);
+    }
+
+    private static void FireValues(AtkUnitBase* addon, params int[] values)
+    {
+        if (addon == null) return;
+        var arguments = stackalloc AtkValue[values.Length];
+        for (var index = 0; index < values.Length; index++)
+            arguments[index] = new AtkValue { Type = AtkValueType.Int, Int = values[index] };
+        addon->FireCallback((uint)values.Length, arguments, true);
+    }
+
+    // The sector list in AirShipExploration: from AtkValue 13, 7 values per sector (full name at +1, short at +2,
+    // status at +6 where 0 or 1 means it can be chosen).
+    private static int FindDestination(AtkUnitBase* map, string fullName, string shortName, out bool selectable)
+    {
+        selectable = false;
+        for (var position = 0; 13 + position * 7 + 6 < map->AtkValuesCount; position++)
+        {
+            var at = 13 + position * 7;
+            var full = AtkText(map->AtkValues[at + 1]);
+            var brief = AtkText(map->AtkValues[at + 2]);
+            if (full.Length == 0 && brief.Length == 0) break;
+            if (!string.Equals(full, fullName, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(brief, shortName, StringComparison.OrdinalIgnoreCase)) continue;
+            var status = map->AtkValues[at + 6];
+            selectable = status.Type is AtkValueType.UInt or AtkValueType.Int && status.UInt <= 1;
+            return position;
+        }
+        return -1;
+    }
+
+    private static string AtkText(AtkValue value) =>
+        value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString && value.String.Value != null
+            ? MemoryHelper.ReadSeStringNullTerminated((nint)value.String.Value).TextValue.Trim() : string.Empty;
+
+    // Choosing a sector is a list event on the window (event 35) carrying the sector's position; the same input the
+    // game sends for a click, as used by AutoRetainer.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 0x40)]
+    private struct DestinationInput { [System.Runtime.InteropServices.FieldOffset(0)] public int Position; [System.Runtime.InteropServices.FieldOffset(4)] public int Zero; [System.Runtime.InteropServices.FieldOffset(8)] public nint Next; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 0x40)]
+    private struct DestinationInput2 { [System.Runtime.InteropServices.FieldOffset(0)] public nint Next; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 0x40)]
+    private struct DestinationInput3 { [System.Runtime.InteropServices.FieldOffset(0)] public int Value; }
+
+    private static void SelectDestination(AtkUnitBase* map, int position)
+    {
+        var third = new DestinationInput3 { Value = 0x0FFFFFFF };
+        var second = new DestinationInput2 { Next = (nint)(&third) };
+        var input = new DestinationInput { Position = position, Zero = 0, Next = (nint)(&second) };
+        var atkEvent = new AtkEvent();
+        map->ReceiveEvent((AtkEventType)35, 0, &atkEvent, (AtkEventData*)&input);
     }
 
     // The deployment window shows the tank cost as "required/carried".

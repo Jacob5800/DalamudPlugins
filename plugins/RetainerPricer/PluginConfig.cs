@@ -99,6 +99,12 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool StrifeMatchPricing { get; set; } = false;
     // Retainer IDs learned for Strife-list names (Universalis rows carry names; game rows carry only IDs).
     public Dictionary<ulong, string> StrifeRetainerIds { get; set; } = [];
+    // Last submersible overview read in the workshop, per character content ID, so it shows anywhere.
+    public Dictionary<ulong, List<SubmarineOverview>> SubmarineOverviews { get; set; } = [];
+    // Named routes of 1-5 SubmarineExploration row IDs on one map.
+    public List<SubmarineRoutePlan> SubmarineRoutePlans { get; set; } = [];
+    // "contentId:submersible name" -> plan name; missing means redeploy on the same route.
+    public Dictionary<string, string> SubmarinePlanAssignments { get; set; } = [];
     public List<string> StrifeRetainerNames { get; set; } =
         ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy", "Maethisaltfour", "Maethisthree", "Maethistwo"];
     public bool RunVentures { get; set; }

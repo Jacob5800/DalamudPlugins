@@ -157,6 +157,10 @@ public sealed class Plugin : IDalamudPlugin
             vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || multiCharacters.IsRunning, IsAutoRetainerLoaded, pluginInterface,
             new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => config.UseAmberHousePath), () => config.SubmarineTravel,
             () => config.IncludeAirships, () => config.BorrowWorkshopSupplies, sigScanner, () => player.ContentId);
+        submarines.PlanFor = name =>
+            config.SubmarinePlanAssignments.TryGetValue($"{player.ContentId}:{name}", out var planName)
+                ? config.SubmarineRoutePlans.FirstOrDefault(plan => plan.Name == planName && plan.Points.Count is > 0 and <= 5)?.Points
+                : null;
         window = new MainWindow(config, controller, itemChoices, bridge.GetHomeWorld, Save, Dispatch,
             () => bridge.RetainerAvailabilityError, feedback, sniper, vendor,
             shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, undercuts, dashboard,
