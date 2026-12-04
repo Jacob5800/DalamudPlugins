@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.53",
+  "AssemblyVersion": "0.5.4.54",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.53\n\n- Submarines tab: new \"LevelUp\" choice per submersible. Each voyage takes the route of up to 5 unlocked sectors within its range and rank with the most EXP per minute (base sector EXP; the retrieval bonus is not counted). If no route fits, it redeploys on the same route.",
+  "Changelog": "## 0.5.4.54\n\n- Route plans: Export copies the selected plan to the clipboard as text you can share; Import from clipboard adds a shared plan (renamed if the name is taken).",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

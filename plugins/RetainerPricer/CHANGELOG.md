@@ -1,3 +1,7 @@
+## 0.5.4.54
+
+- Route plans: Export copies the selected plan to the clipboard as text you can share; Import from clipboard adds a shared plan (renamed if the name is taken).
+
 ## 0.5.4.53
 
 - Submarines tab: new "LevelUp" choice per submersible. Each voyage takes the route of up to 5 unlocked sectors within its range and rank with the most EXP per minute (base sector EXP; the retrieval bonus is not counted). If no route fits, it redeploys on the same route.
