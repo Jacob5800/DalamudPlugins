@@ -154,9 +154,10 @@ public sealed class Plugin : IDalamudPlugin
         multiCharacters = new MultiCharacterRun(multiCharacterHost);
         automation.Desynthesis = new DesynthesisStep(new DesynthesisHost(desynthesis, multiCharacterHost));
         submarines = new SubmarineController(gameGui, data, objects, targets, condition, bridge, () => controller.Busy || automation.IsRunning ||
-            vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || multiCharacters.IsRunning, IsAutoRetainerLoaded, pluginInterface,
+            vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || multiCharacters.IsRunning && !multiCharacterHost.SubmarineTurn, IsAutoRetainerLoaded, pluginInterface,
             new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => config.UseAmberHousePath), () => config.SubmarineTravel,
             () => config.IncludeAirships, () => config.BorrowWorkshopSupplies, sigScanner, () => player.ContentId);
+        multiCharacterHost.Submarines = submarines;
         submarines.BehaviorFor = name =>
             config.SubmarinePlanAssignments.TryGetValue($"{player.ContentId}:{name}", out var mode) &&
             mode is SubmarineController.FinalizeOnly or SubmarineController.UnlockMode or SubmarineController.LevelUpMode ? mode : null;
@@ -269,6 +270,7 @@ public sealed class Plugin : IDalamudPlugin
                 (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]))
                 controller.Cancel("Update existing listings stopped: Shift held. Already submitted price changes remain applied.");
             UpdateVentureNotice();
+            UpdateSubmarineNotice();
             desynthesis.Update();
             if (desynthesis.WaitingForBuff || desynthesis.WaitingForMateria) window.IsOpen = true;
             statusHistory.Observe("Desynthesis", desynthesis.Status);
@@ -384,6 +386,36 @@ public sealed class Plugin : IDalamudPlugin
             Title = "Retainer ventures ready",
             Content = string.Join(", ", newlyReady.Select(v => v.Name)),
         });
+    }
+
+    private readonly HashSet<(ulong, string, DateTimeOffset)> notifiedSubmarines = [];
+    private DateTimeOffset nextSubmarineNoticeCheck;
+
+    // From the saved deployables of every character, so a voyage is announced wherever the player is.
+    private void UpdateSubmarineNotice()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!config.NotifySubmarinesReady || now < nextSubmarineNoticeCheck) return;
+        nextSubmarineNoticeCheck = now.AddSeconds(15);
+        // Keep the saved deployables current while in the workshop, also when the window is closed.
+        var live = submarines.ReadOverview();
+        if (live.Count > 0 && multiCharacterHost.ContentId != 0 &&
+            (!config.SubmarineOverviews.TryGetValue(multiCharacterHost.ContentId, out var saved) || !saved.SequenceEqual(live)))
+        { config.SubmarineOverviews[multiCharacterHost.ContentId] = live.ToList(); Save(); }
+        if (bridge.IsClientStateUnavailable || condition[ConditionFlag.BoundByDuty] ||
+            condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]) return;
+        var lines = new List<string>();
+        foreach (var (contentId, subs) in config.SubmarineOverviews)
+        {
+            var ready = subs.Where(sub => sub.Returns is { } back && back <= now && notifiedSubmarines.Add((contentId, sub.Name, back)))
+                .Select(sub => sub.Name).ToArray();
+            if (ready.Length == 0) continue;
+            var owner = config.MultiCharacters.FirstOrDefault(character => character.ContentId == contentId)?.Name;
+            lines.Add(owner is null || contentId == multiCharacterHost.ContentId ? string.Join(", ", ready) : $"{owner}: {string.Join(", ", ready)}");
+        }
+        if (lines.Count > 0)
+            notifications.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+            { Title = "Submarines ready", Content = string.Join("\n", lines) });
     }
 
     private void UpdateAutomaticVentures()

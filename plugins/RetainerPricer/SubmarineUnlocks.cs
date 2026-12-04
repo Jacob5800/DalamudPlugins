@@ -46,15 +46,16 @@ internal static class SubmarineUnlocks
     /// unlocked. Submersible slots come first, then the next sea, then the lowest sector ID. Null when nothing is left
     /// or nothing reachable fits the rank.
     /// </summary>
-    public static uint? NextTarget(Func<uint, bool> isUnlocked, Func<uint, bool> rankAllows)
-    {
-        var candidates = Table
+    public static uint? NextTarget(Func<uint, bool> isUnlocked, Func<uint, bool> rankAllows) =>
+        NextTargets(isUnlocked, rankAllows) is { Count: > 0 } targets ? targets[0] : null;
+
+    /// <summary>Every sector worth visiting to unlock something, most important first, without repeats.</summary>
+    public static IReadOnlyList<uint> NextTargets(Func<uint, bool> isUnlocked, Func<uint, bool> rankAllows) =>
+        Table
             .Where(pair => pair.Value.From is not (Start or Unknown or MapHeader) && !isUnlocked(pair.Key) &&
                 isUnlocked(pair.Value.From) && rankAllows(pair.Value.From))
             .OrderByDescending(pair => pair.Value.UnlocksSubmarineSlot)
             .ThenByDescending(pair => pair.Value.UnlocksMap)
-            .ThenBy(pair => pair.Key);
-        foreach (var pair in candidates) return pair.Value.From;
-        return null;
-    }
+            .ThenBy(pair => pair.Key)
+            .Select(pair => pair.Value.From).Distinct().ToArray();
 }

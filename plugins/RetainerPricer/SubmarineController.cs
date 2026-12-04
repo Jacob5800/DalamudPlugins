@@ -507,7 +507,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 }
                 if (behavior == UnlockMode)
                 {
-                    planRoute = NextUnlockSector(vessel!.Index) is { } sector ? [sector] : null;
+                    planRoute = NextUnlockRoute(vessel!.Index);
                     if (planRoute is null)
                         bridge.LogAutomationDiagnostic($"Submarines: {vessel.Name} has nothing left to unlock within its rank; redeploying on the same route.");
                 }
@@ -692,16 +692,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         var housing = HousingManager.Instance();
         if (housing == null || housing->WorkshopTerritory == null) return null;
         var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
-        if (sub == null) return null;
-        var parts = data.GetExcelSheet<SubmarinePart>();
-        if (!data.GetExcelSheet<SubmarineRank>().TryGetRow(sub->RankId, out var bonus)) return null;
-        int range = bonus.RangeBonus, speed = bonus.SpeedBonus;
-        foreach (var id in new uint[] { sub->HullId, sub->SternId, sub->BowId, sub->BridgeId })
-        {
-            if (!parts.TryGetRow(id, out var part)) return null;
-            range += part.Range;
-            speed += part.Speed;
-        }
+        if (sub == null || !RangeAndSpeed(sub, out var range, out var speed)) return null;
         var rank = sub->RankId;
         var starts = new Dictionary<uint, SubmarineRouteCalculator.Sector>();
         var sectors = new List<SubmarineRouteCalculator.Sector>();
@@ -721,8 +712,25 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     /// <summary>"@finalize", "@unlock" or null (redeploy or a route plan) for a submersible by name.</summary>
     public Func<string, string?>? BehaviorFor { get; set; }
 
-    // Visiting this sector unlocks the next one (submersible slots first, then the next sea). Null when nothing is left.
-    private uint? NextUnlockSector(int index)
+    private bool RangeAndSpeed(HousingWorkshopSubmersibleSubData* sub, out int range, out int speed)
+    {
+        range = speed = 0;
+        if (!data.GetExcelSheet<SubmarineRank>().TryGetRow(sub->RankId, out var bonus)) return false;
+        (range, speed) = (bonus.RangeBonus, bonus.SpeedBonus);
+        var parts = data.GetExcelSheet<SubmarinePart>();
+        foreach (var id in new uint[] { sub->HullId, sub->SternId, sub->BowId, sub->BridgeId })
+        {
+            if (!parts.TryGetRow(id, out var part)) return false;
+            range += part.Range;
+            speed += part.Speed;
+        }
+        return true;
+    }
+
+    // Up to 5 sectors that each unlock something, on the sea of the most important one (submersible slots first, then
+    // the next sea), in the shortest order; the least important are dropped until the route fits the range.
+    // Null when nothing is left.
+    private IReadOnlyList<uint>? NextUnlockRoute(int index)
     {
         var housing = HousingManager.Instance();
         if (housing == null || housing->WorkshopTerritory == null) return null;
@@ -730,10 +738,25 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         if (sub == null) return null;
         var rank = sub->RankId;
         var sheet = data.GetExcelSheet<SubmarineExploration>();
-        return SubmarineUnlocks.NextTarget(
+        var targets = SubmarineUnlocks.NextTargets(
             sector => sector <= byte.MaxValue && HousingManager.IsSubmarineExplorationUnlocked((byte)sector),
             sector => sheet.TryGetRow(sector, out var row) && row.RankReq <= rank);
+        if (targets.Count == 0) return null;
+        if (!RangeAndSpeed(sub, out var range, out _) || !sheet.TryGetRow(targets[0], out var first)) return [targets[0]];
+        var map = first.Map.RowId;
+        SubmarineRouteCalculator.Sector? start = null;
+        foreach (var row in sheet)
+            if (row.Map.RowId == map) { start = ToSector(row); break; }
+        var picked = targets.Select(id => sheet.TryGetRow(id, out var row) ? row : (SubmarineExploration?)null)
+            .Where(row => row is { } found && found.Map.RowId == map).Select(row => ToSector(row!.Value)).Take(5).ToList();
+        if (start is null) return [targets[0]];
+        for (; picked.Count > 0; picked.RemoveAt(picked.Count - 1))
+            if (SubmarineRouteCalculator.ShortestOrder(start, picked, range) is { } order) return order;
+        return [targets[0]];
     }
+
+    private static SubmarineRouteCalculator.Sector ToSector(SubmarineExploration row) =>
+        new(row.RowId, row.Map.RowId, new System.Numerics.Vector3(row.X, row.Y, row.Z), row.SurveyDurationmin, row.SurveyDistance, row.ExpReward);
 
     // The item's data row points at the submersible part, which carries its fixed repair cost.
     private int RepairCost(uint itemId)
