@@ -38,6 +38,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowDebugStatus { get; set; } = true;
     public bool ShowDesynthesisList { get; set; }
     public bool NotifyCompletedVentures { get; set; } = true;
+    public bool NotifySubmarinesReady { get; set; } = true;
+    public bool MultiCharacterSubmarines { get; set; }
     public bool DashboardAutoRefresh { get; set; } = true;
     public int DashboardRefreshMinutes { get; set; } = 1;
     public bool ShowUndercutNotifier { get; set; }

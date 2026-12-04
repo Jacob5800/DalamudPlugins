@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.54",
+  "AssemblyVersion": "0.5.4.55",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.54\n\n- Route plans: Export copies the selected plan to the clipboard as text you can share; Import from clipboard adds a shared plan (renamed if the name is taken).",
+  "Changelog": "## 0.5.4.55\n\n- Submarines: notifications when a voyage is back (on by default, in settings), for every character whose submarines Retainer Pricer has seen; the saved state now also refreshes in the workshop with the window closed.\n- Submarines: \"Unlock\" now sends up to 5 unlocking sectors on one sea per voyage, in the shortest order, dropping the least important ones until the route fits the submersible's range.\n- Submarines: LevelUp route search is faster.\n- Multi-character runs: new \"Also redeploy submarines on each character\" option (off by default). It runs Redeploy submarines after the retainer steps when a saved submersible is back or none are known yet.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

@@ -1235,6 +1235,7 @@ internal sealed class MainWindow : Window
             save();
         }
         Feature("Notify when retainer ventures are ready outside duties", config.NotifyCompletedVentures, v => config.NotifyCompletedVentures = v);
+        Feature("Notify when submarines are back outside duties", config.NotifySubmarinesReady, v => config.NotifySubmarinesReady = v);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || sniper.IsRunning || vendor.IsRunning);
         var strategy = (int)config.PriceStrategy;
         ImGui.SetNextItemWidth(260);
@@ -1664,6 +1665,9 @@ internal sealed class MainWindow : Window
         if (!config.MultiCharacterEnabled && !run.IsRunning) return;
         ImGui.TextWrapped("Log into each character once to list it, then tick the ones to include. Without the teleport option below, park each one within reach of a summoning bell; a character without a bell in reach is skipped. Each runs your selected automation steps, or all of them if none are selected. TT card selling is not run. Shift or Stop ends the run, but a login Lifestream has already started still finishes. Unattended character switching is easy to recognise as automation; use it at your own risk.");
         ImGui.BeginDisabled(run.IsRunning);
+        var multiSubs = config.MultiCharacterSubmarines;
+        if (ImGui.Checkbox("Also redeploy submarines on each character", ref multiSubs)) { config.MultiCharacterSubmarines = multiSubs; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off by default. After the retainer steps, runs Redeploy submarines on that character (with your submarine settings, including Travel to the workshop) when any of its saved submersibles is back or none are known yet.");
         var travel = config.MultiCharacterTeleport;
         if (ImGui.Checkbox("Teleport to a bell when none is in reach", ref travel)) { config.MultiCharacterTeleport = travel; save(); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off by default. A bell visible nearby is walked to first. Otherwise it costs the normal teleport fee, needs that city's aetheryte and aethernet unlocked, and uses vnavmesh to walk. Ul'dah and Gridania also use Lifestream for the aethernet hop. My own estate and Free company estate teleport there with Lifestream and use a bell outside the house. Amber's workshop walks the built-in Amber path into the workshop and uses its bell. Each falls back in turn: Amber's workshop, free company estate, own estate, then Limsa Lominsa.");

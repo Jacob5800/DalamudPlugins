@@ -1,3 +1,9 @@
+## 0.5.4.55
+
+- Submarines: notifications when a voyage is back (on by default, in settings), for every character whose submarines Retainer Pricer has seen; the saved state now also refreshes in the workshop with the window closed.
+- Submarines: "Unlock" now sends up to 5 unlocking sectors on one sea per voyage, in the shortest order, dropping the least important ones until the route fits the submersible's range.
+- Submarines: LevelUp route search is faster.
+- Multi-character runs: new "Also redeploy submarines on each character" option (off by default). It runs Redeploy submarines after the retainer steps when a saved submersible is back or none are known yet.
 ## 0.5.4.54
 
 - Route plans: Export copies the selected plan to the clipboard as text you can share; Import from clipboard adds a shared plan (renamed if the name is taken).

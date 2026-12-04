@@ -28,12 +28,17 @@ internal interface IMultiCharacterHost
     int CompletedSequences { get; }
     string SequenceStatus { get; }
     void CancelSequence(string reason);
+    /// <summary>Null to skip submarines on this character, otherwise an empty string once started or the reason it could not.</summary>
+    string? StartSubmarines();
+    bool SubmarinesRunning { get; }
+    string SubmarineStatus { get; }
+    void StopSubmarines(string reason);
 }
 
 /// <summary>One pass over the ticked characters: log in, use the bell in reach, run the sequence, move on.</summary>
 internal sealed class MultiCharacterRun(IMultiCharacterHost host)
 {
-    private enum Stage { Idle, Next, Switching, Settling, Travelling, OpeningBell, Running, Closing }
+    private enum Stage { Idle, Next, Switching, Settling, Travelling, OpeningBell, Running, Closing, Submarines }
 
     private const int Accepted = 0, LifestreamIsBusy = 3;
     private static readonly TimeSpan SwitchLimit = TimeSpan.FromMinutes(15);
@@ -87,6 +92,7 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
         pending.Clear();
         host.StopTravel();
         if (host.SequenceRunning) host.CancelSequence(reason);
+        if (host.SubmarinesRunning) host.StopSubmarines(reason);
         Status = $"{reason} {Tally()}";
     }
 
@@ -100,7 +106,7 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
 
     private void Tick(DateTimeOffset now)
     {
-        if (stage is Stage.Travelling or Stage.OpeningBell or Stage.Running or Stage.Closing && host.ContentId != current.ContentId)
+        if (stage is Stage.Travelling or Stage.OpeningBell or Stage.Running or Stage.Closing or Stage.Submarines && host.ContentId != current.ContentId)
         { Stop($"Stopped: {current.Label} is no longer logged in."); return; }
 
         switch (stage)
@@ -180,8 +186,24 @@ internal sealed class MultiCharacterRun(IMultiCharacterHost host)
 
             case Stage.Closing:
                 if (host.RetainerPickerOpen) host.ClosePicker();
-                else if (!host.BellInteraction) { stage = Stage.Next; return; }
+                else if (!host.BellInteraction)
+                {
+                    // Optionally the character's submarines next; the submarine run travels to the workshop itself.
+                    var started = host.StartSubmarines();
+                    if (started is "") { stage = Stage.Submarines; Status = $"Redeploying submarines on {current.Label}..."; waitUntil = now.AddSeconds(1); }
+                    else
+                    {
+                        if (started is not null) skipped.Add($"{current.Label} submarines ({started})");
+                        stage = Stage.Next;
+                    }
+                    return;
+                }
                 if (now > deadline) Stop($"Stopped: the retainer windows on {current.Label} did not close.");
+                break;
+
+            case Stage.Submarines:
+                if (host.SubmarinesRunning) { Status = $"Submarines on {current.Label}: {host.SubmarineStatus}"; return; }
+                stage = Stage.Next;
                 break;
         }
     }

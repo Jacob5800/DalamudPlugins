@@ -287,6 +287,29 @@ internal sealed unsafe class MultiCharacterHost(IDalamudPluginInterface pi, IGam
     public string SequenceStatus => automation.Status;
     public void CancelSequence(string reason) => automation.Cancel(reason);
 
+    /// <summary>Set by the plugin once the submarine controller exists.</summary>
+    public SubmarineController? Submarines { get; set; }
+    /// <summary>True while this run hands over to the submarine run, which otherwise refuses to start during it.</summary>
+    public bool SubmarineTurn { get; private set; }
+
+    public string? StartSubmarines()
+    {
+        SubmarineTurn = false;
+        if (!config.MultiCharacterSubmarines || Submarines is null) return null;
+        // Saved deployables say whether anything has come back; a character never seen in the workshop is checked.
+        if (config.SubmarineOverviews.TryGetValue(ContentId, out var known) && known.Count > 0 &&
+            known.All(sub => sub.Returns is { } back && back > DateTimeOffset.UtcNow)) return null;
+        SubmarineTurn = true;
+        Submarines.Start();
+        if (Submarines.IsRunning) return "";
+        SubmarineTurn = false;
+        return Submarines.Status;
+    }
+
+    public bool SubmarinesRunning => Submarines?.IsRunning == true;
+    public string SubmarineStatus => Submarines?.Status ?? "";
+    public void StopSubmarines(string reason) { Submarines?.Stop(reason); SubmarineTurn = false; }
+
     /// <summary>Lists the logged-in character, unticked, so it can be chosen. Returns true when the list changed.</summary>
     public bool RememberCurrentCharacter()
     {

@@ -80,3 +80,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - 0.5.4.6: respects the 4-voyage fleet limit, submarines before airships. Not tested in game.
 
 - 04-12-2026 (Claude): RetainerPricer 0.5.4.54 route plan export/import (MainWindow ImportRoutePlan, RPPlan: prefix). Untested in game.
+- 04-12-2026 (Claude): RetainerPricer 0.5.4.55 sub ready notifications, Unlock up to 5 sectors (shortest order), faster LevelUp, multi-character submarines toggle. Untested in game.
