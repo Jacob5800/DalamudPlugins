@@ -159,7 +159,7 @@ public sealed class Plugin : IDalamudPlugin
             () => config.IncludeAirships, () => config.BorrowWorkshopSupplies, sigScanner, () => player.ContentId);
         submarines.BehaviorFor = name =>
             config.SubmarinePlanAssignments.TryGetValue($"{player.ContentId}:{name}", out var mode) &&
-            mode is SubmarineController.FinalizeOnly or SubmarineController.UnlockMode ? mode : null;
+            mode is SubmarineController.FinalizeOnly or SubmarineController.UnlockMode or SubmarineController.LevelUpMode ? mode : null;
         submarines.PlanFor = name =>
             config.SubmarinePlanAssignments.TryGetValue($"{player.ContentId}:{name}", out var planName)
                 ? config.SubmarineRoutePlans.FirstOrDefault(plan => plan.Name == planName && plan.Points.Count is > 0 and <= 5)?.Points
