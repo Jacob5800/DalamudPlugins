@@ -1340,6 +1340,37 @@ internal sealed class MainWindow : Window
         ImGui.TextWrapped("Changing character, world, or active retainer stops a batch. Each price submission rechecks the exact item window first. Stop prevents further submissions; completed price changes stay applied.");
     }
 
+    private static readonly string[] PartSlots = ["Hull", "Stern", "Bow", "Bridge"];
+
+    private static string BuildDetails(string build)
+    {
+        var lines = new List<string>();
+        for (int position = 0, slot = 0; position < build.Length && slot < 4; position++, slot++)
+        {
+            var modified = position + 1 < build.Length && build[position + 1] == '+';
+            var name = build[position] switch
+            {
+                'S' => "Shark", 'U' => "Unkiu", 'W' => "Whale", 'C' => "Coelacanth", 'Y' => "Syldra", _ => "Unknown",
+            };
+            lines.Add($"{PartSlots[slot]}: {(modified ? "Modified " : "")}{name}-class");
+            if (modified) position++;
+        }
+        return string.Join("\n", lines);
+    }
+
+    private static string RouteDetails(SubmarineController submarines, SubmarineOverview sub)
+    {
+        var ids = sub.RouteIds.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(text => uint.TryParse(text, out var id) ? id : 0).Where(id => id != 0).ToArray();
+        // Saved before sector IDs were kept: only the letters are known until the next workshop visit.
+        if (ids.Length == 0) return $"Route {sub.Route}\nVisit the workshop to see the sector names.";
+        var sectors = submarines.Sectors().ToDictionary(sector => sector.Id);
+        var lines = new List<string>();
+        if (sectors.TryGetValue(ids[0], out var first)) lines.Add(first.MapName);
+        lines.AddRange(ids.Select(id => sectors.TryGetValue(id, out var sector) ? $"{sector.Letter}  {sector.Name}" : $"?  Sector {id}"));
+        return string.Join("\n", lines);
+    }
+
     // Deployables overview: read live in the workshop and saved per character, so the last known state shows anywhere.
     private void DrawDeployables(SubmarineController submarines, IReadOnlyList<SubmarineState> states)
     {
@@ -1370,7 +1401,9 @@ internal sealed class MainWindow : Window
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(sub.NextLevelExp > 0 ? $"Lv{sub.Rank} ({100.0 * sub.CurrentExp / sub.NextLevelExp:0.00}%)" : $"Lv{sub.Rank}");
             ImGui.TableNextColumn(); ImGui.TextUnformatted(sub.Build);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(BuildDetails(sub.Build));
             ImGui.TableNextColumn(); ImGui.TextUnformatted(sub.Route.Length == 0 ? "-" : sub.Route);
+            if (sub.Route.Length > 0 && ImGui.IsItemHovered()) ImGui.SetTooltip(RouteDetails(submarines, sub));
             ImGui.TableNextColumn();
             if (sub.Returns is not { } at) ImGui.TextDisabled("No voyage");
             else if (at <= now) ImGui.TextColored(new Vector4(.3f, .85f, .4f, 1), "Voyage complete");

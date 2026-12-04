@@ -1,3 +1,8 @@
+## 0.5.4.56
+
+- Submarines tab: hover over a route (such as JORZ) to see the sea and each sector's name, or over a build (such as SSUC) to see each part's class. Sector names show after the next workshop visit.
+- 0.5.4.56: SubmarineOverview.RouteIds (comma string, keeps record equality); MainWindow BuildDetails/RouteDetails tooltips. Untested in game.
+
 ## 0.5.4.55
 
 - Submarines: notifications when a voyage is back (on by default, in settings), for every character whose submarines Retainer Pricer has seen; the saved state now also refreshes in the workshop with the window closed.
