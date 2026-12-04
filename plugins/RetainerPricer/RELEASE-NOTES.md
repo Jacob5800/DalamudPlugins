@@ -1,3 +1,8 @@
+## 0.5.4.52
+
+- Submarines tab: two more choices per submersible. "Finalize only" collects a finished voyage and leaves it docked (no repair, no new voyage). "Unlock" sends it to one sector per voyage that unlocks something new: submersible slots first, then the next sea, then the rest, skipping sectors above its rank; with nothing left it redeploys on the same route.
+- 0.5.4.52: SubmarineUnlocks.cs holds the unlock table (SubmarineTracker MIT / AutoRetainer BSD-3 data, verified against AutoRetainer master Unlocks.cs); unlocked state via HousingManager.IsSubmarineExplorationUnlocked. Unlock reuses the route-plan deploy path with a single sector. Untested in game.
+
 ## 0.5.4.51
 
 - Submarines tab: a deployables table shows each submersible's name, rank with progress to the next rank, build (S/U/W/C/Y, + for modified parts), route and time until its voyage returns. It is saved per character, so the last known state also shows outside the workshop. A submersible that needs repair is shown in red.
