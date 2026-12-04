@@ -239,6 +239,20 @@ public class SettingsUI : Window, IDisposable {
     }
   }
 
+  private static void DrawEurekaQuests() {
+    var quests = EurekaQuests.All;
+    if (quests.Count == 0) {
+      ImGui.TextDisabled("No Eureka quests found in the game data.");
+      return;
+    }
+    using var indent = ImRaii.PushIndent(ScaledIndent5);
+    foreach (var quest in quests) {
+      if (ImGui.SmallButton($"Flag##EurekaQuest{quest.QuestId}")) EurekaQuests.Flag(quest);
+      ImGui.SameLine();
+      ImGui.TextUnformatted($"{quest.Name} - {quest.Place} ({quest.MapX:0.0}, {quest.MapY:0.0})");
+    }
+  }
+
   public bool DrawGlobalTab() {
     try {
       using (var scrolling = ImRaii.Child($"scrolling##HousingTimeoutReminder-{nameof(DrawGlobalTab)}", ImGuiHelpers.ScaledVector2(0, -(25 + ImGui.GetStyle().ItemSpacing.Y)), false)) {
@@ -358,6 +372,13 @@ public class SettingsUI : Window, IDisposable {
           System.WarningUI.Pagination.WrapPages();
         }
         ImGui.TextWrapped("Turn this off to hide FC reminders for every saved character. Personal-house reminders are unaffected.");
+        var showEureka = System.PluginConfig.ShowEurekaQuests;
+        if (ImGui.Checkbox("Eureka##GlobalShowEurekaQuests", ref showEureka)) {
+          System.PluginConfig.ShowEurekaQuests = showEureka;
+          System.PluginConfig.Save();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("List the Eureka quest givers with a button that puts a flag on your map.");
+        if (showEureka) DrawEurekaQuests();
       }
     } catch (Exception ex) {
       Svc.Log.Error(ex, nameof(DrawGlobalTab));
