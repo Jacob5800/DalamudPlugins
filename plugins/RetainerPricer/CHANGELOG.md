@@ -1,3 +1,7 @@
+## 0.5.4.53
+
+- Submarines tab: new "LevelUp" choice per submersible. Each voyage takes the route of up to 5 unlocked sectors within its range and rank with the most EXP per minute (base sector EXP; the retrieval bonus is not counted). If no route fits, it redeploys on the same route.
+
 ## 0.5.4.52
 
 - Submarines tab: two more choices per submersible. "Finalize only" collects a finished voyage and leaves it docked (no repair, no new voyage). "Unlock" sends it to one sector per voyage that unlocks something new: submersible slots first, then the next sea, then the rest, skipping sectors above its rank; with nothing left it redeploys on the same route.

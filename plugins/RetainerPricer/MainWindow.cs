@@ -1388,6 +1388,7 @@ internal sealed class MainWindow : Window
                 "" => "Redeploy",
                 SubmarineController.FinalizeOnly => "Finalize only",
                 SubmarineController.UnlockMode => "Unlock",
+                SubmarineController.LevelUpMode => "LevelUp",
                 _ => $"Use plan: {assigned}"
             };
             if (ImGui.BeginCombo($"##plan{sub.Name}", label))
@@ -1396,6 +1397,10 @@ internal sealed class MainWindow : Window
                 { config.SubmarinePlanAssignments.Remove(key); save(); }
                 if (ImGui.Selectable("Finalize only (collect, stay docked)", assigned == SubmarineController.FinalizeOnly))
                 { config.SubmarinePlanAssignments[key] = SubmarineController.FinalizeOnly; save(); }
+                if (ImGui.Selectable("LevelUp (best EXP route)", assigned == SubmarineController.LevelUpMode))
+                { config.SubmarinePlanAssignments[key] = SubmarineController.LevelUpMode; save(); }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Each voyage takes the route of up to 5 unlocked sectors within range and rank with the most EXP per minute (base sector EXP; the retrieval bonus is not counted).");
                 if (ImGui.Selectable("Unlock (next locked sector)", assigned == SubmarineController.UnlockMode))
                 { config.SubmarinePlanAssignments[key] = SubmarineController.UnlockMode; save(); }
                 if (ImGui.IsItemHovered())

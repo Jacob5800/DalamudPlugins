@@ -419,6 +419,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 if (!Select(text => text.StartsWith(due.Name + ".", StringComparison.Ordinal)))
                 { Stop($"Could not pick {due.Name} from the list."); return; }
                 vessel = due;
+                levelUpCalculation = null;
                 if (due.Returns is null) Move(Stage.VesselMenu, now, $"Opening {due.Name}...");
                 else Move(Stage.Finalize, now, $"Opening {due.Name}'s voyage report...");
                 break;
@@ -492,6 +493,18 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 // A route plan that differs from the last route is sent as a new voyage instead of a redeploy.
                 var behavior = airships ? null : BehaviorFor?.Invoke(vessel!.Name);
                 planRoute = airships ? null : PlanFor?.Invoke(vessel!.Name);
+                if (behavior == LevelUpMode)
+                {
+                    levelUpCalculation ??= StartLevelUpCalculation(vessel!.Index);
+                    if (levelUpCalculation is { IsCompleted: false }) { Status = $"Finding the best EXP route for {vessel!.Name}..."; return; }
+                    var best = levelUpCalculation is { IsCompletedSuccessfully: true } done ? done.Result : null;
+                    levelUpCalculation = null;
+                    planRoute = best?.Points;
+                    if (best is null)
+                        bridge.LogAutomationDiagnostic($"Submarines: no EXP route found for {vessel!.Name}; redeploying on the same route.");
+                    else
+                        bridge.LogAutomationDiagnostic($"Submarines: best EXP route for {vessel!.Name}: {string.Join(",", best.Points)} ({best.Exp} EXP, {best.Duration:d\\.hh\\:mm}).");
+                }
                 if (behavior == UnlockMode)
                 {
                     planRoute = NextUnlockSector(vessel!.Index) is { } sector ? [sector] : null;
@@ -669,7 +682,41 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         Move(Stage.PickVessel, now, $"{why}. Checking the next {Kind}...");
     }
 
-    public const string FinalizeOnly = "@finalize", UnlockMode = "@unlock";
+    public const string FinalizeOnly = "@finalize", UnlockMode = "@unlock", LevelUpMode = "@levelup";
+
+    private Task<SubmarineRouteCalculator.Route?>? levelUpCalculation;
+
+    // Snapshots the game data on this thread; the search itself runs in the background.
+    private Task<SubmarineRouteCalculator.Route?>? StartLevelUpCalculation(int index)
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || housing->WorkshopTerritory == null) return null;
+        var sub = housing->WorkshopTerritory->Submersible.DataPointers[index].Value;
+        if (sub == null) return null;
+        var parts = data.GetExcelSheet<SubmarinePart>();
+        if (!data.GetExcelSheet<SubmarineRank>().TryGetRow(sub->RankId, out var bonus)) return null;
+        int range = bonus.RangeBonus, speed = bonus.SpeedBonus;
+        foreach (var id in new uint[] { sub->HullId, sub->SternId, sub->BowId, sub->BridgeId })
+        {
+            if (!parts.TryGetRow(id, out var part)) return null;
+            range += part.Range;
+            speed += part.Speed;
+        }
+        var rank = sub->RankId;
+        var starts = new Dictionary<uint, SubmarineRouteCalculator.Sector>();
+        var sectors = new List<SubmarineRouteCalculator.Sector>();
+        foreach (var row in data.GetExcelSheet<SubmarineExploration>())
+        {
+            var sector = new SubmarineRouteCalculator.Sector(row.RowId, row.Map.RowId, new System.Numerics.Vector3(row.X, row.Y, row.Z),
+                row.SurveyDurationmin, row.SurveyDistance, row.ExpReward);
+            // The first row of each sea is its starting point.
+            if (row.Map.RowId != 0 && !starts.ContainsKey(row.Map.RowId)) { starts[row.Map.RowId] = sector; continue; }
+            if (row.StartingPoint || row.Map.RowId == 0 || row.RankReq > rank || row.RowId > byte.MaxValue ||
+                !HousingManager.IsSubmarineExplorationUnlocked((byte)row.RowId)) continue;
+            sectors.Add(sector);
+        }
+        return Task.Run(() => SubmarineRouteCalculator.Best(starts, sectors, range, speed));
+    }
 
     /// <summary>"@finalize", "@unlock" or null (redeploy or a route plan) for a submersible by name.</summary>
     public Func<string, string?>? BehaviorFor { get; set; }
