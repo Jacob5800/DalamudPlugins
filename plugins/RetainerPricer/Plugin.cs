@@ -43,7 +43,6 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MultiCharacterHost multiCharacterHost;
     private readonly MultiCharacterRun multiCharacters;
     private readonly InventoryListMenu inventoryMenus;
-    private readonly UndercutNotifier undercuts;
     private readonly UndercutNotifier dashboard;
     private readonly ICondition condition;
     private readonly IChatGui chat;
@@ -134,8 +133,7 @@ public sealed class Plugin : IDalamudPlugin
         vendor = new AutoVendorController(bridge, universalis, config, marketableItemIds);
         ventures = new VentureController(bridge, config);
         automation = new AutomationController(bridge, controller, ventures, vendor, config, IsAutoRetainerLoaded);
-        undercuts = new UndercutNotifier(universalis, config, liveObservations: liveObservations);
-        dashboard = new UndercutNotifier(universalis, config, usePricingSettings: true, liveObservations: liveObservations);
+        dashboard = new UndercutNotifier(universalis, config, liveObservations: liveObservations);
         inventoryMenus = new InventoryListMenu(contextMenu, config, Save, bridge, itemSheet
             .Where(item => item.RowId != 0)
             .ToDictionary(item => item.RowId, item =>
@@ -167,8 +165,8 @@ public sealed class Plugin : IDalamudPlugin
                 : null;
         window = new MainWindow(config, controller, itemChoices, bridge.GetHomeWorld, Save, Dispatch,
             () => bridge.RetainerAvailabilityError, feedback, sniper, vendor,
-            shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, undercuts, dashboard,
-            UndercutsPaused, desynthesis, inventoryMenus.DesynthesizableItemIds, ttCards, jobPurchase);
+            shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, dashboard,
+            desynthesis, inventoryMenus.DesynthesizableItemIds, ttCards, jobPurchase);
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
         if (bridge.LocalAvailabilityError is { } localCompatibilityError)
@@ -313,16 +311,9 @@ public sealed class Plugin : IDalamudPlugin
             statusHistory.Observe("Ventures", ventures.Status);
             foreach (var row in controller.Rows.Where(row => StatusHistory.IsFailure(row.Status)))
                 statusHistory.Observe($"Listing {row.Item.Session.RetainerId}/{row.Item.Slot}/{row.Item.ItemId}", $"{row.Item.Name} ({(row.Item.IsHq ? "HQ" : "NQ")}): {row.Status}");
-            undercuts.SetSniperWatching(sniper.WatchingMarketScope == config.UndercutMarketScope);
             var automationBusy = AutomationBusy();
-            dashboard.Update(bridge.GetHomeWorld(), false, _ => { }, automationBusy);
-            undercuts.Update(bridge.GetHomeWorld(), UndercutsPaused(), row =>
-            {
-                var name = window.ItemName(row.Listing.ItemId);
-                chat.Print(new XivChatEntry { Type = XivChatType.Echo,
-                    Message = new SeStringBuilder().AddText($"[Retainer Pricer] Undercut: {name} ({(row.Listing.IsHq ? "HQ" : "NQ")}) on {row.Retainer}: your saved price {row.Listing.Price:N0} gil, competitor {row.LowestPrice:N0} gil.").Build() });
-            }, automationBusy);
-            var scanning = sniper.IsInitialScanRunning || sniper.IsVerifyingCandidate || undercuts.Checking;
+            dashboard.Update(bridge.GetHomeWorld(), automationBusy);
+            var scanning = sniper.IsInitialScanRunning || sniper.IsVerifyingCandidate || dashboard.Checking;
             if (DateTimeOffset.UtcNow >= nextServerBarUpdate)
             {
                 window.PriceInsightLoaded = pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
@@ -575,7 +566,8 @@ public sealed class Plugin : IDalamudPlugin
     private void DrawRetainerVentureButton()
     {
         if (disposed) return;
-        if ((!config.ShowRetainerUpdateButton && !config.ShowRetainerVentureButton) || disposed || !bridge.TryGetRetainerVentureButtonPosition(out var position)) return;
+        var showVenture = config.ShowVentures && config.ShowRetainerVentureButton;
+        if ((!config.ShowRetainerUpdateButton && !showVenture) || disposed || !bridge.TryGetRetainerVentureButtonPosition(out var position)) return;
         var updateWidth = Dalamud.Bindings.ImGui.ImGui.CalcTextSize("Update existing listings").X + 2 * Dalamud.Bindings.ImGui.ImGui.GetStyle().FramePadding.X;
         position.X -= updateWidth + Dalamud.Bindings.ImGui.ImGui.GetStyle().ItemSpacing.X;
         Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos(position);
@@ -593,7 +585,7 @@ public sealed class Plugin : IDalamudPlugin
             if (Dalamud.Bindings.ImGui.ImGui.IsItemHovered(Dalamud.Bindings.ImGui.ImGuiHoveredFlags.AllowWhenDisabled))
                 Dalamud.Bindings.ImGui.ImGui.SetTooltip("Update existing retainer listings using your configured pricing rules, exclusions, and price-drop checks.");
             }
-            if (config.ShowRetainerVentureButton)
+            if (showVenture)
             {
                 if (config.ShowRetainerUpdateButton) Dalamud.Bindings.ImGui.ImGui.SameLine();
             Dalamud.Bindings.ImGui.ImGui.BeginDisabled(!config.RunVentures || controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning);
@@ -653,8 +645,6 @@ public sealed class Plugin : IDalamudPlugin
     private bool AutomationBusy() => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
         submarines.IsRunning || desynthesis?.IsRunning == true || ttCards?.IsRunning == true || jobPurchase?.IsRunning == true ||
         multiCharacters?.IsRunning == true;
-    private bool UndercutsPaused() => (!config.ShowUndercutNotifier && !undercuts.ReviewRequested) || config.HideUndercutInDuties &&
-        (condition[ConditionFlag.BoundByDuty] || condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]);
     private void Save()
     {
         SettingsProfiles.Capture(config);
@@ -695,7 +685,6 @@ public sealed class Plugin : IDalamudPlugin
             ("Vendor", vendor.Dispose),
             ("Ventures", () => ventures.Cancel()),
             ("Sniper", sniper.Dispose),
-            ("Undercut notifier", undercuts.Dispose),
             ("Listings dashboard", dashboard.Dispose),
             ("Tooltip", itemPriceTooltip.Dispose),
             ("Sale history import", retainerHistory.Dispose),

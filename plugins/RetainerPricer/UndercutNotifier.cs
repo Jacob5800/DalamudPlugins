@@ -10,7 +10,6 @@ internal sealed class UndercutNotifier : IDisposable
     private bool disposed;
     private readonly CancellationTokenSource lifetime = new();
     private Task<(List<UndercutRow> Rows, string Status)>? pending;
-    private HashSet<(ulong, uint, bool, uint)> alerted = [];
     private DateTimeOffset nextCheck;
     private uint currentWorld;
     private uint pendingWorld;
@@ -18,17 +17,13 @@ internal sealed class UndercutNotifier : IDisposable
     private CancellationTokenSource? scanCancellation;
     public IReadOnlyList<UndercutRow> Rows { get; private set; } = [];
     public string Status { get; private set; } = "Refresh all retainer listings, then start watching.";
-    public bool ManualWatching { get; private set; }
-    public bool WatchingWithSniper { get; private set; }
-    public bool Running => ManualWatching || WatchingWithSniper;
     public bool Checking => pending is not null;
 
-    private readonly bool usePricingSettings;
     private readonly LiveMarketObservations liveObservations;
-    public UndercutNotifier(UniversalisClient client, PluginConfig config, bool usePricingSettings = false,
+    public UndercutNotifier(UniversalisClient client, PluginConfig config,
         LiveMarketObservations? liveObservations = null)
     {
-        (this.client, this.config, this.usePricingSettings) = (client, config, usePricingSettings);
+        (this.client, this.config) = (client, config);
         this.liveObservations = liveObservations ?? new LiveMarketObservations();
     }
     public bool ReviewRequested { get; private set; }
@@ -40,41 +35,25 @@ internal sealed class UndercutNotifier : IDisposable
     public void RescheduleDashboardRefresh() =>
         nextCheck = DateTimeOffset.UtcNow.AddMinutes(config.DashboardRefreshMinutes);
     public void RequestReview() { ReviewRequested = true; nextCheck = DateTimeOffset.MinValue; }
-    public void Start() { ManualWatching = true; nextCheck = DateTimeOffset.MinValue; }
-    public void Stop()
-    {
-        ManualWatching = false;
-        if (!WatchingWithSniper) { scanCancellation?.Cancel(); Status = "Watching stopped."; }
-    }
-    public void CheckNow() { ManualWatching = true; nextCheck = DateTimeOffset.MinValue; }
-    public void SetSniperWatching(bool watching)
-    {
-        var wasRunning = Running;
-        WatchingWithSniper = watching;
-        if (!wasRunning && Running) nextCheck = DateTimeOffset.MinValue;
-        if (wasRunning && !Running) { scanCancellation?.Cancel(); Status = "Watching stopped with Sniper."; }
-    }
-
     // Called on the framework thread; only copied data is read by the async request worker.
-    public void Update(MarketWorld? world, bool paused, Action<UndercutRow> notify, bool automationBusy = false)
+    public void Update(MarketWorld? world, bool automationBusy)
     {
         if (disposed) return;
-        if (world is null || paused || automationBusy)
+        if (world is null || automationBusy)
         {
             scanCancellation?.Cancel();
             nextCheck = DateTimeOffset.MinValue;
-            if (automationBusy && (Running || ReviewRequested))
+            if (automationBusy && ReviewRequested)
                 Status = "Paused while automation is running. Checks resume afterwards.";
             return;
         }
-        var scope = usePricingSettings ? (config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0) : config.UndercutMarketScope;
+        var scope = config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0;
         if (currentWorld != world.WorldId || currentScope != scope)
         {
             scanCancellation?.Cancel();
             currentScope = scope;
             currentWorld = world.WorldId;
             Rows = [];
-            alerted.Clear();
             nextCheck = DateTimeOffset.MinValue;
         }
         if (pending is { IsCompleted: true })
@@ -84,18 +63,15 @@ internal sealed class UndercutNotifier : IDisposable
             var canceled = scanCancellation?.IsCancellationRequested == true;
             scanCancellation?.Dispose();
             scanCancellation = null;
-            if ((Running || ReviewRequested) && pendingWorld == currentWorld && !canceled)
+            if (ReviewRequested && pendingWorld == currentWorld && !canceled)
             {
                 ReviewRequested = false;
                 Rows = result.Rows;
                 Status = result.Status;
-                var active = Rows.Select(Key).ToHashSet();
-                foreach (var row in Rows)
-                    if (!alerted.Contains(Key(row)) && config.UndercutEchoMessages) notify(row);
-                alerted.UnionWith(active);
             }
         }
-        if ((!Running && !ReviewRequested) || pending is not null || DateTimeOffset.UtcNow < nextCheck) return;
+        if (config.DashboardAutoRefresh) RequestDashboardRefreshIfDue();
+        if (!ReviewRequested || pending is not null || DateTimeOffset.UtcNow < nextCheck) return;
         var snapshots = config.UniversalisRetainerListings.Values
             .Where(value => value.Listings.Count > 0 && value.WorldId == world.WorldId)
             .Select(value => new RetainerListingCache
@@ -103,8 +79,8 @@ internal sealed class UndercutNotifier : IDisposable
                 RetainerId = value.RetainerId, RetainerName = value.RetainerName, WorldId = value.WorldId,
                 RefreshedAt = value.RefreshedAt, Listings = value.Listings.ToList()
             }).ToArray();
-        if (snapshots.Length == 0) { ReviewRequested = false; Rows = []; Status = "No saved listings. Refresh all retainer listings first."; nextCheck = DateTimeOffset.UtcNow.AddMinutes(usePricingSettings ? config.DashboardRefreshMinutes : 1); return; }
-        nextCheck = DateTimeOffset.UtcNow.AddMinutes(usePricingSettings ? config.DashboardRefreshMinutes : 1);
+        if (snapshots.Length == 0) { ReviewRequested = false; Rows = []; Status = "No saved listings. Refresh all retainer listings first."; nextCheck = DateTimeOffset.UtcNow.AddMinutes(config.DashboardRefreshMinutes); return; }
+        nextCheck = DateTimeOffset.UtcNow.AddMinutes(config.DashboardRefreshMinutes);
         Status = "Checking selected market scope with Universalis…";
         pendingWorld = world.WorldId;
         scanCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -119,18 +95,15 @@ internal sealed class UndercutNotifier : IDisposable
         var rows = new List<UndercutRow>();
         var failed = 0;
         string? firstFailure = null;
-        var globalScope = marketScope;
         foreach (var id in snapshots.SelectMany(value => value.Listings).Select(value => value.ItemId).Distinct())
         {
             if (token.IsCancellationRequested) break;
             // Items with their own price scope (Price lookup tab) override the shared scope when following Pricing settings.
-            marketScope = usePricingSettings ? config.PriceScopeFor(id) : globalScope;
+            marketScope = config.PriceScopeFor(id);
             try
             {
-                var prices = usePricingSettings
-                    ? await client.FetchAsync(world.WorldId, id, token, config.UniversalisCacheMinutes,
-                        marketScope == 0 ? null : world.DataCenterName, marketScope == 2).ConfigureAwait(false)
-                    : await client.FetchUndercutAsync(world, id, marketScope, token).ConfigureAwait(false);
+                var prices = await client.FetchAsync(world.WorldId, id, token, config.UniversalisCacheMinutes,
+                        marketScope == 0 ? null : world.DataCenterName, marketScope == 2).ConfigureAwait(false);
                 if (!prices.IsComplete) { failed++; continue; }
                 foreach (var retainer in snapshots)
                     foreach (var listing in retainer.Listings.Where(value => value.ItemId == id && value.Price > 0))
@@ -172,7 +145,7 @@ internal sealed class UndercutNotifier : IDisposable
     public void Dispose()
     {
         if (disposed) return;
-        disposed = true; ManualWatching = WatchingWithSniper = false; pending = null;
+        disposed = true; pending = null;
         var failures = new ShutdownSequence().Run(("Scan cancellation", () => scanCancellation?.Cancel()),
             ("Lifetime cancellation", lifetime.Cancel), ("Scan disposal", () => scanCancellation?.Dispose()),
             ("Lifetime disposal", lifetime.Dispose));

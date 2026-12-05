@@ -42,7 +42,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool MultiCharacterSubmarines { get; set; }
     public bool DashboardAutoRefresh { get; set; } = true;
     public int DashboardRefreshMinutes { get; set; } = 1;
-    public bool ShowUndercutNotifier { get; set; }
+    public bool ShowUndercuts { get; set; } = true;
+    public bool ShowVentures { get; set; } = true;
     public bool ShowAutomationList { get; set; }
     public bool ShowDontMarket { get; set; } = true;
     public bool ShowDontReprice { get; set; }
@@ -72,8 +73,6 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowMarketboardRoi { get; set; } = false;
     public bool ShowItemTooltipPrices { get; set; } = false;
     public bool ShowInventoryContextMenu { get; set; } = true;
-    public bool UndercutEchoMessages { get; set; } = true;
-    public bool HideUndercutInDuties { get; set; } = true;
     public PriceSource Source { get; set; } = PriceSource.Universalis;
     public int MaximumAgeMinutes { get; set; } = 15;
     public bool UseMaximumPriceAge { get; set; }
@@ -173,7 +172,6 @@ public sealed class PluginConfig : IPluginConfiguration
     public Dictionary<uint, DateTimeOffset> UniversalisLastBoardSearchAt { get; set; } = [];
     public double SniperThresholdFraction { get; set; } = 0.910;
     public int SniperMinimumSales14Days { get; set; } = 5;
-    public int UndercutMarketScope { get; set; }
     public bool SniperHideOneGilDeals { get; set; } = false;
     public bool SniperSkipOneGilLookup { get; set; } = true;
     public int SniperHistoryDays { get; set; } = 7;
@@ -263,7 +261,6 @@ public sealed class PluginConfig : IPluginConfiguration
             ? Math.Clamp(SniperThresholdFraction, 0.01, 1.0) : 0.910;
         SniperMinimumSales14Days = Math.Clamp(SniperMinimumSales14Days, 1, 500);
         DashboardRefreshMinutes = Math.Clamp(DashboardRefreshMinutes, 1, 30);
-        UndercutMarketScope = Math.Clamp(UndercutMarketScope, 0, 2);
         SniperHistoryDays = Math.Clamp(SniperHistoryDays, 0, 14);
         SniperMinimumItemPrice = Math.Clamp(SniperMinimumItemPrice, 1, 999_999_999);
         SniperMinimumSalesPerDay = double.IsFinite(SniperMinimumSalesPerDay) ? Math.Clamp(SniperMinimumSalesPerDay, 0, 1000000) : 1;

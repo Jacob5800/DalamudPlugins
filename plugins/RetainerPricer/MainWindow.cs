@@ -42,9 +42,7 @@ internal sealed class MainWindow : Window
     internal SubmarineController? Submarines { get; set; }
     private bool UiBusy => Submarines?.IsRunning == true || MultiCharacters?.IsRunning == true || controller.Busy || automation.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning;
     private readonly bool isTesting;
-    private readonly UndercutNotifier undercuts;
     private readonly UndercutNotifier dashboard;
-    private readonly Func<bool> undercutsPaused;
     private readonly Dictionary<ulong, string> ventureSearches = [];
     private string sniperItemSearch = "";
     private CarriedItemCandidate? largeStackPopupItem;
@@ -122,7 +120,7 @@ internal sealed class MainWindow : Window
         Func<MarketWorld?> homeWorld, Action save, Action<Action> dispatch,
         Func<string?> retainerError, FeedbackClient feedback, SniperMonitor sniper, AutoVendorController vendor,
         Action<bool> setServerInfoBarShown, VentureController ventures, AutomationController automation, bool isTesting,
-        UndercutNotifier undercuts, UndercutNotifier dashboard, Func<bool> undercutsPaused, DesynthesisController desynthesis, IReadOnlySet<uint> desynthesizableIds, TtCardSaleController ttCards, RetainerJobPurchaseController jobPurchase) : base("Retainer Pricer")
+        UndercutNotifier dashboard, DesynthesisController desynthesis, IReadOnlySet<uint> desynthesizableIds, TtCardSaleController ttCards, RetainerJobPurchaseController jobPurchase) : base("Retainer Pricer")
     {
         (this.config, this.controller, this.itemChoices, this.homeWorld, this.save, this.dispatch, this.retainerError) =
             (config, controller, itemChoices, homeWorld, save, dispatch, retainerError);
@@ -138,7 +136,6 @@ internal sealed class MainWindow : Window
         this.automation = automation;
         this.isTesting = isTesting;
         this.dashboard = dashboard;
-        (this.undercuts, this.undercutsPaused) = (undercuts, undercutsPaused);
         if (config.Source != PriceSource.Universalis)
         {
             config.Source = PriceSource.Universalis;
@@ -432,18 +429,21 @@ internal sealed class MainWindow : Window
                 else RequestListingStart(controller.StartBatchSellingOnly);
             }
         }
-        ImGui.SameLine();
-        ImGui.BeginDisabled(!config.RunVentures);
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.84f, 0.70f, 0.12f, 1));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.96f, 0.82f, 0.22f, 1));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.70f, 0.57f, 0.08f, 1));
-        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.08f, 0.07f, 0.02f, 1));
-        if (ImGui.Button(ventures.IsRunning ? "Venture cycle running...##topVentures" : "Start venture cycle##topVentures"))
-            dispatch(ventures.Start);
-        ImGui.PopStyleColor(4);
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(config.RunVentures ? "Start the configured venture cycle. Also available in Ventures." : "Enable Run ventures in the Ventures tab first.");
+        if (config.ShowVentures)
+        {
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!config.RunVentures);
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.84f, 0.70f, 0.12f, 1));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.96f, 0.82f, 0.22f, 1));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.70f, 0.57f, 0.08f, 1));
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.08f, 0.07f, 0.02f, 1));
+            if (ImGui.Button(ventures.IsRunning ? "Venture cycle running...##topVentures" : "Start venture cycle##topVentures"))
+                dispatch(ventures.Start);
+            ImGui.PopStyleColor(4);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(config.RunVentures ? "Start the configured venture cycle. Also available in Ventures." : "Enable Run ventures in the Ventures tab first.");
+        }
         if (config.ShowDesynthesisList)
         {
             ImGui.SameLine();
@@ -596,7 +596,7 @@ internal sealed class MainWindow : Window
         if (ImGui.BeginTabBar("##pricingTabs"))
         {
             if (ImGui.BeginTabItem("Price lookup", openPriceLookupTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Listings dashboard")) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
+            if (config.ShowUndercuts && ImGui.BeginTabItem("Listings dashboard")) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
             if (config.ShowSales && ImGui.BeginTabItem("Sales")) { DrawTabContents(nameof(DrawSales), DrawSales); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Existing listings")) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Universalis lookup")) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
@@ -604,7 +604,6 @@ internal sealed class MainWindow : Window
             if (config.ShowSniper && BeginColoredTab("Sniper results", new Vector4(.46f,.26f,.68f,1), openSniperResultsTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             { openSniperResultsTab = false; DrawTabContents(nameof(DrawSniperResults), DrawSniperResults); ImGui.EndTabItem(); }
             if (config.ShowSniper && BeginColoredTab("Buy list", new Vector4(.46f,.26f,.68f,1), openBuyListTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openBuyListTab = false; DrawTabContents(nameof(DrawBuyList), DrawBuyList); ImGui.EndTabItem(); }
-            if (config.ShowUndercutNotifier && ImGui.BeginTabItem("Undercut notifier")) { DrawTabContents(nameof(DrawUndercutNotifier), DrawUndercutNotifier); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Exceptions")) { DrawTabContents(nameof(DrawExceptions), DrawExceptions); ImGui.EndTabItem(); }
             if (config.StrifeMatchPricing)
             {
@@ -619,7 +618,7 @@ internal sealed class MainWindow : Window
             if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
             if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell")) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
             if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
-            if (BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
+            if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
             if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines")) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
             if (config.ShowDebugStatus && ImGui.BeginTabItem("Status")) { DrawTabContents(nameof(DrawStatusHistory), DrawStatusHistory); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Profiles")) { DrawTabContents(nameof(DrawProfiles), DrawProfiles); ImGui.EndTabItem(); }
@@ -923,8 +922,8 @@ internal sealed class MainWindow : Window
                         var lastSale = SavedListingLastSale(snapshot.RetainerId, listing);
                         ImGui.TableNextColumn(); ImGui.TextUnformatted(lastSale is { } sale ? sale.PricePerUnit.ToString("N0") : "—");
                         if (ImGui.IsItemHovered()) ImGui.SetTooltip(lastSale is { } knownSale
-                            ? $"Latest same-quality sale returned by the notifier: {knownSale.SoldAt.ToLocalTime():g}"
-                            : "No sales data loaded for this saved listing. Repricing results show sales data after checking prices; notifier checks also supply it for detected undercuts.");
+                            ? $"Latest same-quality sale returned by the dashboard: {knownSale.SoldAt.ToLocalTime():g}"
+                            : "No sales data loaded for this saved listing. Repricing results show sales data after checking prices; dashboard checks also supply it for detected undercuts.");
                         ImGui.TableNextColumn(); ImGui.TextUnformatted(snapshot.RefreshedAt.ToLocalTime().ToString("g"));
                     }
                 ImGui.EndTable();
@@ -1063,7 +1062,7 @@ internal sealed class MainWindow : Window
         ImGui.TextUnformatted($"Active profile: {config.ActiveSettingsProfile}");
         ImGui.TextWrapped("Settings, toggles, item lists, batch quantities and venture assignments save automatically to the active profile. Switching saves the current profile first. Market caches and listing snapshots are shared. Venture assignments keep their retainer IDs.");
         if (!config.SettingsProfiles.ContainsKey(selectedProfile)) selectedProfile = config.ActiveSettingsProfile;
-        var busy = UiBusy || ventures.IsRunning || vendor.IsRunning || sniper.IsRunning || undercuts.Running;
+        var busy = UiBusy || ventures.IsRunning || vendor.IsRunning || sniper.IsRunning || dashboard.Checking;
         ImGui.BeginDisabled(busy);
         if (ImGui.BeginCombo("Saved profile", selectedProfile))
         {
@@ -1115,7 +1114,7 @@ internal sealed class MainWindow : Window
         ImGui.TextWrapped("Includes settings, item lists, batch quantities and retainer venture assignments. Excludes market caches and retainer listing snapshots. Venture assignments retain their retainer IDs.");
         ImGui.InputText("Backup JSON path", ref backupPath, 1024);
         void ExportTo(string path) => File.WriteAllText(path, SettingsBackup.Export(config).ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-        var busy = UiBusy || ventures.IsRunning || vendor.IsRunning || sniper.IsRunning || undercuts.Running;
+        var busy = UiBusy || ventures.IsRunning || vendor.IsRunning || sniper.IsRunning || dashboard.Checking;
         if (ImGui.Button("Export settings"))
         {
             try { ExportTo(backupPath.Trim().Trim('"')); backupStatus = "Settings exported."; }
@@ -1171,7 +1170,8 @@ internal sealed class MainWindow : Window
         if (ImGui.CollapsingHeader("Visible tabs", ImGuiTreeNodeFlags.DefaultOpen))
         {
             Feature("Show Sales", config.ShowSales, v => config.ShowSales = v);
-            Feature("Show Undercut notifier", config.ShowUndercutNotifier, v => config.ShowUndercutNotifier = v);
+            Feature("Show undercuts", config.ShowUndercuts, v => config.ShowUndercuts = v);
+            Feature("Show Ventures tab", config.ShowVentures, v => config.ShowVentures = v);
             Feature("Show automation list", config.ShowAutomationList, v => config.ShowAutomationList = v);
             Feature("Show don't market", config.ShowDontMarket, v => config.ShowDontMarket = v);
             Feature("Show Don't reprice", config.ShowDontReprice, v => config.ShowDontReprice = v);
@@ -1184,7 +1184,7 @@ internal sealed class MainWindow : Window
                 config.ShowSniper = v;
                 if (!v) openSniperResultsTab = openBuyListTab = false;
             });
-            ImGui.TextWrapped("Show sniper controls Sniper, Sniper results and Buy list together. Hidden lists retain saved rules. Undercut monitoring pauses while hidden.");
+            ImGui.TextWrapped("Show sniper controls Sniper, Sniper results and Buy list together. Hidden lists retain saved rules. Dashboard auto-refresh continues while hidden when enabled.");
         }
         ImGui.Separator();
         Feature("Show saved gearsets in item tooltips", config.ShowGearsetTooltip, v => config.ShowGearsetTooltip = v);
@@ -2159,7 +2159,6 @@ internal sealed class MainWindow : Window
             dashboard.RescheduleDashboardRefresh();
             save();
         }
-        if (autoRefresh) dashboard.RequestDashboardRefreshIfDue();
         ImGui.BeginDisabled(dashboard.Checking || dashboard.ReviewRequested);
         if (ImGui.Button("Review undercuts")) dashboard.RequestReview();
         ImGui.EndDisabled();
@@ -2189,61 +2188,6 @@ internal sealed class MainWindow : Window
             ImGui.TableNextColumn(); ImGui.TextUnformatted(snapshot.RefreshedAt.ToLocalTime().ToString("g"));
         }
         ImGui.EndTable();
-    }
-
-    private void DrawUndercutNotifier()
-    {
-        ImGui.TextWrapped("Refresh all retainer listings at a summoning bell first. Start watching checks your saved prices against matching HQ/NQ listings in the selected World, Data Center or home-region scope every 60 seconds. Saved own-retainer IDs and listings with unknown owners are ignored. Universalis data and saved prices may be outdated; refresh snapshots after sales or repricing. This never changes a price.");
-        ImGui.BeginDisabled(undercuts.Checking);
-        ImGui.TextUnformatted("Market scope");
-        if (ImGui.RadioButton("World##undercuts", config.UndercutMarketScope == 0))
-        { config.UndercutMarketScope = 0; save(); }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Data Center##undercuts", config.UndercutMarketScope == 1))
-        { config.UndercutMarketScope = 1; save(); }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Region (home region only)##undercuts", config.UndercutMarketScope == 2))
-        { config.UndercutMarketScope = 2; save(); }
-        ImGui.EndDisabled();
-        ImGui.TextDisabled("Matching Sniper scope also starts notifier checks. Notifier watching alone never starts Sniper.");
-        var echo = config.UndercutEchoMessages;
-        if (ImGui.Checkbox("Send Echo messages for new undercuts", ref echo)) { config.UndercutEchoMessages = echo; save(); }
-        var hide = config.HideUndercutInDuties;
-        if (ImGui.Checkbox("Pause and hide notifier in duties / instances", ref hide)) { config.HideUndercutInDuties = hide; save(); }
-        if (undercutsPaused()) { ImGui.TextDisabled("Notifier paused and results hidden while in a duty or instance."); return; }
-        ImGui.BeginDisabled(UiBusy || ventures.IsRunning || vendor.IsRunning);
-        if (ImGui.Button("Refresh all retainer listings##undercut")) dispatch(controller.SnapshotAllRetainerListings);
-        ImGui.EndDisabled();
-        if (undercuts.WatchingWithSniper) ImGui.TextDisabled("Also watching automatically with Sniper (World scope). Stop Sniper to end linked checks.");
-        if (ImGui.Button(undercuts.ManualWatching ? "Stop independent watching##undercut" : "Start independent watching##undercut"))
-        { if (undercuts.ManualWatching) undercuts.Stop(); else undercuts.Start(); }
-        ImGui.SameLine();
-        ImGui.BeginDisabled(undercuts.Checking);
-        if (ImGui.Button("Check now##undercut")) undercuts.CheckNow();
-        ImGui.EndDisabled();
-        ImGui.TextWrapped(undercuts.Status);
-        if (ImGui.BeginTable("##undercutsV2", 8, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable))
-        {
-            foreach (var title in new[] { "Item", "Retainer", "Your saved price", "Lowest competitor", "Server", "Last recorded sale", "Snapshot", "Market data" }) ImGui.TableSetupColumn(title);
-            ImGui.TableHeadersRow();
-            foreach (var row in undercuts.Rows)
-            {
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{ItemName(row.Listing.ItemId)} ({(row.Listing.IsHq ? "HQ" : "NQ")})");
-                ImGui.TableNextColumn(); ImGui.TextUnformatted(row.Retainer);
-                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{row.Listing.Price:N0}");
-                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{row.LowestPrice:N0}");
-                ImGui.TableNextColumn(); ImGui.TextUnformatted(row.CompetitorServer);
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Server hosting the lowest matching competitor in the selected notifier scope.");
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(row.LastRecordedSale is { } sale ? $"{sale.PricePerUnit:N0}" : "No sale in 45 days");
-                if (ImGui.IsItemHovered() && row.LastRecordedSale is { } lastSale)
-                    ImGui.SetTooltip($"Last matching-quality sale: {lastSale.SoldAt.ToLocalTime():g} · {lastSale.PricePerUnit:N0} gil each");
-                ImGui.TableNextColumn(); ImGui.TextUnformatted(row.SnapshotAt.ToLocalTime().ToString("g"));
-                ImGui.TableNextColumn(); ImGui.TextUnformatted(row.MarketAt.ToLocalTime().ToString("g"));
-            }
-            ImGui.EndTable();
-        }
     }
 
     private void DrawStatusHistory()
@@ -2292,7 +2236,6 @@ internal sealed class MainWindow : Window
         ImGui.TextDisabled("Open this window with /retainerpricer, /retainer, or /rp.");
         ImGui.BulletText("Inventory right-click: green Add options for market lists, yellow Add options for vendor lists, and red Remove options manage Exceptions, Don't reprice, Batch selling, Retainer sale whitelist, and Don't vendor. Batch entries start at 10 per listing with no total limit; adjust them in Batch selling. Add options only appear when feasible for the selected stack; Remove remains available for saved entries. These lists apply to both HQ and NQ; Exceptions and saved gear-set protections still take priority.");
         ImGui.BulletText("Listings dashboard: review saved listings and check for cheaper competitors. Right-click a marketable inventory item for Price lookup.");
-        ImGui.BulletText("Undercut notifier: Sniper watching in the same World, Data Center or Region scope also runs these checks. The notifier alone never starts Sniper. Listing and batch-selling runs save the current retainer after confirmed new listings without starting watching. Refresh other retainers, then start independent watching to check Universalis prices in the selected scope every 60 seconds. Shows cheaper listings of the same quality and optional Echo messages once per item, quality, retainer and saved price during this plugin session. Pause and hide in duties is enabled by default. Undercut checks and the Listings dashboard refresh also pause while automation, pricing or another retainer run is active, then resume afterwards. Saved listings and market data can be outdated, so refresh after sales or repricing. Unknown listing owners are skipped. Last recorded sale shows the latest same-quality sale within 45 days; hover for its date.");
         ImGui.BulletText("Listing-selector debugging writes market-row prices, quality/mannequin flags, ownership exclusions and the final pricing decision to the Dalamud log. Live comparisons exclude set-only offers, not ordinary individually purchasable listings. Stack sizes do not need to match. Pending pricing decisions automatically reopen and expand the window.");
         ImGui.Separator();
 
@@ -2325,7 +2268,7 @@ internal sealed class MainWindow : Window
         ImGui.BulletText("Sniper: all marketable items is the default; search and add multiple items to scan their history and watch only their new listings. Remove individual items with X or clear the selection to scan everything. Choose its independent World, Data Center, or home-world Region market scope, then set the lookback window, deal threshold, minimum sales, and minimum listing value. Region includes only Data Centers in your home world's region; Materia is not added unless it is your home region. Start watching discovers cached four-day averages in 100-item batches with up to six requests at once; live candidates receive sequential history verification using your settings. Cached reference prices are not guaranteed fresh and may miss candidates; final deals use verified history. 1-gil alerts show immediately in yellow while their last-sale date is unknown, and attach available history as scanning finishes. In any-age mode, last-sale ages over 30 days are red. New 1-gil alerts show immediately; other deals appear as each item's history batch finishes. An ETA appears during the initial scan; afterward, Sniper keeps listening without repeating the scan. Ordinary deals below the minimum value are hidden. Deal rows separate Data Center, Server and Quantity, then show price, median, discount, sales/day, latest-sale age, estimated profit/item and savings/item. Stack purchase cost is on Quantity and Listing hover. Hover values for explanations; whole-stack profit and savings are included in the per-item tooltips. Show estimated resale profit is on by default and can hide the profit columns. Optional minimum discount, savings and profit filters apply immediately. 1-gil alerts bypass minimum discount and savings, but must meet the minimum profit value when enabled; unknown profit stays hidden until history is available. Fee assumptions are configurable. Click headers to sort and use the header menu to hide columns. Purchases are manual.");
         ImGui.BulletText("Ventures: opt in with Run ventures. Each retainer defaults to Quick Exploration; available item tasks are generated from its job and level, and gathering jobs are filtered by your Gathering Log. Open the retainer picker at a summoning bell to load your roster, then select a task in Which Venture? Refresh available ventures after unlocking new gathering items. You can choose whether to assign the selected venture to idle retainers and whether to repeat completed ventures. Jobs are auto-detected and can be overridden per retainer. The cycle does not use or require AutoRetainer.");
         ImGui.BulletText("Automation: the bottom-right checkbox on the game retainer picker mirrors Automatically run the full sequence and saves the same preference. Auto sell TT cards or Run now uses normal teleport plus vnavmesh to reach the Gold Saucer trader. Only registered duplicate cards in carried bags are sold; Exceptions stay protected. Stop cancels the trip.");
-        ImGui.BulletText("Settings offers optional gearset tooltips with set numbers, names and class/job icons and separate switches for the Undercut notifier, Don't reprice, Batch selling and Retainer sell tabs. Hidden lists keep their rules; hidden notifier monitoring pauses.");
+        ImGui.BulletText("Settings offers optional gearset tooltips with set numbers, names and class/job icons and separate switches for Listings dashboard, Ventures, Don't reprice, Batch selling and Retainer sell tabs. Hidden lists keep their rules; dashboard auto-refresh continues when enabled.");
         ImGui.BulletText("Visible tabs: Show sniper controls Sniper, Sniper results and Buy list together. Show Desynthesis list also hides the top Run Desynthesis button. Show don't market controls its tab while preserving its rules. Debug status is visible by default; visibility choices are saved.");
         ImGui.BulletText("Settings: choose whether prices match the lowest eligible listing or undercut by 1 gil, set the minimum price, optionally reject old price data, choose how long successful Universalis results are reused, and select a pricing scope: World (home world), Data Center, or Region (including Materia). Sniper's market scope is set separately on its tab. You can also show or hide the server info bar shortcut.");
 
@@ -2928,7 +2871,7 @@ internal sealed class MainWindow : Window
     }
 
     private MarketSale? SavedListingLastSale(ulong retainerId, RetainerListingCacheEntry listing) =>
-        undercuts.Rows.FirstOrDefault(row => row.RetainerId == retainerId && row.Listing.ItemId == listing.ItemId && row.Listing.IsHq == listing.IsHq)?.LastRecordedSale;
+        dashboard.Rows.FirstOrDefault(row => row.RetainerId == retainerId && row.Listing.ItemId == listing.ItemId && row.Listing.IsHq == listing.IsHq)?.LastRecordedSale;
 
     private static void SniperMetricHelp(string message)
     {
