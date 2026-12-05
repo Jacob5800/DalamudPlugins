@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.56",
+  "AssemblyVersion": "0.5.4.57",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.56\n\n- Submarines tab: hover over a route (such as JORZ) to see the sea and each sector's name, or over a build (such as SSUC) to see each part's class. Sector names show after the next workshop visit.",
+  "Changelog": "## 0.5.4.57\n\n- The Strife tab now has a List eligible submarine parts button. It lists only carried submarine parts on the current retainer and applies your exclusions, pricing rules, and Strife stock limits.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

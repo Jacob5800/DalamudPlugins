@@ -1,3 +1,7 @@
+## 0.5.4.57
+
+- The Strife tab now has a List eligible submarine parts button. It lists only carried submarine parts on the current retainer and applies your exclusions, pricing rules, and Strife stock limits.
+
 ## 0.5.4.56
 
 - Submarines tab: hover over a route (such as JORZ) to see the sea and each sector's name, or over a build (such as SSUC) to see each part's class. Sector names show after the next workshop visit.
