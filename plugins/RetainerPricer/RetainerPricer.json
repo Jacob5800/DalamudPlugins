@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.58",
+  "AssemblyVersion": "0.5.4.59",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.58\n\n- Use **Update submarine part listings** on the Strife tab to reprice eligible parts on the current retainer.\n- **List eligible submarine parts** now checks the current retainer's storage if your bags have no eligible parts when the run starts.\n- New Strife lists include Buergergeld, Indiecompany, Oizini, and Pfanessi.",
+  "Changelog": "## 0.5.4.59\n\n- **Show Ventures tab** controls the Ventures tab and manual Start venture cycle buttons.\n- **Show undercuts** controls the Listings dashboard. Its configured auto-refresh continues while hidden.\n- Removed the separate Undercut notifier tab and its Echo alerts.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

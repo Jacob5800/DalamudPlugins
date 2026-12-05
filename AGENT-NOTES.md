@@ -87,3 +87,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - 04-12-2026 (Claude): RetainerPricer 0.5.4.56 route/build hover tooltips. Untested in game.
 - Retainer Pricer 0.5.4.57 adds a Strife-only submarine parts listing button. In-game verification is pending.
 - Retainer Pricer 0.5.4.58 adds submarine-only repricing, a retainer-storage fallback, and four Strife defaults. Live listing and repricing remain unverified. The separate profile-checks project has pre-existing missing submarine types and host implementations.
+- Retainer Pricer 0.5.4.59 adds venture and dashboard visibility controls and removes the separate undercut notifier. In-game verification is pending.

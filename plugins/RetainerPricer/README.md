@@ -59,23 +59,17 @@ The Ventures table expands with the window and has resizable columns, with extra
 
 Inventory right-click menus provide separate Add/Remove entries for Exceptions, Don't reprice, Batch selling, Retainer sale whitelist, and Don't vendor. Disable all five using Settings → Show inventory right-click list options (enabled by default). Entries apply to both HQ and NQ. Batch entries start at 10 per listing with no total limit; edit their quantities in Batch selling. Existing Exceptions and saved gear-set protections still take priority.
 
-Undercut notifier compares saved retainer listing prices with home-world Universalis listings of the same quality every 60 seconds while watching. Refresh all retainer listings first and after sales or repricing. Snapshot and market-data timestamps are shown; this is cached market information, not a guarantee that an undercut remains available. Unknown owners and saved own-retainer IDs are ignored. Echo alerts can be turned off and repeat alerts for the same retainer/item/quality/saved-price are suppressed for the plugin session. Pause and hide in duties / instances is enabled by default. It never changes prices.
-
 Pricing rules include Match lowest, Undercut by 1 gil, Custom gil amount (1–10,000), and Percentage (1–100%). An amount input appears beside the dropdown only for the custom rules. Percentage prices round down to whole gil; reductions cannot produce less than 1 gil. Prices below the configured minimum are skipped, and existing price-drop review bands still apply. Inventory Add menu labels are green for market lists and yellow for Retainer sale whitelist / Don't vendor. Remove labels are always red.
 
 Inventory Add options are filtered per action: market options require a tradable, searchable, unbound, non-collectible item; vendor options require an NPC sell value. Exceptions can protect either category. Batch, repricing, and sale-whitelist additions also respect existing Exceptions and saved gear sets; Don't vendor takes priority over the sale whitelist. Saved entries always retain their Remove option even if the current stack is ineligible.
 
 Open the plugin with /retainerpricer, /retainer, or /rp. If another plugin already owns /rp, the original commands remain available.
 
-Sniper watching in World scope automatically runs Undercut notifier checks. Stopping Sniper stops linked checks, unless independent notifier watching is enabled. Starting the notifier independently never starts Sniper. Data Center and Region Sniper runs are not linked; the notifier always compares home-world listings. Undercut checks and the Listings dashboard auto-refresh pause while automation, pricing or any other retainer run is active, and resume once it ends.
-
-Start listing items and Start batch selling only save the active retainer's full listing snapshot after each confirmed listing, reusing the existing confirmation read without additional market requests. Undercut notifier uses this saved stock; listing runs do not start watching. Other retainers still require their own snapshot refresh.
+Start listing items and Start batch selling only save the active retainer's full listing snapshot after each confirmed listing, reusing the existing confirmation read without additional market requests. The Listings dashboard uses this saved stock. Other retainers still require their own snapshot refresh.
 
 A yellow Start venture cycle shortcut sits beside Start batch selling only at the top. The existing button in Ventures remains available. Both use the same venture settings and require Run ventures to be enabled.
 
 Percentage undercut accepts up to two decimal places within 1–100%, for example 5.2%. Existing whole-number settings are preserved. The resulting asking price rounds down to whole gil.
-
-Undercut notifier shows Last recorded sale beside Lowest competitor, using the latest matching-quality sale returned within the last 45 days. Hover for the sale timestamp. Missing sales do not suppress undercut alerts.
 
 ## Sniper buying metrics
 
@@ -88,8 +82,6 @@ Sniper columns are Item | Data Center | Server | Quality | Quantity | Listing | 
 Sniper retries timed-out or temporarily failed 100-item history batches as sequential groups of 50, then 25 if necessary. New batches start at 100 again. If any items still fail, the status says Scan incomplete and Retry failed items repeats only those items while keeping the live feed and successful baselines.
 
 Specific-item mode is highlighted orange. Sniper history days 0 uses any-age returned sales (up to 500 per item) while still requiring minimum sales; Estimated sales/day uses returned sample coverage in that mode, requiring at least two same-quality sales and a usable time span.
-
-Undercut notifier has its own World (default), Data Center and Region (home region only) scope. Starting Sniper with the same scope also runs notifier checks every 60 seconds; stopping Sniper ends linked checks unless independent notifier watching is active. The notifier alone does not start Sniper. Server identifies the lowest matching competitor. These are separate listing requests, not Sniper sales-history estimates.
 
 Est. sales/day uses the configured days for uncapped fixed-window scans, or the oldest returned sale-to-history-check span for capped or any-age samples. Hover for sample count and coverage.
 
@@ -200,7 +192,7 @@ When specific items are selected, Sniper loads their price references and config
 
 - **Auto sell TT cards** in Automation is off by default. When enabled, a successful full sequence starts the card sale trip. **Run now** starts it manually. This closes the idle retainer picker, teleports to the Gold Saucer using the normal teleport action, and uses **vnavmesh** to walk to the Triple Triad Trader. Only carried cards already registered in the collection are eligible; Exceptions and unregistered cards are kept. Each sale is verified against inventory before another request. Stop cancels owned movement. Gold Saucer access and vnavmesh are required.
 - Full sequences skip the initial reward-collection pass only when every currently available retainer has cache data less than one hour old, matching the current world, with its venture ending more than one minute later. Missing, stale, idle or nearly complete venture records retain the normal collection pass.
-- Settings offers separate **Show Undercut notifier**, **Show Don't reprice**, **Show Batch selling**, and **Show Retainer sell** switches, off by default. Hiding a list preserves its data and rules; hiding Undercut notifier also pauses its monitoring.
+- Settings offers separate **Show Don't reprice**, **Show Batch selling**, and **Show Retainer sell** switches, off by default. Hiding a list preserves its data and rules. **Show undercuts** controls Listings dashboard visibility. Its configured auto-refresh continues while hidden. **Show Ventures tab** controls the Ventures tab and manual Start venture cycle shortcuts.
 - **Show saved gearsets in item tooltips** optionally adds matching saved gearset numbers and names. It works independently of home-price tooltips and matches normal/HQ item identity.
 
 
@@ -222,7 +214,7 @@ Shutdown detaches update/UI callbacks before cancelling operations and disposing
 
 ## Named settings profiles
 
-The **Profiles** tab saves settings, toggles, item lists (including Exceptions, Don't reprice, Don't vendor, batch selling and desynthesis), quantities, and venture assignments. Existing settings become **Default** on first use. Changes save automatically to the active profile. **Save current as new profile** copies the current setup and activates the new profile. Select a saved profile and use **Switch to selected**; the outgoing profile is saved first. You can rename profiles or delete an inactive profile after confirmation. Stop active operations, Sniper and undercut watching before switching. Profiles are shared by this plugin installation; retainer-specific assignments keep their retainer IDs. Market caches and listing snapshots remain shared.
+The **Profiles** tab saves settings, toggles, item lists (including Exceptions, Don't reprice, Don't vendor, batch selling and desynthesis), quantities, and venture assignments. Existing settings become **Default** on first use. Changes save automatically to the active profile. **Save current as new profile** copies the current setup and activates the new profile. Select a saved profile and use **Switch to selected**; the outgoing profile is saved first. You can rename profiles or delete an inactive profile after confirmation. Stop active operations, Sniper and active dashboard checks before switching. Profiles are shared by this plugin installation; retainer-specific assignments keep their retainer IDs. Market caches and listing snapshots remain shared.
 
 Backup/import/export is now in **Profiles** and applies to the active profile. Existing backup JSON files remain supported. Create a new profile before importing when you want to keep the imported settings as a separate preset. Imports preserve the profile library and shared caches; exports contain one profile's settings without embedding the entire library.
 
