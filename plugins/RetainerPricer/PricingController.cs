@@ -740,7 +740,7 @@ internal sealed class PricingController : IDisposable
         { Status = "Close the individual selling window first, leaving the retainer's selling list open."; return; }
         SnapshotInventory();
         if (InventorySnapshotError is { } snapshotError) { Status = snapshotError; return; }
-        if (InventoryCandidates.Count == 0) { Status = "No eligible items in carried inventory. Excluded and unmarketable items are skipped."; return; }
+        if (!submarinePartsOnly && InventoryCandidates.Count == 0) { Status = "No eligible items in carried inventory. Excluded and unmarketable items are skipped."; return; }
         var candidates = batchOnly
             ? InventoryCandidates.Where(item => config.BatchSaleQuantities.ContainsKey(item.ItemId)).ToList()
             : InventoryCandidates.ToList();
@@ -749,8 +749,14 @@ internal sealed class PricingController : IDisposable
             candidates.RemoveAll(item => !bridge.IsSubmarinePartItem(item.ItemId));
             if (candidates.Count == 0)
             {
-                Status = "No eligible submarine parts in carried inventory.";
-                return;
+                if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error))
+                { Status = error; return; }
+                excluded.UnionWith(config.DontMarketItemIds);
+                candidates = bridge.ReadCarriedInventory(marketableItemIds, excluded, out _, out _, out error,
+                    retainerPartsOnly: true).ToList();
+                if (error.Length != 0) { Status = error; return; }
+                if (candidates.Count == 0)
+                { Status = "No eligible submarine parts in your bags or this retainer’s inventory."; return; }
             }
         }
         if (batchOnly && candidates.Count == 0)
@@ -1204,7 +1210,14 @@ internal sealed class PricingController : IDisposable
 
     public void UpdateExistingListings() => StartRetainerPriceUpdate(runVenturesAfter: false);
 
-    public void UpdateListingsCurrentRetainerOnly()
+    public void UpdateListingsCurrentRetainerOnly() => UpdateListingsCurrentRetainerOnly(false);
+
+    public void UpdateSubmarinePartListings()
+    {
+        if (config.StrifeMatchPricing) UpdateListingsCurrentRetainerOnly(true);
+    }
+
+    private void UpdateListingsCurrentRetainerOnly(bool submarinePartsOnly)
     {
         if (Busy) return;
         StartStandalonePriceSession();
@@ -1214,10 +1227,10 @@ internal sealed class PricingController : IDisposable
         if (!bridge.TryGetSession(out var active, out var error)) { Status = error; return; }
         if (!bridge.TryGetOwnRetainerIds(out _))
         { Status = "Retainer ownership data is not ready. Reopen the retainer selling list and try again; no listing will be repriced until your own stock can be excluded."; return; }
-        if (!TryBeginExistingListingScan(active, out var total, out var excluded, out var protectedCount, out var unmarketable, out error))
+        if (!TryBeginExistingListingScan(active, out var total, out var excluded, out var protectedCount, out var unmarketable, out error, submarinePartsOnly))
         { Status = error; return; }
         if (total == 0) { Status = "This retainer has no listings."; return; }
-        if (Rows.Count == 0) { Status = "All current listings are excluded, protected from repricing, or not marketable."; return; }
+        if (Rows.Count == 0) { Status = submarinePartsOnly ? "This retainer has no eligible submarine-part listings to update." : "All current listings are excluded, protected from repricing, or not marketable."; return; }
         work = Work.Scan;
         Status = $"Automatically checking and updating {Rows.Count} eligible listing(s) with {(workSource == PriceSource.Local ? "live home-world marketboard listings" : "Universalis")} ({excluded} excluded, {protectedCount} protected from repricing, {unmarketable} not marketable). World comparisons without competitors use Universalis home-world sales history; insufficient or unusual history requires approval.";
     }
@@ -1813,7 +1826,7 @@ internal sealed class PricingController : IDisposable
     }
 
     private bool TryBeginExistingListingScan(MarketSession active, out int total, out int excluded,
-        out int protectedCount, out int unmarketable, out string error)
+        out int protectedCount, out int unmarketable, out string error, bool submarinePartsOnly = false)
     {
         ResetPriceReviews();
         Rows.Clear();
@@ -1826,11 +1839,14 @@ internal sealed class PricingController : IDisposable
         if (listings.Any(item => item.Session.RetainerId != active.RetainerId || item.Session.ContentId != active.ContentId))
         { error = "The retainer changed while its listings were being read."; return false; }
 
+        var candidates = submarinePartsOnly
+            ? listings.Where(item => bridge.IsSubmarinePartItem(item.ItemId)).ToList()
+            : listings;
         total = listings.Count;
-        excluded = listings.Count(item => excludedItemIds.Contains(item.ItemId));
-        protectedCount = listings.Count(item => !excludedItemIds.Contains(item.ItemId) && IsNoReprice(item.ItemId));
-        unmarketable = listings.Count(item => !excludedItemIds.Contains(item.ItemId) && !IsNoReprice(item.ItemId) && !marketableItemIds.Contains(item.ItemId));
-        Rows.AddRange(listings.Where(item => marketableItemIds.Contains(item.ItemId) && !excludedItemIds.Contains(item.ItemId) && !IsNoReprice(item.ItemId))
+        excluded = candidates.Count(item => excludedItemIds.Contains(item.ItemId));
+        protectedCount = candidates.Count(item => !excludedItemIds.Contains(item.ItemId) && IsNoReprice(item.ItemId));
+        unmarketable = candidates.Count(item => !excludedItemIds.Contains(item.ItemId) && !IsNoReprice(item.ItemId) && !marketableItemIds.Contains(item.ItemId));
+        Rows.AddRange(candidates.Where(item => marketableItemIds.Contains(item.ItemId) && !excludedItemIds.Contains(item.ItemId) && !IsNoReprice(item.ItemId))
             .Select(item => new PriceRow(item, autoRetainers.FirstOrDefault(retainer => retainer.RetainerId == active.RetainerId)?.Name
                 ?? config.UniversalisRetainerListings.GetValueOrDefault(active.RetainerId)?.RetainerName ?? $"#{active.RetainerId}")));
         // Snapshot before any reprice so sales since the last visit are detected against untouched listings.
@@ -2706,7 +2722,8 @@ internal sealed class PricingController : IDisposable
             // Resolve the next planned item against current inventory before opening it, while still
             // validating the exact item/quality/quantity again in the sale window below.
             var currentInventory = bridge.ReadCarriedInventory(marketableItemIds, currentExcludedItemIds,
-                out _, out _, out var inventoryRefreshError, includeCrystals: config.ListCrystals);
+                out _, out _, out var inventoryRefreshError, includeCrystals: config.ListCrystals,
+                retainerPartsOnly: NativeMarketBridge.IsRetainerStorage(candidate.InventoryType));
             if (inventoryRefreshError.Length != 0)
             { Cancel($"Automatic listing stopped because carried inventory could not be refreshed: {inventoryRefreshError}"); return; }
             var currentCandidate = currentInventory.FirstOrDefault(item =>
@@ -3028,7 +3045,8 @@ internal sealed class PricingController : IDisposable
                     { Cancel($"The listing was confirmed, but {protectionError}"); return; }
                     currentExcludedItemIds.UnionWith(config.DontMarketItemIds);
                     var currentInventory = bridge.ReadCarriedInventory(marketableItemIds, currentExcludedItemIds,
-                        out _, out _, out var inventoryError, includeCrystals: config.ListCrystals);
+                        out _, out _, out var inventoryError, includeCrystals: config.ListCrystals,
+                        retainerPartsOnly: NativeMarketBridge.IsRetainerStorage(expected.InventoryType));
                     var remainingStack = inventoryError.Length == 0
                         ? currentInventory.FirstOrDefault(item => item.ItemId == expected.ItemId && item.IsHq == expected.IsHq)
                         : null;

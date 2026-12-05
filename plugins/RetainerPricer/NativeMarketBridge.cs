@@ -820,7 +820,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
     public IReadOnlyList<CarriedItemCandidate> ReadCarriedInventory(IReadOnlySet<uint> marketableItemIds,
         IReadOnlySet<uint> excludedItemIds, out int exceptionSkipped, out int unmarketableSkipped, out string error,
         IReadOnlySet<uint>? additionalAllowedItemIds = null, bool includeUnmarketable = false, IReadOnlySet<uint>? allowedBoundItemIds = null, bool includeBound = false,
-        bool includeCrystals = false)
+        bool includeCrystals = false, bool retainerPartsOnly = false)
     {
         var result = new List<CarriedItemCandidate>();
         exceptionSkipped = 0;
@@ -830,14 +830,14 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         var inventory = InventoryManager.Instance();
         if (inventory == null) { error = "The character inventory is not available yet."; return result; }
 
-        InventoryType[] carriedContainers = [InventoryType.Inventory1, InventoryType.Inventory2,
+        InventoryType[] containers = retainerPartsOnly ? RetainerStoragePages : [InventoryType.Inventory1, InventoryType.Inventory2,
             InventoryType.Inventory3, InventoryType.Inventory4];
-        foreach (var type in carriedContainers)
+        foreach (var type in containers)
         {
             var container = inventory->GetInventoryContainer(type);
             if (container == null || !container->IsLoaded)
             {
-                error = "The carried inventory is still loading. Try the snapshot again in a moment.";
+                error = retainerPartsOnly ? "The current retainer’s storage is unavailable. Open its inventory and retry from its selling list." : "The carried inventory is still loading. Try the snapshot again in a moment.";
                 return [];
             }
             for (var slot = 0; slot < container->Size; slot++)
@@ -845,7 +845,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
                 var stock = container->GetInventorySlot(slot);
                 if (stock == null || stock->IsEmpty() || stock->GetQuantity() == 0) continue;
                 var itemId = stock->GetBaseItemId();
-                if (itemId == 0) continue;
+                if (itemId == 0 || (retainerPartsOnly && !IsSubmarinePartItem(itemId))) continue;
                 // Bound items stay out of market actions and normal Retainer sell runs. The picker can display them, but active sales allow them only when whitelisted.
                 // The game may still allow the retainer to sell those items for NPC base gil.
                 if (IsBound(stock) && !includeBound && allowedBoundItemIds?.Contains(itemId) != true) { unmarketableSkipped++; continue; }
@@ -862,7 +862,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
                     stock->GetQuantity(), (int)type, slot));
             }
         }
-        if (includeCrystals)
+        if (includeCrystals && !retainerPartsOnly)
         {
             // Crystals, shards and clusters live in their own container. They are listed after the
             // normal bags so the crystal keep/limit rules in the controller apply to them.
@@ -887,6 +887,12 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         error = string.Empty;
         return result;
     }
+
+    private static readonly InventoryType[] RetainerStoragePages = [
+        InventoryType.RetainerPage1, InventoryType.RetainerPage2, InventoryType.RetainerPage3,
+        InventoryType.RetainerPage4, InventoryType.RetainerPage5, InventoryType.RetainerPage6, InventoryType.RetainerPage7];
+
+    public static bool IsRetainerStorage(int inventoryType) => Array.IndexOf(RetainerStoragePages, (InventoryType)inventoryType) >= 0;
 
     public static bool IsCrystalContainer(int inventoryType) => inventoryType == (int)InventoryType.Crystals;
 
@@ -1346,7 +1352,7 @@ public sealed unsafe class NativeMarketBridge : IDisposable
             return false;
         }
         var type = (InventoryType)expected.InventoryType;
-        if (!IsListableCarriedContainer(type) ||
+        if (!(IsListableCarriedContainer(type) || (IsRetainerStorage(expected.InventoryType) && IsSubmarinePartItem(expected.ItemId))) ||
             !TryGetStock(type, expected.Slot, out var stock, out error)) return false;
         if (stock->GetBaseItemId() != expected.ItemId || stock->IsHighQuality() != expected.IsHq ||
             stock->GetQuantity() != expected.Quantity)

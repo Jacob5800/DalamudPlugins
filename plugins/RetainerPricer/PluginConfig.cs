@@ -108,7 +108,7 @@ public sealed class PluginConfig : IPluginConfiguration
     // "contentId:submersible name" -> plan name; missing means redeploy on the same route.
     public Dictionary<string, string> SubmarinePlanAssignments { get; set; } = [];
     public List<string> StrifeRetainerNames { get; set; } =
-        ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy", "Maethisaltfour", "Maethisthree", "Maethistwo"];
+        ["Sand'oria", "Elvaan", "Galka", "Hume", "Jeuno", "Ronfau", "Windurst", "Bunnypie", "Bnuyyyy", "Cattyyy", "Maethisaltfour", "Maethisthree", "Maethistwo", "Buergergeld", "Indiecompany", "Oizini", "Pfanessi"];
     public bool RunVentures { get; set; }
     public bool AutoRunVentures { get; set; } = false;
     public bool AutoUpdateExistingListings { get; set; }

@@ -86,3 +86,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - 04-12-2026 (Claude): RetainerPricer 0.5.4.55 sub ready notifications, Unlock up to 5 sectors (shortest order), faster LevelUp, multi-character submarines toggle. Untested in game.
 - 04-12-2026 (Claude): RetainerPricer 0.5.4.56 route/build hover tooltips. Untested in game.
 - Retainer Pricer 0.5.4.57 adds a Strife-only submarine parts listing button. In-game verification is pending.
+- Retainer Pricer 0.5.4.58 adds submarine-only repricing, a retainer-storage fallback, and four Strife defaults. Live listing and repricing remain unverified. The separate profile-checks project has pre-existing missing submarine types and host implementations.
