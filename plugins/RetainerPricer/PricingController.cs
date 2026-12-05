@@ -711,7 +711,12 @@ internal sealed class PricingController : IDisposable
 
     public void StartBatchSellingOnly() => StartListingItems(batchOnly: true);
 
-    private void StartListingItems(bool batchOnly)
+    public void StartListingSubmarineParts()
+    {
+        if (config.StrifeMatchPricing) StartListingItems(batchOnly: false, submarinePartsOnly: true);
+    }
+
+    private void StartListingItems(bool batchOnly, bool submarinePartsOnly = false)
     {
         if (Busy) return;
         if (!listingTraversal)
@@ -739,6 +744,15 @@ internal sealed class PricingController : IDisposable
         var candidates = batchOnly
             ? InventoryCandidates.Where(item => config.BatchSaleQuantities.ContainsKey(item.ItemId)).ToList()
             : InventoryCandidates.ToList();
+        if (submarinePartsOnly)
+        {
+            candidates.RemoveAll(item => !bridge.IsSubmarinePartItem(item.ItemId));
+            if (candidates.Count == 0)
+            {
+                Status = "No eligible submarine parts in carried inventory.";
+                return;
+            }
+        }
         if (batchOnly && candidates.Count == 0)
         {
             Status = "No configured Batch selling items were found in carried inventory. Add items in the Batch selling tab, and make sure they are not excluded.";
