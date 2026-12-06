@@ -36,7 +36,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
-- AchievementProgress 0.1.0.0 (new, not released, not in repo.json; `release-achievement-progress.yml` adds the feed entry itself on the first `AchievementProgress-v*` tag): near-complete achievement list. Progress via `Achievement.RequestAchievementProgress` (paced queue) + hook on `ReceiveAchievementProgress` (fallback: poll `ProgressAchievementId/Current/Max`); lists via `RequestCompletedAchievements` / `RequestNearCompletionAchievementSlot(AchievementAddon)`. `Data[0]` is a count only for some `Achievement.Type`s (`AchievementInfo.Classify`). Untested in game: whether the lists load without opening the Achievements window, whether every scanned type returns a reply, `AgentAchievement.OpenById`.
+- AchievementProgress 0.1.0.0 published. Release build and checks passed. Verified installer feed and packaged manifest version, changelog, and positive timestamps. In-game list loading, scan replies, and opening an achievement remain unverified.
 - 0.5.4.60: SubmarineController not-enough-ceruleum / embark-refused stops now close the voyage panel first (Stage.ExitAndStop). Untested in game; the first run likely had Borrow workshop supplies off.
 - HousingTimeoutReminder 1.0.5.19: Eureka Flag buttons disabled outside the current zone (map shows only the current zone). Untested in game.
 - HousingTimeoutReminder 1.0.5.18: Eureka toggle now lists Krile's in-zone story steps (hard-coded wiki map coords, MapLinkPayload with map coordinates). Untested in game.
