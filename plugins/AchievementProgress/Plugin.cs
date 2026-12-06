@@ -19,6 +19,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly IPlayerState playerState;
     private readonly IPluginLog log;
     private readonly WindowSystem windowSystem = new("AchievementProgress");
+    private readonly Dalamud.Game.Gui.Dtr.IDtrBarEntry serverBar;
     private readonly MainWindow mainWindow;
     private readonly GameAchievements game;
     private readonly Lazy<AchievementCatalog> catalog;
@@ -42,7 +43,7 @@ public sealed class Plugin : IDalamudPlugin
     internal string Status { get; private set; } = "Press Scan to read your achievement progress.";
 
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework,
-        IClientState clientState, IPlayerState playerState, IDataManager data, IGameInteropProvider interop, IPluginLog log)
+        IClientState clientState, IPlayerState playerState, IDataManager data, IGameInteropProvider interop, IDtrBar dtrBar, IPluginLog log)
     {
         this.pluginInterface = pluginInterface;
         this.commandManager = commandManager;
@@ -59,6 +60,10 @@ public sealed class Plugin : IDalamudPlugin
 
         mainWindow = new MainWindow(this);
         windowSystem.AddWindow(mainWindow);
+        serverBar = dtrBar.Get("Achievement Progress", "AP");
+        serverBar.Tooltip = "Toggle Achievement Progress";
+        serverBar.OnClick = _ => ToggleWindow();
+        serverBar.Shown = Config.ShowServerBar;
         pluginInterface.UiBuilder.Draw += windowSystem.Draw;
         pluginInterface.UiBuilder.OpenMainUi += ToggleWindow;
         pluginInterface.UiBuilder.OpenConfigUi += ToggleWindow;
@@ -80,6 +85,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Main UI listener", () => { pluginInterface.UiBuilder.OpenMainUi -= ToggleWindow; }),
             ("Config UI listener", () => { pluginInterface.UiBuilder.OpenConfigUi -= ToggleWindow; }),
             ("Command", () => { commandManager.RemoveHandler(Command); }),
+            ("Server bar", () => { serverBar.OnClick = null; serverBar.Remove(); }),
             ("Windows", () => { windowSystem.RemoveAllWindows(); }),
             ("Save", () => { if (dirty) pluginInterface.SavePluginConfig(Config); }));
         foreach (var (step, error) in failures) log.Error(error, "Shutdown cleanup failed: {Step}; remaining cleanup attempted.", step);
@@ -104,6 +110,13 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     internal ulong CurrentCharacterKey => playerState.ContentId;
+
+    internal void SetServerBarVisible(bool visible)
+    {
+        Config.ShowServerBar = visible;
+        serverBar.Shown = visible;
+        SaveSoon();
+    }
 
     internal void SaveSoon() => dirty = true;
 

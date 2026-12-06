@@ -17,7 +17,7 @@ The game's own Achievements window has a Near Completion page, but it shows only
 
 ## Use in game
 
-1. Open the window with `/achprogress`.
+1. Open the window with `/achprogress`. In Settings, enable **Show AP button on the server info bar** for a clickable shortcut.
 2. Press **Scan**. The first full scan reads every incomplete multi-step achievement in your enabled categories, one request at a time (1.5 s apart by default). With every category on this can take a while the first time; the remaining time is shown and **Stop** cancels. Switch off categories you do not care about to make it shorter.
 3. **Quick scan** reads only the game's own Near Completion picks.
 4. Raise or lower **Min %** to widen or narrow the list.

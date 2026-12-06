@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Achievement Progress",
   "InternalName": "AchievementProgress",
-  "AssemblyVersion": "0.1.0.0",
+  "AssemblyVersion": "0.1.0.1",
   "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
   "ApplicableVersion": "any",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
@@ -20,5 +20,5 @@
   "LoadPriority": 0,
   "Punchline": "See which achievements you are closest to finishing.",
   "AcceptsFeedback": true,
-  "Changelog": "## 0.1.0.0\n\n- First version: a window listing incomplete achievements that are nearly done (default 80% or more), with current/needed counts, sorting, category filter and search.\n"
+  "Changelog": "## 0.1.0.1\n\n- Enable the optional AP button in Settings to open or close Achievement Progress from the server info bar.\n"
 }
