@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.59",
+  "AssemblyVersion": "0.5.4.60",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.59\n\n- **Show Ventures tab** controls the Ventures tab and manual Start venture cycle buttons.\n- **Show undercuts** controls the Listings dashboard. Its configured auto-refresh continues while hidden.\n- Removed the separate Undercut notifier tab and its Echo alerts.",
+  "Changelog": "## 0.5.4.60\n\n- Submarines: when a redeploy stops because there are not enough ceruleum tanks (or no more voyages may embark), the voyage report and control panel are now closed for you before it stops.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

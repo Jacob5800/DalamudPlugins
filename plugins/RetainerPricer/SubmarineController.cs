@@ -52,7 +52,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     private string RepairText() => KindText(11, 10);
     // A voyage covers up to 5 sectors and each can give two different items, so up to 10 new stacks.
     private const uint FreeSlotsToCollect = 10;
-    private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave, ExitForChest, SupplyChest, CloseChest, ResumePanel, PickMap, PickPoints }
+    private enum Stage { Idle, Travel, OpenPanel, ChooseSubmarines, PickVessel, Finalize, AfterFinalize, VesselMenu, Repair, Report, Confirm, Verify, Leave, ExitForChest, ExitAndStop, SupplyChest, CloseChest, ResumePanel, PickMap, PickPoints }
 
     /// <summary>Route plan points for a submersible by name, or null to redeploy on its last route.</summary>
     public Func<string, IReadOnlyList<uint>?>? PlanFor { get; set; }
@@ -298,13 +298,25 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
             var window = Addon("AirShipExplorationDetail");
             if (window == null) window = Addon("AirShipExplorationResult");
             Fire(window, -1);
-            Stop($"{vessel!.Name} was left docked: no more airships or submersibles may embark.");
+            StopAfterLeaving($"{vessel!.Name} was left docked: no more airships or submersibles may embark.", now);
             return;
         }
         switch (stage)
         {
             case Stage.Travel:
                 Travel(now);
+                break;
+
+            case Stage.ExitAndStop:
+                // Same exit as before a chest trip: wait for the report windows to go, close the voyage menu, then stop.
+                if (Addon("AirShipExplorationDetail") != null || Addon("AirShipExplorationResult") != null) return;
+                if (MenuEntries().Count > 0) { SelectLeave(); return; }
+                if (!condition[ConditionFlag.OccupiedInEvent] && !condition[ConditionFlag.OccupiedInQuestEvent])
+                {
+                    var reason = stopAfterLeaving ?? "Submarine redeploy stopped.";
+                    stopAfterLeaving = null;
+                    Stop(reason);
+                }
                 break;
 
             case Stage.ExitForChest:
@@ -573,7 +585,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 {
                     Fire(detail, -1);
                     if (TryBorrow(WorkshopChest.Fuel, required, now)) return;
-                    Stop($"Not enough ceruleum tanks for {vessel!.Name}: {required} needed, {carried} carried.{MissingCompanyChestNotice()}");
+                    StopAfterLeaving($"Not enough ceruleum tanks for {vessel!.Name}: {required} needed, {carried} carried.{MissingCompanyChestNotice()}", now);
                     return;
                 }
                 Fire(detail, 0);
@@ -798,6 +810,15 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         var quit = data.GetExcelSheet<Addon>().GetRow(5).Text.ToString();
         var cancel = data.GetExcelSheet<Addon>().GetRow(2).Text.ToString();
         return Select(text => text == quit || text == cancel);
+    }
+
+    private string? stopAfterLeaving;
+
+    // Stops for a reason, but first closes the voyage menu this run opened so the player does not have to.
+    private void StopAfterLeaving(string reason, DateTimeOffset now)
+    {
+        stopAfterLeaving = reason;
+        Move(Stage.ExitAndStop, now, "Closing the voyage control panel...");
     }
 
     private void Move(Stage to, DateTimeOffset now, string status)

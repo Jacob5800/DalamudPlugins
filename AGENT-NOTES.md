@@ -36,6 +36,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- 0.5.4.60: SubmarineController not-enough-ceruleum / embark-refused stops now close the voyage panel first (Stage.ExitAndStop). Untested in game; the first run likely had Borrow workshop supplies off.
 - HousingTimeoutReminder 1.0.5.19: Eureka Flag buttons disabled outside the current zone (map shows only the current zone). Untested in game.
 - HousingTimeoutReminder 1.0.5.18: Eureka toggle now lists Krile's in-zone story steps (hard-coded wiki map coords, MapLinkPayload with map coordinates). Untested in game.
 - HousingTimeoutReminder 1.0.5.17: Eureka toggle in Settings listing Eureka-genre quest givers (Quest sheet IssuerLocation) with map-flag buttons. Untested in game.
