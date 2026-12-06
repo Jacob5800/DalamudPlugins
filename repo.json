@@ -241,5 +241,35 @@
     "DownloadLinkTesting": null,
     "TestingAssemblyVersion": null,
     "TestingDalamudApiLevel": null
+  },
+  {
+    "Author": "Jacob5800",
+    "Name": "Achievement Progress",
+    "InternalName": "AchievementProgress",
+    "AssemblyVersion": "0.1.0.0",
+    "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
+    "Tags": [
+      "achievement",
+      "achievements",
+      "progress",
+      "completion",
+      "tracker"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "See which achievements you are closest to finishing.",
+    "Changelog": "## 0.1.0.0\n\n- First version: a window listing incomplete achievements that are nearly done (default 80% or more), with current/needed counts, sorting, category filter and search.\n",
+    "AcceptsFeedback": true,
+    "DownloadLinkInstall": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.0/AchievementProgress.zip",
+    "DownloadLinkUpdate": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.0/AchievementProgress.zip",
+    "DownloadLinkTesting": null,
+    "TestingAssemblyVersion": null,
+    "LastUpdate": 1796565369,
+    "TestingDalamudApiLevel": null
   }
 ]
