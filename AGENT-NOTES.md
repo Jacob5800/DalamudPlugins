@@ -36,6 +36,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Achievement Progress 0.1.0.1 published. Verified the feed and downloaded package; all 42 checks passed. In-game button visibility, click, and restart persistence remain unverified.
 - AchievementProgress 0.1.0.0 published. Release build and checks passed. Verified installer feed and packaged manifest version, changelog, and positive timestamps. In-game list loading, scan replies, and opening an achievement remain unverified.
 - 0.5.4.60: SubmarineController not-enough-ceruleum / embark-refused stops now close the voyage panel first (Stage.ExitAndStop). Untested in game; the first run likely had Borrow workshop supplies off.
 - HousingTimeoutReminder 1.0.5.19: Eureka Flag buttons disabled outside the current zone (map shows only the current zone). Untested in game.
