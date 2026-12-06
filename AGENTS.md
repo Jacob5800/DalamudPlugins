@@ -5,7 +5,7 @@
 - A push request for a Dalamud plugin means publish it to the Dalamud feed. A push request for a Minion profile means push its mapped GitHub copy for the AnyoneCore third-party updater. Follow an explicitly named destination when given.
 
 ## Canonical source and scope
-- This repository is the canonical source and release location for Portrait Atelier, Roll Knockout, Retainer Pricer, Workshoppa, Housing Timeout Reminder, and Tug of War.
+- This repository is the canonical source and release location for Portrait Atelier, Roll Knockout, Retainer Pricer, Workshoppa, Housing Timeout Reminder, Tug of War, and Achievement Progress.
 - Make plugin code, version, metadata, changelog, and release changes only in the matching `plugins/<PluginName>/` folder here.
 - Do not update the old standalone repositories for these plugins. They are historical copies; keep their source, workflows, and releases unchanged except for their migration notices and repository-level `AGENTS.md` instructions.
 - Workshoppa source and releases belong in plugins/Workshoppa; Workshoppa-API15 is a historical copy.
@@ -22,7 +22,7 @@
 
 ## Version and release alignment
 - Keep each plugin's project version, JSON manifest `AssemblyVersion`, and its tag version aligned.
-- Release tags use `PortraitAtelier-v<version>`, `StrategyBoardLibrary-v<version>`, `RetainerPricer-v<version>`, `Workshoppa-v<version>`, `HousingTimeoutReminder-v<version>`, and `TugOfWar-v<version>`.
+- Release tags use `PortraitAtelier-v<version>`, `StrategyBoardLibrary-v<version>`, `RetainerPricer-v<version>`, `Workshoppa-v<version>`, `HousingTimeoutReminder-v<version>`, `TugOfWar-v<version>`, and `AchievementProgress-v<version>`.
 - Run the relevant build/validation workflow and inspect its result. Do not publish a version whose build failed.
 
 - Plugins from separate repositories (if any remain external) are announced by announce-external-plugin-feed.yml when their stable version changes in repo.json. The consolidated plugins retain their release-workflow announcements. Keep external feed changelogs populated; testing-only changes do not announce.
