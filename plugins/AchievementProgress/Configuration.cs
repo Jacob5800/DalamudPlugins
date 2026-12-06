@@ -4,6 +4,7 @@ namespace AchievementProgress;
 
 public sealed class Configuration : IPluginConfiguration
 {
+    public bool ShowServerBar { get; set; }
     public int Version { get; set; } = 1;
 
     /// <summary>Only incomplete achievements at or above this percent are listed.</summary>

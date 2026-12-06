@@ -294,6 +294,10 @@ internal sealed class MainWindow : Window
             plugin.SaveSoon();
         }
 
+        var showServerBar = Config.ShowServerBar;
+        if (ImGui.Checkbox("Show AP button on the server info bar", ref showServerBar))
+            plugin.SetServerBarVisible(showServerBar);
+
         var scanOnOpen = Config.ScanOnFirstOpen;
         if (ImGui.Checkbox("Scan when the window is first opened each session", ref scanOnOpen))
         {
