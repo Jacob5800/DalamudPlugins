@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Achievement Progress",
   "InternalName": "AchievementProgress",
-  "AssemblyVersion": "0.1.0.4",
+  "AssemblyVersion": "0.1.0.5",
   "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
   "ApplicableVersion": "any",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
@@ -20,5 +20,5 @@
   "LoadPriority": 0,
   "Punchline": "See which achievements you are closest to finishing.",
   "AcceptsFeedback": true,
-  "Changelog": "## 0.1.0.4\n\n- The Levefarmer now runs battlecraft leves too: it accepts them, starts each at its start point and targets the leve monsters.\n- Choose how it fights under Battle leve combat: BossMod, RotationSolver, or Manual (you or your own setup attack).\n"
+  "Changelog": "## 0.1.0.5\n\n- Leves tab: click a column header (Done, Lv, Leve, Job, Zone, Items, Reward) to sort the leve list; click again to reverse.\n"
 }

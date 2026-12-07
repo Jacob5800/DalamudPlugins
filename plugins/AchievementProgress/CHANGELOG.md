@@ -1,3 +1,7 @@
+## 0.1.0.5
+
+- Leves tab: click a column header (Done, Lv, Leve, Job, Zone, Items, Reward) to sort the leve list; click again to reverse.
+
 ## 0.1.0.4
 
 - The Levefarmer now runs battlecraft leves too: it accepts them, starts each at its start point and targets the leve monsters.
