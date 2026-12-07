@@ -2,6 +2,9 @@ namespace RetainerPricer;
 
 internal static class BelowVendorPolicy
 {
+    internal static bool OfferAtOneGilFloor(PriceRejection rejection, uint vendorValue) =>
+        rejection == PriceRejection.CannotUndercutOneGil && vendorValue > 0;
+
     // Highest city rate; a reduced 3% rate only makes the check slightly cautious.
     private const ulong MarketTaxPercent = 5;
 

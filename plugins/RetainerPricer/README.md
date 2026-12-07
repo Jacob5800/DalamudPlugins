@@ -4,6 +4,8 @@ Dalamud API 15 plugin for pricing items in the retainer sale window.
 
 Enable **Show Grand Company seal turn-ins** under Settings > Visible tabs to review items at your Expert Delivery officer. Desynthesis buff confirmations automatically expand the plugin window. The automation banner shows the final result when a run ends.
 
+If a competitor already lists an item for 1 gil, you can choose **Vendor item instead** in price review whenever the NPC pays at least 1 gil. This also applies when updating existing listings.
+
 ## Use
 
 1. Open the plugin with `/retainerpricer` or the short alias `/retainer`, from the main menu, while viewing a retainer's selling list, or from the optional server info bar shortcut when enabled in Settings.

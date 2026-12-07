@@ -88,15 +88,12 @@ internal sealed class PricingController : IDisposable
         deferringListingReview = false;
     }
 
-    private static bool VendorBeatsOneGil(SellItem item, PriceProposal proposal, uint vendorValue) =>
-        proposal.Rejection == PriceRejection.CannotUndercutOneGil && vendorValue > 1 &&
-        (!item.IsExisting || item.CurrentPrice <= vendorValue);
 
     private string PriceReviewReason(SellItem item, PriceProposal proposal)
     {
         List<string> reasons = [];
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
-        if (!config.DontVendorItemIds.Contains(item.ItemId) && VendorBeatsOneGil(item, proposal, vendorValue))
+        if (!config.DontVendorItemIds.Contains(item.ItemId) && BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue))
             reasons.Add($"Lowest market offer is 1 gil. Selling to an NPC pays {vendorValue:N0} gil each");
         if (proposal.Rejection is PriceRejection.InsufficientHistory or PriceRejection.UnusualHistoryPrice or PriceRejection.FarAboveSales)
             reasons.Add(proposal.Error ?? "Sale-history approval required");
@@ -121,7 +118,7 @@ internal sealed class PricingController : IDisposable
         var entry = new PriceReviewEntry(item, proposal, reason, candidate);
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
         entry.CanVendor = !config.DontVendorItemIds.Contains(item.ItemId) &&
-            (VendorBeatsOneGil(item, proposal, vendorValue) || (proposal.CanApply &&
+            (BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue) || (proposal.CanApply &&
                 BelowVendorPolicy.RequiresReview(item.IsExisting, item.CurrentPrice, proposal.SuggestedPrice, vendorValue)));
         priceReviews.Add(entry);
         return entry;

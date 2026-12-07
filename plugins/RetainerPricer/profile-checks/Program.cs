@@ -73,6 +73,10 @@ var one = PriceCalculator.Calculate(Quote(1),42,74,false,new HashSet<ulong>(),1,
 Check(one.Rejection == PriceRejection.CannotUndercutOneGil, "real one-gil quote classified");
 var low = PriceCalculator.Calculate(Quote(100),42,74,false,new HashSet<ulong>(),100,clock,null);
 Check(low.Rejection == PriceRejection.BelowMinimum, "real below-minimum quote classified");
+Check(BelowVendorPolicy.OfferAtOneGilFloor(one.Rejection, 1), "one-gil NPC payout offers vendor review");
+Check(BelowVendorPolicy.OfferAtOneGilFloor(one.Rejection, 5), "higher NPC payout offers vendor review");
+Check(!BelowVendorPolicy.OfferAtOneGilFloor(one.Rejection, 0), "unsellable item skips vendor review");
+Check(!BelowVendorPolicy.OfferAtOneGilFloor(low.Rejection, 5), "other minimum-price rejections keep their behavior");
 var match = PriceCalculator.Calculate(Quote(1),42,74,false,new HashSet<ulong>(),1,clock,null,strategy:PriceStrategy.MatchLowest);
 Check(match.CanApply && match.Rejection == PriceRejection.None, "allowed matching one-gil not rejected");
 {
