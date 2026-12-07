@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.62 published. Feed and downloaded ZIP verified. Final automation banner after repricing awaits an in-game check.
 - Retainer Pricer 0.5.4.61 published. Feed and downloaded ZIP verified. Expert Delivery and desynthesis window expansion await in-game verification.
 - Achievement Progress 0.1.0.5 published: sortable leve browser columns. Release workflow passed; feed and downloaded ZIP show 0.1.0.5, the changelog and positive LastUpdate. Sorting not seen in game.
 - Achievement Progress 0.1.0.4 published: battlecraft leve farming (Leve.LevelLevemete = levemete, LevelStart = start point; journal OpenForQuest + Initiate button, GuildLeveDifficulty button 7; targets by nameplate icon 71244, area markers icon 60492; combat BossMod preset / RSR Henched (5) / Manual). Release workflow passed; feed and downloaded ZIP show 0.1.0.4, the changelog and positive LastUpdate. Unverified in game: initiate and difficulty clicks, targeting, BossMod/RSR IPC, return prompt, failed leves counted as runs.
