@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.62",
+  "AssemblyVersion": "0.5.4.63",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.62\n\n- Fixed the automation banner getting stuck on Updating existing listings after the run finished.",
+  "Changelog": "## 0.5.4.63\n\n- When the lowest competitor is at 1 gil, new and existing listings offer vendor review if an NPC pays at least 1 gil. Your current asking price does not affect the offer. Items on the Don't vendor list stay protected.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
