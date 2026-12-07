@@ -246,7 +246,7 @@
     "Author": "Jacob5800",
     "Name": "Achievement Progress",
     "InternalName": "AchievementProgress",
-    "AssemblyVersion": "0.1.0.3",
+    "AssemblyVersion": "0.1.0.4",
     "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
@@ -263,13 +263,13 @@
     "CanUnloadAsync": false,
     "LoadPriority": 0,
     "Punchline": "See which achievements you are closest to finishing.",
-    "Changelog": "## 0.1.0.3\n\n- New Leves tab (enable it in Settings): browse every battle, gathering and crafting leve by zone and see which ones you have completed.\n- The Levefarmer now runs a queue of crafting and fisher leves: it teleports to the levemete, accepts the queued leves, delivers them to their clients and repeats while items and allowances last. Requires vnavmesh and TextAdvance.\n",
+    "Changelog": "## 0.1.0.4\n\n- The Levefarmer now runs battlecraft leves too: it accepts them, starts each at its start point and targets the leve monsters.\n- Choose how it fights under Battle leve combat: BossMod, RotationSolver, or Manual (you or your own setup attack).\n",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.3/AchievementProgress.zip",
-    "DownloadLinkUpdate": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.3/AchievementProgress.zip",
+    "DownloadLinkInstall": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.4/AchievementProgress.zip",
+    "DownloadLinkUpdate": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.4/AchievementProgress.zip",
     "DownloadLinkTesting": null,
     "TestingAssemblyVersion": null,
-    "LastUpdate": 1796630127,
+    "LastUpdate": 1796631354,
     "TestingDalamudApiLevel": null
   }
 ]
