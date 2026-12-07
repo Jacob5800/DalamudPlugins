@@ -1,3 +1,8 @@
+## 0.5.4.61
+
+- Enable Grand Company seal turn-ins under Settings > Visible tabs to review inventory gear at the Expert Delivery officer and filter by minimum seals.
+- A collapsed Retainer Pricer window expands when desynthesis needs a decision about a missing buff.
+
 ## 0.5.4.60
 
 - Submarines: when a redeploy stops because there are not enough ceruleum tanks (or no more voyages may embark), the voyage report and control panel are now closed for you before it stops.

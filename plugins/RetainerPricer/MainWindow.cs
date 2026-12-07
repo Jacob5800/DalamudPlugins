@@ -40,6 +40,7 @@ internal sealed class MainWindow : Window
     internal Func<bool>? AmberMember { get; set; }
     internal Func<ulong>? CurrentContentId { get; set; }
     internal SubmarineController? Submarines { get; set; }
+    internal ExpertDeliveryTab? ExpertDelivery { get; set; }
     private bool UiBusy => Submarines?.IsRunning == true || MultiCharacters?.IsRunning == true || controller.Busy || automation.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning;
     private readonly bool isTesting;
     private readonly UndercutNotifier dashboard;
@@ -182,7 +183,7 @@ internal sealed class MainWindow : Window
         if (controller.WaitingForPriceReviews || controller.HistoryReviewItem is not null ||
             controller.MateriaWarningItem is not null || controller.PriceIncreaseItem is not null ||
             controller.BelowVendorItem is not null || controller.LargeStackReviewItem is not null ||
-            controller.StrifeStockReviewItem is not null)
+            controller.StrifeStockReviewItem is not null || desynthesis.WaitingForBuff)
             ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
     }
 
@@ -619,6 +620,7 @@ internal sealed class MainWindow : Window
             if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell")) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
             if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
             if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
+            if (config.ShowExpertDelivery && ExpertDelivery is { } delivery && ImGui.BeginTabItem("Grand Company")) { DrawTabContents("ExpertDelivery", () => delivery.Draw(UiBusy)); ImGui.EndTabItem(); }
             if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines")) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
             if (config.ShowDebugStatus && ImGui.BeginTabItem("Status")) { DrawTabContents(nameof(DrawStatusHistory), DrawStatusHistory); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Profiles")) { DrawTabContents(nameof(DrawProfiles), DrawProfiles); ImGui.EndTabItem(); }
@@ -1177,6 +1179,7 @@ internal sealed class MainWindow : Window
             Feature("Show Don't reprice", config.ShowDontReprice, v => config.ShowDontReprice = v);
             Feature("Show Batch selling", config.ShowBatchSelling, v => config.ShowBatchSelling = v);
             Feature("Show Retainer sell", config.ShowRetainerSell, v => config.ShowRetainerSell = v);
+            Feature("Show Grand Company seal turn-ins", config.ShowExpertDelivery, v => config.ShowExpertDelivery = v);
             Feature("Show Submarines", config.ShowSubmarines, v => config.ShowSubmarines = v);
             Feature("Show debug status", config.ShowDebugStatus, v => config.ShowDebugStatus = v);
             Feature("Show Desynthesis list", config.ShowDesynthesisList, v => config.ShowDesynthesisList = v);

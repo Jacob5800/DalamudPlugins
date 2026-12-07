@@ -139,6 +139,7 @@ public sealed class PluginConfig : IPluginConfiguration
             if (!RetainerSaleWhitelistItemIds.Contains(id) && !DontVendorItemIds.Contains(id)) RetainerSaleWhitelistItemIds.Add(id);
         return true;
     }
+    public bool ShowExpertDelivery { get; set; }
     public bool ShowSubmarines { get; set; }
     public bool SubmarineTravel { get; set; }
     public bool IncludeAirships { get; set; }
