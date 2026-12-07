@@ -24,6 +24,16 @@ The game's own Achievements window has a Near Completion page, but it shows only
 
 If the status line says the completion list did not load, open the game's Achievements window once and scan again.
 
+## Levefarmer (optional, off by default)
+
+Enable **Levefarmer** in Settings to add a Levefarmer tab. It repeats one item turn-in leve (tradecraft or fieldcraft) for leve achievements: it walks to the levemete, accepts the leve, walks to the client, hands the items over and completes it, until your allowances or items run out (or after a set number of turn-ins).
+
+Dependencies: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) (walking) and [TextAdvance](https://github.com/NightmareXIV/TextAdvance) (dialogue). Both must be installed and loaded.
+
+1. Target the levemete and press **Set levemete = target**; target the leve's client and press **Set client = target**. Both must be in the same zone; the farmer does not teleport.
+2. Pick the leve. The list shows how many items each run needs and how many you have.
+3. Press **Start**. Any step that takes too long stops the farmer with a message.
+
 ## How it reads progress
 
 The game client asks the server for one achievement's progress at a time (this is what happens when you click an achievement in the Achievements window). The plugin sends the same request, paced by the **Pause between requests** setting, and records each reply. It also loads the game's completion list and Near Completion list the same way the Achievements window does. Nothing is sent anywhere else.
