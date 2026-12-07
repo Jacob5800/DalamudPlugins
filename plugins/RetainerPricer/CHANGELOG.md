@@ -1,3 +1,7 @@
+## 0.5.4.62
+
+- Fixed the automation banner getting stuck on Updating existing listings after the run finished.
+
 ## 0.5.4.61
 
 - Enable Grand Company seal turn-ins under Settings > Visible tabs to review inventory gear at the Expert Delivery officer and filter by minimum seals.

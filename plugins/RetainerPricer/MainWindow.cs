@@ -568,7 +568,7 @@ internal sealed class MainWindow : Window
         else if (heldStatus is not null)
         {
             if (controller.Status != heldPricingStatus) heldStatus = null;
-            else { operation = heldOperation ?? operation; status = heldStatus; }
+            else { operation = heldOperation ?? operation; status = operation == "Automation" ? automation.Status : heldStatus; }
         }
         var completed = StatusHistory.IsComplete(status);
         var failed = StatusHistory.IsFailure(status);
