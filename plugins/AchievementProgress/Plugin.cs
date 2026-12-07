@@ -35,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     internal Configuration Config { get; }
     internal AchievementCatalog Catalog => catalog.Value;
     internal GameAchievements Game => game;
+    internal Levefarmer Levefarmer { get; }
     internal ProgressRequestQueue Queue => queue;
     internal bool ScanPending => scanPending;
     internal bool LoggedIn => clientState.IsLoggedIn && playerState.ContentId != 0;
@@ -43,7 +44,7 @@ public sealed class Plugin : IDalamudPlugin
     internal string Status { get; private set; } = "Press Scan to read your achievement progress.";
 
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework,
-        IClientState clientState, IPlayerState playerState, IDataManager data, IGameInteropProvider interop, IDtrBar dtrBar, IPluginLog log)
+        IClientState clientState, IPlayerState playerState, IDataManager data, IGameInteropProvider interop, IDtrBar dtrBar, IObjectTable objects, IPluginLog log)
     {
         this.pluginInterface = pluginInterface;
         this.commandManager = commandManager;
@@ -57,6 +58,7 @@ public sealed class Plugin : IDalamudPlugin
         queue.Delay = TimeSpan.FromMilliseconds(Config.RequestDelayMs);
         catalog = new Lazy<AchievementCatalog>(() => new AchievementCatalog(data));
         game = new GameAchievements(interop, log);
+        Levefarmer = new Levefarmer(pluginInterface, data, objects, clientState, log);
 
         mainWindow = new MainWindow(this);
         windowSystem.AddWindow(mainWindow);
@@ -80,6 +82,7 @@ public sealed class Plugin : IDalamudPlugin
         var failures = shutdown.Run(
             ("Framework listener", () => { framework.Update -= OnUpdate; }),
             ("Logout listener", () => { clientState.Logout -= OnLogout; }),
+            ("Levefarmer", () => { Levefarmer.Dispose(); }),
             ("Progress hook", () => { game.Dispose(); }),
             ("Draw listener", () => { pluginInterface.UiBuilder.Draw -= windowSystem.Draw; }),
             ("Main UI listener", () => { pluginInterface.UiBuilder.OpenMainUi -= ToggleWindow; }),
@@ -153,6 +156,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnLogout(int type, int code)
     {
+        Levefarmer.Stop("Stopped at logout.");
         queue.Clear();
         scanPending = false;
         activeCharacter = 0;
@@ -172,6 +176,7 @@ public sealed class Plugin : IDalamudPlugin
                 scanPending = false;
             }
 
+            Levefarmer.Update(Config);
             foreach (var reply in game.DrainReplies()) Record(reply, now);
 
             if (scanPending && ((game.CompletedLoaded && game.NearLoaded) || now - scanRequestedAt > ListWait))
