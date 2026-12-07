@@ -36,11 +36,8 @@ Working notes for any coding agent or person working in this repository. They ar
 
 ## Hand-over log
 
-- Retainer Pricer: verify in game that a collapsed window expands for the desynthesis buff confirmation during automation.
-
-- Retainer Pricer: optional Grand Company Expert Delivery tab awaits an in-game check of item selection and reward confirmation.
-
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.61 published. Feed and downloaded ZIP verified. Expert Delivery and desynthesis window expansion await in-game verification.
 - Achievement Progress 0.1.0.5 published: sortable leve browser columns. Release workflow passed; feed and downloaded ZIP show 0.1.0.5, the changelog and positive LastUpdate. Sorting not seen in game.
 - Achievement Progress 0.1.0.4 published: battlecraft leve farming (Leve.LevelLevemete = levemete, LevelStart = start point; journal OpenForQuest + Initiate button, GuildLeveDifficulty button 7; targets by nameplate icon 71244, area markers icon 60492; combat BossMod preset / RSR Henched (5) / Manual). Release workflow passed; feed and downloaded ZIP show 0.1.0.4, the changelog and positive LastUpdate. Unverified in game: initiate and difficulty clicks, targeting, BossMod/RSR IPC, return prompt, failed leves counted as runs.
 - Achievement Progress 0.1.0.3 published: Leves tab (browser by kind/zone with completion from QuestManager) and queue Levefarmer (teleport, mount, batch accept via AgentLeveQuest event 3, Request slot fill, TextAdvance external control). Feed and downloaded ZIP show 0.1.0.3, the changelog and positive LastUpdate; workflow status not read (API rate limit). Client NPC = Leve.LevelLevemete (LevelStart is empty for delivery leves); issuers = ENpcBase with handler type 6 minus Grand Company assignments 23-31, 920/1240 unique, the rest tried in turn. Unverified in game: accept, hand-in, levemete fallback, Limsa/Ul'dah aethernet sub-zones (no aethernet support yet).
