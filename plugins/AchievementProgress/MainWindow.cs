@@ -48,7 +48,7 @@ internal sealed class MainWindow : Window
         if (!ImGui.BeginTabBar("##tabs")) return;
         if (ImGui.BeginTabItem("Almost done")) { DrawList(); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem("Categories")) { DrawCategories(); ImGui.EndTabItem(); }
-        if (Config.LevefarmerEnabled && ImGui.BeginTabItem("Levefarmer")) { DrawLevefarmer(); ImGui.EndTabItem(); }
+        if (Config.LevefarmerEnabled && ImGui.BeginTabItem("Leves")) { DrawLeves(); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem("Settings")) { DrawSettings(); ImGui.EndTabItem(); }
         ImGui.EndTabBar();
     }
@@ -307,13 +307,13 @@ internal sealed class MainWindow : Window
         }
 
         var leve = Config.LevefarmerEnabled;
-        if (ImGui.Checkbox("Enable Levefarmer (adds a Levefarmer tab)", ref leve))
+        if (ImGui.Checkbox("Enable Leves tab and Levefarmer", ref leve))
         {
             Config.LevefarmerEnabled = leve;
             if (!leve) plugin.Levefarmer.Stop("Levefarmer switched off.");
             plugin.SaveSoon();
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Repeats an item turn-in leve for leve achievements. Needs vnavmesh and TextAdvance.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Lists every leve with what you have completed, and farms queued crafting and fisher leves. The farmer needs vnavmesh and TextAdvance.");
 
         ImGui.Spacing();
         if (ImGui.Button("Forget saved counts for this character"))
@@ -326,55 +326,232 @@ internal sealed class MainWindow : Window
                            $"replies: {plugin.RepliesThisSession}  |  no reply: {plugin.Queue.TimedOut}");
     }
 
-    private void DrawLevefarmer()
+    private static readonly Vector4 Good = new(0.5f, 1, 0.5f, 1);
+    private static readonly Vector4 Bad = new(1, 0.45f, 0.45f, 1);
+    private static readonly string[] KindNames = ["Battle", "Gathering", "Crafting"];
+    private string leveSearch = string.Empty;
+
+    private void DrawLeves()
     {
         var farmer = plugin.Levefarmer;
-        ImGui.TextWrapped("Repeats one item turn-in leve (tradecraft or fieldcraft): accept it at the levemete, hand the " +
-                          "items to the client, and start again until allowances or items run out. Stand in the same zone " +
-                          "as both NPCs; the farmer walks but does not teleport. Requires vnavmesh and TextAdvance.");
-        ImGui.TextColored(farmer.HasVnavmesh ? new Vector4(0.5f, 1, 0.5f, 1) : new Vector4(1, 0.4f, 0.4f, 1), $"vnavmesh: {(farmer.HasVnavmesh ? "loaded" : "missing")}");
-        ImGui.SameLine();
-        ImGui.TextColored(farmer.HasTextAdvance ? new Vector4(0.5f, 1, 0.5f, 1) : new Vector4(1, 0.4f, 0.4f, 1), $"TextAdvance: {(farmer.HasTextAdvance ? "loaded" : "missing")}");
-        ImGui.SameLine();
-        ImGui.TextUnformatted($"Allowances: {Levefarmer.RemainingAllowances()}");
+        var leves = plugin.Leves;
 
-        ImGui.BeginDisabled(farmer.Running);
-        if (ImGui.Button("Set levemete = target") && farmer.RecordTarget() is { } mete) { Config.LevemeteNpc = mete; Config.LeveId = 0; plugin.SaveSoon(); }
+        ImGui.TextColored(farmer.HasVnavmesh ? Good : Bad, $"vnavmesh: {(farmer.HasVnavmesh ? "loaded" : "missing")}");
         ImGui.SameLine();
-        ImGui.TextUnformatted(Config.LevemeteNpc?.Name ?? "(not set)");
-        if (ImGui.Button("Set client = target") && farmer.RecordTarget() is { } client) { Config.ClientNpc = client; plugin.SaveSoon(); }
+        ImGui.TextColored(farmer.HasTextAdvance ? Good : Bad, $"TextAdvance: {(farmer.HasTextAdvance ? "loaded" : "missing")}");
         ImGui.SameLine();
-        ImGui.TextUnformatted(Config.ClientNpc?.Name ?? "(not set)");
+        ImGui.TextUnformatted($"Allowances: {Levefarmer.RemainingAllowances()}  |  Accepted: {Levefarmer.AcceptedLeves()}/16");
+        var allDone = leves.All.Count(l => LeveCatalog.IsCompleted(l.Id));
+        ImGui.SameLine();
+        ImGui.TextDisabled($"|  Leves completed: {allDone}/{leves.All.Count}");
 
-        var menuText = Config.LevemeteMenuText;
-        ImGui.SetNextItemWidth(200);
-        if (ImGui.InputText("Levemete menu entry", ref menuText, 64)) { Config.LevemeteMenuText = menuText; plugin.SaveSoon(); }
-        var stopAfter = Config.StopAfter;
-        ImGui.SetNextItemWidth(200);
-        if (ImGui.InputInt("Stop after turn-ins (0 = no limit)", ref stopAfter)) { Config.StopAfter = Math.Max(0, stopAfter); plugin.SaveSoon(); }
+        if (!ImGui.BeginTabBar("##leveTabs")) return;
+        if (ImGui.BeginTabItem("Browse")) { DrawLeveBrowser(leves); ImGui.EndTabItem(); }
+        if (ImGui.BeginTabItem($"Queue ({Config.LeveQueue.Count})###leveQueue")) { DrawLeveQueue(leves, farmer); ImGui.EndTabItem(); }
+        ImGui.EndTabBar();
+    }
 
-        var options = farmer.LevesFor(Config.LevemeteNpc?.DataId ?? 0);
-        var chosen = options.FirstOrDefault(o => o.LeveId == Config.LeveId);
-        ImGui.SetNextItemWidth(420);
-        if (ImGui.BeginCombo("Leve", chosen is null ? "(pick a leve)" : $"Lv{chosen.Level} {chosen.Name}"))
+    private void DrawLeveBrowser(LeveCatalog leves)
+    {
+        var kindIndex = Config.LeveBrowserKind;
+        for (var i = 0; i < KindNames.Length; i++)
         {
-            foreach (var o in options)
+            if (i > 0) ImGui.SameLine();
+            var kind = (LeveKind)i;
+            var total = leves.All.Count(l => l.Kind == kind);
+            var done = leves.All.Count(l => l.Kind == kind && LeveCatalog.IsCompleted(l.Id));
+            if (ImGui.RadioButton($"{KindNames[i]} ({done}/{total})", ref kindIndex, i))
             {
-                var have = Levefarmer.ItemCount(o.ItemId);
-                if (ImGui.Selectable($"Lv{o.Level} {o.Name} - {o.ItemCount * o.Repeats}x {o.ItemName} (have {have})##l{o.LeveId}", o.LeveId == Config.LeveId))
+                Config.LeveBrowserKind = kindIndex;
+                Config.LeveBrowserPlace = 0;
+                plugin.SaveSoon();
+            }
+        }
+        var browseKind = (LeveKind)Config.LeveBrowserKind;
+
+        var places = leves.Places(browseKind).ToList();
+        var placeLabel = Config.LeveBrowserPlace == 0 ? "All zones" : places.FirstOrDefault(p => p.PlaceId == Config.LeveBrowserPlace).Name ?? "All zones";
+        ImGui.SetNextItemWidth(240);
+        if (ImGui.BeginCombo("##levePlace", placeLabel))
+        {
+            if (ImGui.Selectable("All zones", Config.LeveBrowserPlace == 0)) { Config.LeveBrowserPlace = 0; plugin.SaveSoon(); }
+            foreach (var place in places)
+            {
+                var inPlace = leves.All.Where(l => l.Kind == browseKind && l.PlaceId == place.PlaceId).ToList();
+                var done = inPlace.Count(l => LeveCatalog.IsCompleted(l.Id));
+                if (ImGui.Selectable($"{place.Name} ({done}/{inPlace.Count})##p{place.PlaceId}", Config.LeveBrowserPlace == place.PlaceId))
                 {
-                    Config.LeveId = o.LeveId;
+                    Config.LeveBrowserPlace = place.PlaceId;
                     plugin.SaveSoon();
                 }
             }
             ImGui.EndCombo();
         }
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(200);
+        ImGui.InputTextWithHint("##leveSearch", "Search leve, job or item", ref leveSearch, 64);
+        ImGui.SameLine();
+        var hide = Config.LeveHideCompleted;
+        if (ImGui.Checkbox("Hide completed", ref hide)) { Config.LeveHideCompleted = hide; plugin.SaveSoon(); }
+
+        var rows = leves.All.Where(l => l.Kind == browseKind && (Config.LeveBrowserPlace == 0 || l.PlaceId == Config.LeveBrowserPlace))
+            .Where(l => !Config.LeveHideCompleted || !LeveCatalog.IsCompleted(l.Id))
+            .Where(l => leveSearch.Length == 0 || l.Name.Contains(leveSearch, StringComparison.OrdinalIgnoreCase) ||
+                        l.JobName.Contains(leveSearch, StringComparison.OrdinalIgnoreCase) || l.ItemName.Contains(leveSearch, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (browseKind == LeveKind.Battle)
+            ImGui.TextDisabled("Battle leves are listed and tracked; the farmer does not run them yet.");
+        else if (browseKind == LeveKind.Gathering)
+            ImGui.TextDisabled("Fisher leves can be queued. Miner and botanist leves are tracked only; the farmer does not gather.");
+
+        const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY |
+                                      ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##leves", 8, flags, new Vector2(0, ImGui.GetContentRegionAvail().Y))) return;
+        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableSetupColumn("Done", ImGuiTableColumnFlags.WidthFixed, 40);
+        ImGui.TableSetupColumn("Lv", ImGuiTableColumnFlags.WidthFixed, 30);
+        ImGui.TableSetupColumn("Leve", ImGuiTableColumnFlags.WidthStretch, 3);
+        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+        ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthStretch, 1.5f);
+        ImGui.TableSetupColumn("Items (have/need)", ImGuiTableColumnFlags.WidthStretch, 2.2f);
+        ImGui.TableSetupColumn("Reward", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+        ImGui.TableSetupColumn("##q", ImGuiTableColumnFlags.WidthFixed, 70);
+        ImGui.TableHeadersRow();
+
+        foreach (var leve in rows)
+        {
+            ImGui.TableNextRow();
+            ImGui.PushID((int)leve.Id);
+            ImGui.TableNextColumn();
+            if (LeveCatalog.IsCompleted(leve.Id)) ImGui.TextColored(Good, "done");
+            else ImGui.TextDisabled("-");
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(leve.Level.ToString());
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(leve.Name);
+            if (LeveCatalog.IsAccepted(leve.Id)) { ImGui.SameLine(); ImGui.TextColored(Good, "(accepted)"); }
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(leve.JobName);
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(leve.PlaceName);
+            ImGui.TableNextColumn();
+            if (leve.ItemId != 0)
+            {
+                var have = LeveCatalog.ItemCount(leve.ItemId);
+                ImGui.TextColored(have >= leve.ItemCount ? Good : Bad, $"{leve.ItemName} {have}/{leve.ItemCount}");
+                if (leve.Deliveries > 1 && ImGui.IsItemHovered())
+                    ImGui.SetTooltip($"Up to {leve.Deliveries} deliveries ({leve.ItemCount * leve.Deliveries} items) for bonus rewards.");
+            }
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted($"{leve.Gil:N0} gil");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{leve.Exp:N0} exp, {leve.AllowanceCost} allowance(s)");
+            ImGui.TableNextColumn();
+            if (leve.IsDelivery)
+            {
+                var queued = Config.LeveQueue.Any(q => q.LeveId == leve.Id);
+                ImGui.BeginDisabled(queued);
+                if (ImGui.SmallButton(queued ? "queued" : "Queue"))
+                {
+                    Config.LeveQueue.Add(new QueuedLeve { LeveId = leve.Id });
+                    plugin.SaveSoon();
+                }
+                ImGui.EndDisabled();
+            }
+            ImGui.PopID();
+        }
+        ImGui.EndTable();
+    }
+
+    private void DrawLeveQueue(LeveCatalog leves, Levefarmer farmer)
+    {
+        ImGui.TextWrapped("The farmer goes through the queue: it teleports to each levemete's zone, accepts every queued leve " +
+                          "of the same type there, then delivers each at its client, and repeats until the runs are done or " +
+                          "items or allowances run out. Runs 0 = as long as you have the items.");
+
+        if (farmer.Running)
+        {
+            if (ImGui.Button("Stop")) farmer.Stop("Stopped.");
+            ImGui.SameLine();
+            var after = farmer.StopAfterCurrent;
+            if (ImGui.Checkbox("Stop after the current leve", ref after)) farmer.StopAfterCurrent = after;
+        }
+        else
+        {
+            var blocker = farmer.StartBlocker(Config);
+            ImGui.BeginDisabled(blocker is not null);
+            if (ImGui.Button("Start")) farmer.Start(Config);
+            ImGui.EndDisabled();
+            if (blocker is not null) { ImGui.SameLine(); ImGui.TextColored(Bad, blocker); }
+        }
+        ImGui.TextWrapped($"{farmer.Status}  (this run: {farmer.Completed}, all runs: {Config.LeveCompletions})");
+
+        ImGui.BeginDisabled(farmer.Running);
+        var keep = Config.KeepAllowances;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt("Keep allowances", ref keep)) { Config.KeepAllowances = Math.Clamp(keep, 0, 100); plugin.SaveSoon(); }
+        ImGui.SameLine();
+        var mount = Config.LeveUseMount;
+        if (ImGui.Checkbox("Mount for long walks", ref mount)) { Config.LeveUseMount = mount; plugin.SaveSoon(); }
+        ImGui.SameLine();
+        var settle = Config.LeveSettleMs;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.SliderInt("Dialog wait (ms)", ref settle, 100, 2000)) { Config.LeveSettleMs = settle; plugin.SaveSoon(); }
+        if (ImGui.Button("Clear queue")) { Config.LeveQueue.Clear(); plugin.SaveSoon(); }
+        ImGui.SameLine();
+        if (ImGui.Button("Reset run counts")) { foreach (var q in Config.LeveQueue) q.Done = 0; plugin.SaveSoon(); }
         ImGui.EndDisabled();
 
-        if (farmer.Running) { if (ImGui.Button("Stop")) farmer.Stop("Stopped."); }
-        else if (ImGui.Button("Start")) farmer.Start(Config);
-        ImGui.SameLine();
-        ImGui.TextWrapped($"{farmer.Status}  (turn-ins this run: {farmer.Completed})");
+        if (!ImGui.BeginTable("##queue", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp)) return;
+        ImGui.TableSetupColumn("Leve", ImGuiTableColumnFlags.WidthStretch, 3);
+        ImGui.TableSetupColumn("Levemete", ImGuiTableColumnFlags.WidthStretch, 2);
+        ImGui.TableSetupColumn("Items", ImGuiTableColumnFlags.WidthStretch, 2);
+        ImGui.TableSetupColumn("Runs", ImGuiTableColumnFlags.WidthFixed, 140);
+        ImGui.TableSetupColumn("State", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+        ImGui.TableSetupColumn("##move", ImGuiTableColumnFlags.WidthFixed, 80);
+        ImGui.TableHeadersRow();
+
+        var removeAt = -1;
+        var moveUp = -1;
+        for (var i = 0; i < Config.LeveQueue.Count; i++)
+        {
+            var entry = Config.LeveQueue[i];
+            if (!leves.ById.TryGetValue(entry.LeveId, out var leve)) continue;
+            ImGui.TableNextRow();
+            ImGui.PushID(i);
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted($"Lv{leve.Level} {leve.Name}");
+            if (farmer.CurrentLeveId == leve.Id) { ImGui.SameLine(); ImGui.TextColored(Good, "<"); }
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted($"{farmer.NpcName(leve.Levemete.NpcId)} ({leve.PlaceName})");
+            ImGui.TableNextColumn();
+            var have = LeveCatalog.ItemCount(leve.ItemId);
+            ImGui.TextColored(have >= leve.ItemCount ? Good : Bad, $"{leve.ItemName} {have}/{leve.ItemCount}");
+            ImGui.TableNextColumn();
+            var runs = entry.Runs;
+            ImGui.SetNextItemWidth(80);
+            ImGui.BeginDisabled(farmer.Running);
+            if (ImGui.InputInt("##runs", ref runs)) { entry.Runs = Math.Max(0, runs); plugin.SaveSoon(); }
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.TextDisabled($"{entry.Done} done");
+            ImGui.TableNextColumn();
+            var blocker = Levefarmer.Blocker(leve, entry);
+            if (LeveCatalog.IsAccepted(leve.Id)) ImGui.TextColored(Good, "accepted");
+            else if (blocker is null) ImGui.TextColored(Good, "ready");
+            else ImGui.TextColored(Bad, blocker);
+            ImGui.TableNextColumn();
+            ImGui.BeginDisabled(farmer.Running);
+            if (ImGui.SmallButton("^") && i > 0) moveUp = i;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("x")) removeAt = i;
+            ImGui.EndDisabled();
+            ImGui.PopID();
+        }
+        ImGui.EndTable();
+
+        if (moveUp > 0) { (Config.LeveQueue[moveUp - 1], Config.LeveQueue[moveUp]) = (Config.LeveQueue[moveUp], Config.LeveQueue[moveUp - 1]); plugin.SaveSoon(); }
+        if (removeAt >= 0) { Config.LeveQueue.RemoveAt(removeAt); plugin.SaveSoon(); }
     }
 
     private static string Age(TimeSpan age) =>

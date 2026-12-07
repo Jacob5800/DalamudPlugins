@@ -1,79 +1,165 @@
 using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using Lumina.Excel.Sheets;
+using Lumina.Excel;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace AchievementProgress;
 
-/// <summary>A turn-in (tradecraft/fieldcraft) leve that a recorded levemete offers.</summary>
-internal sealed record LeveOption(uint LeveId, string Name, uint Level, uint ItemId, string ItemName, int ItemCount, int Repeats);
-
-/// <summary>A levemete or client NPC recorded from the player's target.</summary>
-public sealed class LeveNpc
+/// <summary>A leve in the farmer's queue.</summary>
+public sealed class QueuedLeve
 {
-    public uint DataId { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public uint Territory { get; set; }
-    public float X { get; set; }
-    public float Y { get; set; }
-    public float Z { get; set; }
-    internal Vector3 Position => new(X, Y, Z);
+    public uint LeveId { get; set; }
+    /// <summary>How many times to complete it; 0 = while items and allowances last.</summary>
+    public int Runs { get; set; }
+    public int Done { get; set; }
+}
+
+/// <summary>TextAdvance's external-control options; null keeps the user's own setting.</summary>
+public sealed class TextAdvanceControl
+{
+    public bool? EnableQuestAccept { get; set; }
+    public bool? EnableQuestComplete { get; set; }
+    public bool? EnableRewardPick { get; set; }
+    public bool? EnableRequestHandin { get; set; }
+    public bool? EnableCutsceneEsc { get; set; }
+    public bool? EnableCutsceneSkipConfirm { get; set; }
+    public bool? EnableTalkSkip { get; set; }
+    public bool? EnableRequestFill { get; set; }
+    public bool? EnableAutoInteract { get; set; }
 }
 
 /// <summary>
-/// Repeats one item turn-in leve: walk to the levemete, accept the leve, walk to the client, hand the items
-/// over, complete it, and start again while allowances and items last. Movement uses vnavmesh; dialogue text
-/// is advanced by TextAdvance. Every step has a timeout and stops the farmer instead of retrying forever.
+/// Works through a queue of item delivery leves (crafting and fishing). At each levemete it accepts every queued leve
+/// of the same type it can, then delivers each at its client, and repeats while runs, items and allowances last.
+/// <para>
+/// NPCs, zones and positions come from the game's own Leve and Level sheets. Between zones it teleports to the
+/// zone's aetheryte; inside a zone it walks with vnavmesh, mounting first for long distances. While running, TextAdvance
+/// is taken under external control so it skips talk, fills and hands in the Request window and completes the leve
+/// without interacting on its own. The remaining dialogs are answered here, using menu texts from the client's own
+/// sheets, so every client language works. Every step has a timeout and stops the run with a reason.
+/// </para>
 /// </summary>
 internal sealed unsafe class Levefarmer : IDisposable
 {
-    private enum Step { Idle, GoLevemete, TalkLevemete, AcceptLeve, CloseLevemete, GoClient, TalkClient, HandOver, Finish }
+    private const int MaxAcceptedLeves = 16;
+    private const int MaxClientAttempts = 3;
+    private const int MaxGuildLeveCloses = 3;
+    private const uint AddonCancel = 581;
+    private const uint AddonFieldcraft = 595;
+    private const uint AddonTradecraft = 596;
+    private const uint ClientContinue = 1;
+    private const uint ClientEnd = 2;
+    private const int ContextIconMenuFirstItem = 1021003;
+    private const float InteractRange = 4f;
+    private const float MountDistance = 40f;
+    private const float NpcSearchRadius = 20f;
 
-    private const float InteractRange = 4.5f;
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan WalkTimeout = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan ActionGap = TimeSpan.FromMilliseconds(600);
+    private static readonly TimeSpan DeliverTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan TravelTimeout = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan InteractRetry = TimeSpan.FromMilliseconds(1000);
+    private static readonly TimeSpan RequestWithTextAdvance = TimeSpan.FromMilliseconds(1000);
+    private static readonly string[] TrackedAddons = ["Talk", "SelectYesno", "JournalResult", "Request", "SelectIconString", "SelectString", "GuildLeve", "ContextIconMenu"];
+
+    private enum Step { Idle, Decide, Travel, OpenLevemete, PickGenre, Accept, LeaveLevemete, Deliver }
 
     private readonly IDalamudPluginInterface pi;
     private readonly IDataManager data;
     private readonly IObjectTable objects;
     private readonly IClientState clientState;
+    private readonly ICondition condition;
+    private readonly IChatGui chat;
     private readonly IPluginLog log;
+    private readonly Func<LeveCatalog> catalog;
     private readonly ICallGateSubscriber<Vector3, bool, bool> navMoveTo;
     private readonly ICallGateSubscriber<bool> navPathRunning;
     private readonly ICallGateSubscriber<bool> navPathfinding;
     private readonly ICallGateSubscriber<object> navStop;
+    private readonly ICallGateSubscriber<string, TextAdvanceControl, bool> taEnable;
+    private readonly ICallGateSubscriber<string, bool> taDisable;
+    private readonly ICallGateSubscriber<bool> taEnabled;
+    private readonly ICallGateSubscriber<bool> taFill;
+    private readonly ICallGateSubscriber<bool> taHandIn;
+    private readonly Dictionary<string, DateTime> readySince = [];
+    private readonly Dictionary<string, DateTime> throttles = [];
 
+    private Configuration config = null!;
     private Step step = Step.Idle;
+    private Step afterTravel;
     private DateTime stepStarted;
-    private DateTime nextAction;
+    private LevePoint travelTarget;
     private bool walkIssued;
-    private int completed;
-    private uint cachedFor;
-    private List<LeveOption> cachedLeves = [];
+    private bool teleportIssued;
+    private bool externalControl;
+    private bool textAdvanceFillsRequest;
+    private int requestSlot;
+    private ulong requestReadyFrame;
+    private int clientAttempts;
+    private int guildLeveCloses;
+    private LeveInfo? current;
+    private List<LeveInfo> batch = [];
+    private LevePoint batchMete;
 
-    internal Levefarmer(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IClientState clientState, IPluginLog log)
+    /// <summary>Which of a leve's possible levemetes to try; moves on when one does not offer the leve.</summary>
+    private readonly Dictionary<uint, int> metePick = [];
+
+    private LevePoint MeteFor(LeveInfo leve) =>
+        leve.Levemetes[Math.Min(metePick.GetValueOrDefault(leve.Id), leve.Levemetes.Count - 1)];
+
+    /// <summary>Marks this levemete as wrong for these leves; false when no other levemete is left to try.</summary>
+    private bool TryNextLevemete(IEnumerable<LeveInfo> leves)
+    {
+        var any = false;
+        foreach (var leve in leves)
+        {
+            var next = metePick.GetValueOrDefault(leve.Id) + 1;
+            if (next >= leve.Levemetes.Count) continue;
+            metePick[leve.Id] = next;
+            any = true;
+        }
+        return any;
+    }
+
+    internal Levefarmer(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IClientState clientState,
+        ICondition condition, IChatGui chat, IPluginLog log, Func<LeveCatalog> catalog)
     {
         this.pi = pi;
         this.data = data;
         this.objects = objects;
         this.clientState = clientState;
+        this.condition = condition;
+        this.chat = chat;
         this.log = log;
+        this.catalog = catalog;
         navMoveTo = pi.GetIpcSubscriber<Vector3, bool, bool>("vnavmesh.SimpleMove.PathfindAndMoveTo");
         navPathRunning = pi.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning");
         navPathfinding = pi.GetIpcSubscriber<bool>("vnavmesh.Nav.PathfindInProgress");
         navStop = pi.GetIpcSubscriber<object>("vnavmesh.Path.Stop");
+        taEnable = pi.GetIpcSubscriber<string, TextAdvanceControl, bool>("TextAdvance.EnableExternalControl");
+        taDisable = pi.GetIpcSubscriber<string, bool>("TextAdvance.DisableExternalControl");
+        taEnabled = pi.GetIpcSubscriber<bool>("TextAdvance.IsEnabled");
+        taFill = pi.GetIpcSubscriber<bool>("TextAdvance.GetEnableRequestFill");
+        taHandIn = pi.GetIpcSubscriber<bool>("TextAdvance.GetEnableRequestHandin");
     }
 
     internal bool Running => step != Step.Idle;
     internal string Status { get; private set; } = "Stopped.";
-    internal int Completed => completed;
+    internal int Completed { get; private set; }
+    internal DateTime? StartedUtc { get; private set; }
+    internal bool StopAfterCurrent { get; set; }
+    internal uint CurrentLeveId => current?.Id ?? 0;
 
     internal bool HasPlugin(string internalName) =>
         pi.InstalledPlugins.Any(p => p.IsLoaded && string.Equals(p.InternalName, internalName, StringComparison.OrdinalIgnoreCase));
@@ -87,215 +173,461 @@ internal sealed unsafe class Levefarmer : IDisposable
         return qm == null ? 0 : qm->NumLeveAllowances;
     }
 
-    internal static bool IsLeveActive(uint leveId)
+    internal static int AcceptedLeves()
     {
         var qm = QuestManager.Instance();
-        if (qm == null) return false;
-        foreach (var leve in qm->LeveQuests)
-            if (leve.LeveId == leveId) return true;
-        return false;
+        return qm == null ? 0 : qm->NumAcceptedLeveQuests;
     }
 
-    internal static int ItemCount(uint itemId)
+    /// <summary>Why this queued leve cannot run now, or null.</summary>
+    internal static string? Blocker(LeveInfo leve, QueuedLeve entry)
     {
-        var inv = InventoryManager.Instance();
-        return inv == null ? 0 : inv->GetInventoryItemCount(itemId) + inv->GetInventoryItemCount(itemId, true);
+        if (!leve.IsDelivery) return "not a delivery leve";
+        if (entry.Runs > 0 && entry.Done >= entry.Runs) return "runs done";
+        if (LeveCatalog.ItemCount(leve.ItemId) < leve.ItemCount) return $"need {leve.ItemCount}x {leve.ItemName}";
+        return null;
     }
 
-    internal LeveNpc? RecordTarget()
+    internal string? StartBlocker(Configuration cfg)
     {
-        var target = objects.LocalPlayer?.TargetObject;
-        if (target is null || target.ObjectKind != Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventNpc) return null;
-        return new LeveNpc
-        {
-            DataId = target.BaseId,
-            Name = target.Name.TextValue,
-            Territory = clientState.TerritoryType,
-            X = target.Position.X,
-            Y = target.Position.Y,
-            Z = target.Position.Z,
-        };
+        if (!HasVnavmesh) return "vnavmesh is not loaded.";
+        if (!HasTextAdvance) return "TextAdvance is not loaded.";
+        if (cfg.LeveQueue.Count == 0) return "The queue is empty; add leves from the list.";
+        return null;
     }
 
-    /// <summary>Item turn-in leves offered by this levemete (matched through each leve's levemete Level row).</summary>
-    internal List<LeveOption> LevesFor(uint levemeteDataId)
+    internal void Start(Configuration cfg)
     {
-        if (levemeteDataId == cachedFor) return cachedLeves;
-        var result = new List<LeveOption>();
-        cachedFor = levemeteDataId;
-        cachedLeves = result;
-        if (levemeteDataId == 0) return result;
-        var craftLeves = data.GetExcelSheet<CraftLeve>();
-        foreach (var leve in data.GetExcelSheet<Leve>())
-        {
-            if (leve.LevelLevemete.ValueNullable is not { } level || level.Object.RowId != levemeteDataId) continue;
-            if (!craftLeves.TryGetRow(leve.DataId.RowId, out var craft)) continue;
-            var item = craft.Item[0];
-            if (item.RowId == 0) continue;
-            result.Add(new LeveOption(leve.RowId, leve.Name.ExtractText(), leve.ClassJobLevel, item.RowId,
-                item.ValueNullable?.Name.ExtractText() ?? $"Item {item.RowId}", Math.Max(1, (int)craft.ItemCount[0]), craft.Repeats + 1));
-        }
-        result.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : string.CompareOrdinal(a.Name, b.Name));
-        return result;
-    }
-
-    internal void Start(Configuration config)
-    {
-        if (!HasVnavmesh) { Status = "vnavmesh is not loaded."; return; }
-        if (config.LevemeteNpc is null || config.ClientNpc is null || config.LeveId == 0) { Status = "Record the levemete and client, and pick a leve."; return; }
-        completed = 0;
-        Enter(Step.GoLevemete);
+        config = cfg;
+        if (StartBlocker(cfg) is { } blocker) { Status = blocker; Notify(blocker); return; }
+        Completed = 0;
+        StartedUtc = DateTime.UtcNow;
+        StopAfterCurrent = false;
+        current = null;
+        batch = [];
+        metePick.Clear();
+        TakeTextAdvance();
+        Enter(Step.Decide);
         Status = "Starting.";
+        log.Information("[Levefarmer] Start");
     }
 
     internal void Stop(string reason)
     {
-        if (step != Step.Idle) StopWalking();
+        if (step == Step.Idle) return;
+        StopWalking();
+        ReleaseTextAdvance();
         step = Step.Idle;
+        current = null;
         Status = reason;
+        Notify(reason);
     }
 
-    public void Dispose() => Stop("Stopped.");
+    public void Dispose()
+    {
+        if (step == Step.Idle) return;
+        StopWalking();
+        ReleaseTextAdvance();
+        step = Step.Idle;
+    }
 
     private void Enter(Step next)
     {
+        log.Debug($"[Levefarmer] {step} -> {next}");
         step = next;
         stepStarted = DateTime.UtcNow;
         walkIssued = false;
+        teleportIssued = false;
+    }
+
+    private void TravelTo(LevePoint point, Step then)
+    {
+        travelTarget = point;
+        afterTravel = then;
+        Enter(Step.Travel);
+    }
+
+    internal void Update(Configuration cfg)
+    {
+        if (step == Step.Idle) return;
+        config = cfg;
+        if (!cfg.LevefarmerEnabled) { Stop("Levefarmer switched off."); return; }
+        if (objects.LocalPlayer is null || condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51]) return;
+        if (condition[ConditionFlag.InCombat]) { Stop("Stopped: you are in combat."); return; }
+
+        var now = DateTime.UtcNow;
+        var limit = step switch { Step.Travel => TravelTimeout, Step.Deliver => DeliverTimeout, _ => StepTimeout };
+        if (now - stepStarted > limit) { Stop($"Stopped: '{Describe(step)}' took too long."); return; }
+
+        TrackAddons(now);
+        if (step == Step.Deliver) HandleClientDialogs(now);
+
+        switch (step)
+        {
+            case Step.Decide: Decide(); break;
+            case Step.Travel: Travel(now); break;
+            case Step.OpenLevemete: OpenLevemete(now); break;
+            case Step.PickGenre: PickGenre(now); break;
+            case Step.Accept: AcceptBatch(now); break;
+            case Step.LeaveLevemete: LeaveLevemete(now); break;
+            case Step.Deliver: Deliver(now); break;
+        }
+    }
+
+    /// <summary>Delivers an accepted queued leve if one is ready, otherwise goes to accept the next batch.</summary>
+    private void Decide()
+    {
+        var cat = catalog();
+        var active = config.LeveQueue
+            .Where(q => cat.ById.ContainsKey(q.LeveId))
+            .Select(q => (Entry: q, Leve: cat.ById[q.LeveId]))
+            .Where(x => Blocker(x.Leve, x.Entry) is null)
+            .ToList();
+
+        var deliver = active.FirstOrDefault(x => LeveCatalog.IsAccepted(x.Leve.Id));
+        if (deliver.Leve is not null)
+        {
+            current = deliver.Leve;
+            clientAttempts = 0;
+            Status = $"Delivering {current.Name}.";
+            TravelTo(current.Client, Step.Deliver);
+            return;
+        }
+
+        if (StopAfterCurrent) { Stop($"Stopped as asked; {Completed} leve(s) done."); return; }
+        if (active.Count == 0) { Stop($"Queue finished; {Completed} leve(s) done."); return; }
+        if (RemainingAllowances() <= config.KeepAllowances) { Stop($"No allowances left to use; {Completed} leve(s) done."); return; }
+        if (AcceptedLeves() >= MaxAcceptedLeves) { Stop($"You hold {MaxAcceptedLeves} leves; finish or abandon some first."); return; }
+
+        var first = active[0].Leve;
+        batchMete = MeteFor(first);
+        batch = active.Select(x => x.Leve)
+            .Where(l => MeteFor(l).NpcId == batchMete.NpcId && l.IsFisher == first.IsFisher)
+            .Distinct()
+            .ToList();
+        current = first;
+        guildLeveCloses = 0;
+        Status = $"Accepting {batch.Count} leve(s) from {NpcName(batchMete.NpcId)}.";
+        TravelTo(batchMete, Step.OpenLevemete);
+    }
+
+    private void Travel(DateTime now)
+    {
+        var target = travelTarget;
+        if (clientState.TerritoryType != target.Territory)
+        {
+            if (teleportIssued || condition[ConditionFlag.Casting]) return;
+            if (!catalog().Aetherytes.TryGetValue(target.Territory, out var aetheryte))
+            {
+                Stop($"No aetheryte in {TerritoryName(target.Territory)}; travel there yourself and press Start again.");
+                return;
+            }
+            if (Occupied() || !Throttle("teleport", TimeSpan.FromSeconds(3), now)) return;
+            StopWalking();
+            Status = $"Teleporting to {aetheryte.Name}.";
+            teleportIssued = Telepo.Instance()->Teleport(aetheryte.AetheryteId, 0);
+            if (!teleportIssued) Stop($"Could not teleport to {aetheryte.Name} (not attuned, or not enough gil).");
+            return;
+        }
+
+        var player = objects.LocalPlayer!;
+        var npc = FindNpc(target);
+        var goal = npc?.Position ?? target.Position;
+        var distance = Vector3.Distance(player.Position, goal);
+        if (distance <= InteractRange)
+        {
+            if (walkIssued) StopWalking();
+            if (condition[ConditionFlag.Mounted])
+            {
+                if (Throttle("dismount", InteractRetry, now)) ActionManager.Instance()->UseAction(ActionType.GeneralAction, 23);
+                return;
+            }
+            Enter(afterTravel);
+            return;
+        }
+
+        if (config.LeveUseMount && distance > MountDistance && !condition[ConditionFlag.Mounted] && !walkIssued)
+        {
+            if (condition[ConditionFlag.Casting] || Occupied()) return;
+            if (Throttle("mount", TimeSpan.FromSeconds(2), now) && ActionManager.Instance()->GetActionStatus(ActionType.GeneralAction, 9) == 0)
+            {
+                ActionManager.Instance()->UseAction(ActionType.GeneralAction, 9);
+                return;
+            }
+        }
+
+        if (condition[ConditionFlag.Casting]) return;
+        if (walkIssued && (navPathRunning.InvokeFunc() || navPathfinding.InvokeFunc())) return;
+        if (!Throttle("walk", InteractRetry, now)) return;
+        Status = $"Moving to {NpcName(target.NpcId)}.";
+        navMoveTo.InvokeFunc(goal, false);
+        walkIssued = true;
+    }
+
+    private void OpenLevemete(DateTime now)
+    {
+        if (Ready("GuildLeve")) { Enter(Step.Accept); return; }
+        if (Ready("SelectString")) { Enter(Step.PickGenre); return; }
+        if (!Occupied() && Throttle("interact", InteractRetry, now) && !Interact(batchMete))
+            Stop($"{NpcName(batchMete.NpcId)} is not nearby.");
+    }
+
+    private void PickGenre(DateTime now)
+    {
+        if (Ready("GuildLeve")) { Enter(Step.Accept); return; }
+        if (!Settled("SelectString", now) || !Throttle("genre", Retry, now)) return;
+        var genre = AddonText(current!.IsFisher ? AddonFieldcraft : AddonTradecraft);
+        if (SelectStringContaining(genre)) return;
+        if (TryNextLevemete(batch)) { batch.Clear(); Enter(Step.LeaveLevemete); return; }
+        Stop($"{NpcName(batchMete.NpcId)} has no '{genre}' entry and no other levemete offers these leves.");
+    }
+
+    private void AcceptBatch(DateTime now)
+    {
+        var next = batch.FirstOrDefault(l => !LeveCatalog.IsAccepted(l.Id));
+        if (next is null || RemainingAllowances() <= config.KeepAllowances || AcceptedLeves() >= MaxAcceptedLeves)
+        {
+            Enter(Step.LeaveLevemete);
+            return;
+        }
+        if (!Settled("GuildLeve", now) || !Throttle("accept", Retry * 2, now)) return;
+        if (throttles.TryGetValue($"tries{next.Id}", out var firstTry) && now - firstTry > TimeSpan.FromSeconds(8))
+        {
+            log.Warning($"[Levefarmer] {NpcName(batchMete.NpcId)} did not give {next.Name}; trying another levemete for it.");
+            if (!TryNextLevemete([next]))
+            {
+                Stop($"No levemete gave {next.Name}; remove it from the queue or accept it yourself.");
+                return;
+            }
+            batch.Remove(next);
+            return;
+        }
+        throttles.TryAdd($"tries{next.Id}", now);
+        Status = $"Accepting {next.Name}.";
+        AcceptLeve(next.Id);
+    }
+
+    private void LeaveLevemete(DateTime now)
+    {
+        if (Ready("GuildLeve"))
+        {
+            if (!Throttle("close", Retry, now)) return;
+            if (++guildLeveCloses > MaxGuildLeveCloses) { Stop("The leve list keeps reopening; check other plugins' auto-select rules (for example YesAlready)."); return; }
+            var guildLeve = Addon("GuildLeve");
+            guildLeve->FireCloseCallback();
+            guildLeve->Close(true);
+            return;
+        }
+        if (Ready("SelectString"))
+        {
+            if (Settled("SelectString", now) && Throttle("cancel", Retry, now)) SelectStringContaining(AddonText(AddonCancel), exact: true);
+            return;
+        }
+        if (Occupied()) return;
+        foreach (var l in batch) throttles.Remove($"tries{l.Id}");
+        Enter(Step.Decide);
+    }
+
+    private void Deliver(DateTime now)
+    {
+        var leve = current!;
+        var busy = Occupied();
+        if (!LeveCatalog.IsAccepted(leve.Id) && !busy)
+        {
+            Completed++;
+            if (config.LeveQueue.FirstOrDefault(q => q.LeveId == leve.Id) is { } entry) entry.Done++;
+            config.LeveCompletions++;
+            Status = $"Completed {leve.Name} ({Completed} this run).";
+            log.Information($"[Levefarmer] Completed {leve.Name} ({Completed})");
+            Enter(Step.Decide);
+            return;
+        }
+        if (busy || !Throttle("interact", InteractRetry, now)) return;
+        if (++clientAttempts > MaxClientAttempts) { Stop($"Talking to the client {MaxClientAttempts} times did not finish {leve.Name}; another plugin may be closing the hand-in window."); return; }
+        if (!Interact(leve.Client)) Stop($"{NpcName(leve.Client.NpcId)} is not nearby.");
+    }
+
+    // ---- Client-side dialogs ------------------------------------------------------------------------------------
+
+    private void HandleClientDialogs(DateTime now)
+    {
+        if (current is not { } leve) return;
+
+        if (Settled("SelectYesno", now) && Throttle("yesno", Retry, now)) Callback("SelectYesno", 0);
+
+        if (Settled("SelectIconString", now) && Throttle("leveChoice", Retry, now))
+        {
+            var addon = (AddonSelectIconString*)Addon("SelectIconString");
+            var index = FindEntry(&addon->PopupMenu.PopupMenu, leve.Name, false);
+            if (index < 0) { Stop($"The client's menu has no '{leve.Name}'."); return; }
+            Callback("SelectIconString", index);
+        }
+
+        if (Settled("SelectString", now) && Throttle("repeat", Retry, now))
+        {
+            var addon = (AddonSelectString*)Addon("SelectString");
+            var more = ClientText(ClientContinue);
+            if (more.Length > 0 && FindEntry(&addon->PopupMenu.PopupMenu, more, false) >= 0)
+            {
+                var wanted = LeveCatalog.ItemCount(leve.ItemId) >= leve.ItemCount ? more : ClientText(ClientEnd);
+                var index = FindEntry(&addon->PopupMenu.PopupMenu, wanted, false);
+                if (index >= 0) Callback("SelectString", index);
+            }
+        }
+
+        HandleRequest(now);
+
+        if (Settled("JournalResult", now) && Throttle("journal", Retry, now)) Callback("JournalResult", 0);
+    }
+
+    /// <summary>
+    /// Hands the items over. TextAdvance fills and hands in when it is set to; otherwise each slot is opened and the
+    /// first offered item picked. The hand-over is pressed a few frames after the window is ready, since pressing it
+    /// on the first frames cancels the delivery.
+    /// </summary>
+    private void HandleRequest(DateTime now)
+    {
+        if (!Ready("Request")) { requestSlot = 0; return; }
+        if (!Settled("Request", now, textAdvanceFillsRequest ? RequestWithTextAdvance : TimeSpan.Zero)) return;
+        if (textAdvanceFillsRequest) return;
+
+        var request = (AddonRequest*)Addon("Request");
+        if (requestSlot < request->EntryCount)
+        {
+            if (Ready("ContextIconMenu"))
+            {
+                var values = stackalloc AtkValue[5];
+                values[0].SetInt(0);
+                values[1].SetInt(0);
+                values[2].SetInt(ContextIconMenuFirstItem);
+                values[3].SetUInt(0);
+                values[4].SetInt(0);
+                Addon("ContextIconMenu")->FireCallback(5, values, true);
+                requestSlot++;
+            }
+            else if (Throttle("slot", Retry, now))
+            {
+                var values = stackalloc AtkValue[4];
+                values[0].SetInt(2);
+                values[1].SetInt(requestSlot);
+                values[2].SetInt(0);
+                values[3].SetInt(0);
+                request->AtkUnitBase.FireCallback(4, values);
+            }
+            return;
+        }
+
+        if (pi.UiBuilder.FrameCount - requestReadyFrame >= 4 && Throttle("handOver", Retry, now)) Callback("Request", 0);
+    }
+
+    // ---- Helpers ------------------------------------------------------------------------------------------------
+
+    /// <summary>The same event the leve list sends to the leve-quest agent when a leve is accepted.</summary>
+    private static void AcceptLeve(uint leveId)
+    {
+        var agent = AgentModule.Instance()->GetAgentByInternalId(AgentId.LeveQuest);
+        var ret = stackalloc AtkValue[1];
+        var values = stackalloc AtkValue[2];
+        values[0].SetInt(3);
+        values[1].SetUInt(leveId);
+        agent->ReceiveEvent(ret, values, 2, 0);
     }
 
     private void StopWalking()
     {
-        try { if (HasVnavmesh) navStop.InvokeAction(); } catch (Exception ex) { log.Debug(ex, "vnavmesh stop failed."); }
+        try { if (HasVnavmesh) navStop.InvokeAction(); }
+        catch (Exception ex) { log.Debug(ex, "vnavmesh stop failed."); }
     }
 
-    internal void Update(Configuration config)
+    /// <summary>The NPC standing at this point, if it is loaded; a level row can be shared by look-alike NPCs.</summary>
+    private IGameObject? FindNpc(LevePoint point)
     {
-        if (step == Step.Idle) return;
-        if (!config.LevefarmerEnabled) { Stop("Levefarmer switched off."); return; }
-        if (config.LevemeteNpc is not { } levemete || config.ClientNpc is not { } client) { Stop("Levemete or client is not set."); return; }
-        if (objects.LocalPlayer is null) { Stop("Not logged in."); return; }
+        if (clientState.TerritoryType != point.Territory) return null;
+        return objects
+            .Where(o => o.BaseId == point.NpcId && o.ObjectKind == ObjectKind.EventNpc && o.IsTargetable)
+            .Where(o => Vector3.Distance(o.Position, point.Position) <= NpcSearchRadius)
+            .OrderBy(o => Vector3.DistanceSquared(o.Position, point.Position))
+            .FirstOrDefault();
+    }
 
-        var now = DateTime.UtcNow;
-        var timeout = step is Step.GoLevemete or Step.GoClient ? WalkTimeout : StepTimeout;
-        if (now - stepStarted > timeout) { Stop($"Stopped: '{step}' took too long."); return; }
-        if (now < nextAction) return;
+    private bool Interact(LevePoint point)
+    {
+        if (FindNpc(point) is not { } target) return false;
+        var obj = (GameObjectStruct*)target.Address;
+        TargetSystem.Instance()->Target = obj;
+        TargetSystem.Instance()->InteractWithObject(obj, true);
+        log.Debug($"[Levefarmer] Interact {target.Name}");
+        return true;
+    }
 
-        var option = LevesFor(levemete.DataId).FirstOrDefault(o => o.LeveId == config.LeveId);
-        if (option is null) { Stop("The chosen leve is not offered by this levemete."); return; }
+    private bool Occupied() =>
+        condition[ConditionFlag.OccupiedInQuestEvent] || condition[ConditionFlag.OccupiedInEvent] ||
+        condition[ConditionFlag.Occupied] || condition[ConditionFlag.Occupied33] || condition[ConditionFlag.OccupiedInCutSceneEvent];
 
-        switch (step)
+    private void TakeTextAdvance()
+    {
+        try
         {
-            case Step.GoLevemete:
-                if (IsLeveActive(option.LeveId)) { Enter(Step.GoClient); break; }
-                if (config.StopAfter > 0 && completed >= config.StopAfter) { Stop($"Done: {completed} turn-in(s)."); break; }
-                if (RemainingAllowances() <= 0) { Stop($"Out of leve allowances after {completed} turn-in(s)."); break; }
-                if (ItemCount(option.ItemId) < option.ItemCount * option.Repeats) { Stop($"Not enough {option.ItemName} after {completed} turn-in(s)."); break; }
-                if (WalkTo(levemete)) Enter(Step.TalkLevemete);
-                break;
-
-            case Step.TalkLevemete:
-                if (AddonReady("GuildLeve")) { Enter(Step.AcceptLeve); break; }
-                if (AddonReady("SelectString")) { PickMenu(config.LevemeteMenuText); break; }
-                Interact(levemete);
-                break;
-
-            case Step.AcceptLeve:
-                if (IsLeveActive(option.LeveId)) { Enter(Step.CloseLevemete); break; }
-                if (AddonReady("SelectYesNo")) { Callback("SelectYesNo", 0); break; }
-                if (Addon("GuildLeve") is var guildLeve && guildLeve != null && guildLeve->IsVisible)
-                {
-                    var values = stackalloc AtkValue[2];
-                    values[0].SetInt(3);
-                    values[1].SetUInt(option.LeveId);
-                    guildLeve->FireCallback(2, values);
-                    Status = $"Accepting {option.Name}.";
-                    nextAction = now + ActionGap * 2;
-                }
-                break;
-
-            case Step.CloseLevemete:
-                if (CloseIfOpen("GuildLeve") || CloseIfOpen("SelectString")) break;
-                Enter(Step.GoClient);
-                break;
-
-            case Step.GoClient:
-                if (!IsLeveActive(option.LeveId)) { Enter(Step.GoLevemete); break; }
-                if (WalkTo(client)) Enter(Step.TalkClient);
-                break;
-
-            case Step.TalkClient:
-                if (AddonReady("Request")) { Enter(Step.HandOver); break; }
-                if (AddonReady("SelectYesNo")) { Callback("SelectYesNo", 0); break; }
-                if (AddonReady("SelectIconString")) { Callback("SelectIconString", 0); break; }
-                if (AddonReady("SelectString")) { PickMenu(option.Name); break; }
-                if (AddonReady("JournalResult")) { Enter(Step.Finish); break; }
-                if (!IsLeveActive(option.LeveId)) { completed++; Enter(Step.GoLevemete); break; }
-                if (!AddonReady("Talk")) Interact(client);
-                break;
-
-            case Step.HandOver:
-                if (AddonReady("Request")) { Callback("Request", 0); Status = $"Handing over {option.ItemName}."; break; }
-                if (AddonReady("SelectYesNo")) { Callback("SelectYesNo", 0); break; }
-                Enter(AddonReady("JournalResult") ? Step.Finish : Step.TalkClient);
-                break;
-
-            case Step.Finish:
-                if (AddonReady("JournalResult")) { Callback("JournalResult", 0); break; }
-                if (IsLeveActive(option.LeveId)) { Enter(Step.TalkClient); break; }
-                completed++;
-                Status = $"Completed {completed} turn-in(s).";
-                Enter(Step.GoLevemete);
-                break;
-        }
-    }
-
-    private bool WalkTo(LeveNpc npc)
-    {
-        if (clientState.TerritoryType != npc.Territory) { Stop($"Go to {npc.Name}'s zone first; the farmer does not teleport."); return false; }
-        var player = objects.LocalPlayer!;
-        if (Vector3.Distance(player.Position, npc.Position) <= InteractRange)
-        {
-            if (walkIssued) StopWalking();
-            return true;
-        }
-        if (walkIssued && (navPathRunning.InvokeFunc() || navPathfinding.InvokeFunc())) return false;
-        Status = $"Walking to {npc.Name}.";
-        navMoveTo.InvokeFunc(npc.Position, false);
-        walkIssued = true;
-        nextAction = DateTime.UtcNow + ActionGap * 2;
-        return false;
-    }
-
-    private void Interact(LeveNpc npc)
-    {
-        var target = objects.FirstOrDefault(o => o.BaseId == npc.DataId && o.IsTargetable);
-        if (target is null) { Stop($"{npc.Name} is not nearby."); return; }
-        TargetSystem.Instance()->InteractWithObject((GameObjectStruct*)target.Address, true);
-        Status = $"Talking to {npc.Name}.";
-        nextAction = DateTime.UtcNow + ActionGap * 2;
-    }
-
-    private void PickMenu(string text)
-    {
-        var addon = (AddonSelectString*)Addon("SelectString");
-        if (addon == null) return;
-        var menu = addon->PopupMenu.PopupMenu;
-        for (var i = 0; i < menu.EntryCount; i++)
-        {
-            var entry = menu.EntryNames[i].ToString();
-            if (!string.IsNullOrEmpty(text) && entry.Contains(text, StringComparison.OrdinalIgnoreCase))
+            externalControl = taEnable.InvokeFunc(pi.InternalName, new TextAdvanceControl
             {
-                Callback("SelectString", i);
-                return;
+                EnableTalkSkip = true,
+                EnableQuestComplete = true,
+                EnableRequestFill = true,
+                EnableRequestHandin = true,
+                EnableAutoInteract = false,
+                EnableQuestAccept = false,
+            });
+        }
+        catch (Exception ex)
+        {
+            externalControl = false;
+            log.Warning(ex, "[Levefarmer] TextAdvance external control unavailable; using its own settings.");
+        }
+    }
+
+    private void ReleaseTextAdvance()
+    {
+        if (!externalControl) return;
+        try { taDisable.InvokeFunc(pi.InternalName); }
+        catch (Exception ex) { log.Debug(ex, "TextAdvance release failed."); }
+        externalControl = false;
+    }
+
+    private bool TextAdvanceFillsRequests()
+    {
+        try { return taEnabled.InvokeFunc() && (taFill.InvokeFunc() || taHandIn.InvokeFunc()); }
+        catch { return false; }
+    }
+
+    private void TrackAddons(DateTime now)
+    {
+        foreach (var name in TrackedAddons)
+        {
+            if (!Ready(name)) readySince.Remove(name);
+            else if (readySince.TryAdd(name, now) && name == "Request")
+            {
+                requestReadyFrame = pi.UiBuilder.FrameCount;
+                textAdvanceFillsRequest = TextAdvanceFillsRequests();
             }
         }
-        Stop($"No menu entry contains '{text}'.");
+    }
+
+    private bool Settled(string name, DateTime now, TimeSpan minimum = default)
+    {
+        var settle = TimeSpan.FromMilliseconds(Math.Clamp(config.LeveSettleMs, 100, 2000));
+        return readySince.TryGetValue(name, out var since) && now - since >= (minimum > settle ? minimum : settle);
+    }
+
+    private bool Throttle(string key, TimeSpan gap, DateTime now)
+    {
+        if (throttles.TryGetValue(key, out var next) && now < next) return false;
+        throttles[key] = now + gap;
+        return true;
     }
 
     private static AtkUnitBase* Addon(string name) => RaptureAtkUnitManager.Instance()->GetAddonByName(name);
 
-    private static bool AddonReady(string name)
+    private static bool Ready(string name)
     {
         var addon = Addon(name);
         return addon != null && addon->IsVisible && addon->IsReady;
@@ -305,16 +637,65 @@ internal sealed unsafe class Levefarmer : IDisposable
     {
         var addon = Addon(name);
         if (addon == null) return;
+        log.Debug($"[Levefarmer] {name} -> {value}");
         addon->FireCallbackInt(value);
-        nextAction = DateTime.UtcNow + ActionGap;
     }
 
-    private bool CloseIfOpen(string name)
+    private static int FindEntry(PopupMenu* menu, string text, bool exact)
     {
-        var addon = Addon(name);
-        if (addon == null || !addon->IsVisible) return false;
-        addon->Close(true);
-        nextAction = DateTime.UtcNow + ActionGap;
+        if (string.IsNullOrEmpty(text)) return -1;
+        for (var i = 0; i < menu->EntryCount; i++)
+        {
+            var entry = menu->EntryNames[i].ToString().Trim();
+            if (exact ? entry == text : entry.Contains(text, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return -1;
+    }
+
+    private bool SelectStringContaining(string text, bool exact = false)
+    {
+        var addon = (AddonSelectString*)Addon("SelectString");
+        if (addon == null) return false;
+        var index = FindEntry(&addon->PopupMenu.PopupMenu, text, exact);
+        if (index < 0) return false;
+        Callback("SelectString", index);
         return true;
+    }
+
+    private string AddonText(uint row) =>
+        data.GetExcelSheet<Lumina.Excel.Sheets.Addon>().GetRowOrDefault(row)?.Text.ExtractText() ?? string.Empty;
+
+    private string ClientText(uint row)
+    {
+        try
+        {
+            var sheet = data.Excel.GetSheet<RawRow>(null, "leve/CraftLeveClient");
+            return sheet.GetRowOrDefault(row)?.ReadStringColumn(1).ExtractText() ?? string.Empty;
+        }
+        catch { return string.Empty; }
+    }
+
+    internal string NpcName(uint npcId) =>
+        data.GetExcelSheet<Lumina.Excel.Sheets.ENpcResident>().GetRowOrDefault(npcId)?.Singular.ExtractText() is { Length: > 0 } name ? name : $"NPC {npcId}";
+
+    internal string TerritoryName(uint territory) =>
+        data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().GetRowOrDefault(territory)?.PlaceName.ValueNullable?.Name.ExtractText() ?? $"zone {territory}";
+
+    private static string Describe(Step s) => s switch
+    {
+        Step.Decide => "choosing the next leve",
+        Step.Travel => "travelling",
+        Step.OpenLevemete => "talking to the levemete",
+        Step.PickGenre => "choosing the leve type",
+        Step.Accept => "accepting leves",
+        Step.LeaveLevemete => "closing the leve list",
+        Step.Deliver => "delivering",
+        _ => s.ToString(),
+    };
+
+    private void Notify(string message)
+    {
+        log.Information($"[Levefarmer] {message}");
+        chat.Print($"[Achievement Progress] {message}");
     }
 }

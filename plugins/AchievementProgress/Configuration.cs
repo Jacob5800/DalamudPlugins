@@ -28,18 +28,26 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Shows the Levefarmer tab and allows it to run. Off by default.</summary>
     public bool LevefarmerEnabled { get; set; }
-    public LeveNpc? LevemeteNpc { get; set; }
-    public LeveNpc? ClientNpc { get; set; }
-    public uint LeveId { get; set; }
-    /// <summary>Text of the levemete menu entry that opens the leve list.</summary>
-    public string LevemeteMenuText { get; set; } = "Tradecraft";
-    /// <summary>0 = until allowances or items run out.</summary>
-    public int StopAfter { get; set; }
+    /// <summary>Delivery leves the farmer works through, in order.</summary>
+    public List<QueuedLeve> LeveQueue { get; set; } = [];
+    /// <summary>The farmer stops accepting when this many allowances are left.</summary>
+    public int KeepAllowances { get; set; }
+    /// <summary>How long a dialog must be open before the farmer answers it.</summary>
+    public int LeveSettleMs { get; set; } = 300;
+    public bool LeveUseMount { get; set; } = true;
+    /// <summary>Leves the farmer has completed, all runs together.</summary>
+    public int LeveCompletions { get; set; }
+    public int LeveBrowserKind { get; set; } = (int)LeveKind.Crafting;
+    public uint LeveBrowserPlace { get; set; }
+    public bool LeveHideCompleted { get; set; }
 
     public void Normalize()
     {
-        LevemeteMenuText ??= "Tradecraft";
-        StopAfter = Math.Max(0, StopAfter);
+        LeveQueue ??= [];
+        LeveQueue.RemoveAll(q => q is null);
+        KeepAllowances = Math.Clamp(KeepAllowances, 0, 100);
+        LeveSettleMs = Math.Clamp(LeveSettleMs, 100, 2000);
+        LeveBrowserKind = Math.Clamp(LeveBrowserKind, 0, 2);
         MinPercent = Math.Clamp(MinPercent, 0, 99.9f);
         MaxRows = Math.Max(0, MaxRows);
         RequestDelayMs = Math.Clamp(RequestDelayMs, 750, 10000);

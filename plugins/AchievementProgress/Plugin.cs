@@ -36,6 +36,8 @@ public sealed class Plugin : IDalamudPlugin
     internal AchievementCatalog Catalog => catalog.Value;
     internal GameAchievements Game => game;
     internal Levefarmer Levefarmer { get; }
+    internal LeveCatalog Leves => leveCatalog.Value;
+    private readonly Lazy<LeveCatalog> leveCatalog;
     internal ProgressRequestQueue Queue => queue;
     internal bool ScanPending => scanPending;
     internal bool LoggedIn => clientState.IsLoggedIn && playerState.ContentId != 0;
@@ -44,7 +46,7 @@ public sealed class Plugin : IDalamudPlugin
     internal string Status { get; private set; } = "Press Scan to read your achievement progress.";
 
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IFramework framework,
-        IClientState clientState, IPlayerState playerState, IDataManager data, IGameInteropProvider interop, IDtrBar dtrBar, IObjectTable objects, IPluginLog log)
+        IClientState clientState, IPlayerState playerState, IDataManager data, IGameInteropProvider interop, IDtrBar dtrBar, IObjectTable objects, ICondition condition, IChatGui chat, IPluginLog log)
     {
         this.pluginInterface = pluginInterface;
         this.commandManager = commandManager;
@@ -58,7 +60,8 @@ public sealed class Plugin : IDalamudPlugin
         queue.Delay = TimeSpan.FromMilliseconds(Config.RequestDelayMs);
         catalog = new Lazy<AchievementCatalog>(() => new AchievementCatalog(data));
         game = new GameAchievements(interop, log);
-        Levefarmer = new Levefarmer(pluginInterface, data, objects, clientState, log);
+        leveCatalog = new Lazy<LeveCatalog>(() => new LeveCatalog(data));
+        Levefarmer = new Levefarmer(pluginInterface, data, objects, clientState, condition, chat, log, () => leveCatalog.Value);
 
         mainWindow = new MainWindow(this);
         windowSystem.AddWindow(mainWindow);

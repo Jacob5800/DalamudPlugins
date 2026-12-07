@@ -24,15 +24,17 @@ The game's own Achievements window has a Near Completion page, but it shows only
 
 If the status line says the completion list did not load, open the game's Achievements window once and scan again.
 
-## Levefarmer (optional, off by default)
+## Leves and Levefarmer (optional, off by default)
 
-Enable **Levefarmer** in Settings to add a Levefarmer tab. It repeats one item turn-in leve (tradecraft or fieldcraft) for leve achievements: it walks to the levemete, accepts the leve, walks to the client, hands the items over and completes it, until your allowances or items run out (or after a set number of turn-ins).
+Enable **Leves tab and Levefarmer** in Settings to add a **Leves** tab.
 
-Dependencies: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) (walking) and [TextAdvance](https://github.com/NightmareXIV/TextAdvance) (dialogue). Both must be installed and loaded.
+**Browse** lists every leve. Choose Battle, Gathering or Crafting, then a zone, and search by leve, job or item. Each leve shows whether you have completed it, with done/total counts per type and zone, its level, job, the items it needs (and how many you have) and its rewards.
 
-1. Target the levemete and press **Set levemete = target**; target the leve's client and press **Set client = target**. Both must be in the same zone; the farmer does not teleport.
-2. Pick the leve. The list shows how many items each run needs and how many you have.
-3. Press **Start**. Any step that takes too long stops the farmer with a message.
+**Queue** runs crafting and fisher delivery leves you queued from the list. For each leve the farmer teleports to the levemete's zone, mounts for long walks, accepts every queued leve of the same type at that levemete, then delivers each at its client (repeat deliveries included). It keeps going until each leve's run count is reached or your items or allowances run out. You can keep some allowances back, or stop after the current leve.
+
+Battle leves and miner/botanist leves are listed and tracked, but the farmer does not run them.
+
+Dependencies for the farmer: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) (walking) and [TextAdvance](https://github.com/NightmareXIV/TextAdvance) (dialogue). Both must be installed and loaded. While the farmer runs it takes TextAdvance's external control, and gives it back when it stops. Any step that takes too long stops the farmer with a message in chat.
 
 ## How it reads progress
 
