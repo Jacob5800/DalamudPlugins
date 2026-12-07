@@ -1,4 +1,4 @@
-## 0.1.0.3
+## 0.1.0.4
 
-- New Leves tab (enable it in Settings): browse every battle, gathering and crafting leve by zone and see which ones you have completed.
-- The Levefarmer now runs a queue of crafting and fisher leves: it teleports to the levemete, accepts the queued leves, delivers them to their clients and repeats while items and allowances last. Requires vnavmesh and TextAdvance.
+- The Levefarmer now runs battlecraft leves too: it accepts them, starts each at its start point and targets the leve monsters.
+- Choose how it fights under Battle leve combat: BossMod, RotationSolver, or Manual (you or your own setup attack).

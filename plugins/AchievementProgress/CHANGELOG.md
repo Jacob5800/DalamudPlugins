@@ -1,3 +1,8 @@
+## 0.1.0.4
+
+- The Levefarmer now runs battlecraft leves too: it accepts them, starts each at its start point and targets the leve monsters.
+- Choose how it fights under Battle leve combat: BossMod, RotationSolver, or Manual (you or your own setup attack).
+
 ## 0.1.0.3
 
 - New Leves tab (enable it in Settings): browse every battle, gathering and crafting leve by zone and see which ones you have completed.
