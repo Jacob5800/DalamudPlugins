@@ -30,11 +30,17 @@ Enable **Leves tab and Levefarmer** in Settings to add a **Leves** tab.
 
 **Browse** lists every leve. Choose Battle, Gathering or Crafting, then a zone, and search by leve, job or item. Each leve shows whether you have completed it, with done/total counts per type and zone, its level, job, the items it needs (and how many you have) and its rewards.
 
-**Queue** runs crafting and fisher delivery leves you queued from the list. For each leve the farmer teleports to the levemete's zone, mounts for long walks, accepts every queued leve of the same type at that levemete, then delivers each at its client (repeat deliveries included). It keeps going until each leve's run count is reached or your items or allowances run out. You can keep some allowances back, or stop after the current leve.
+**Queue** runs the leves you queued from the list. For each leve the farmer teleports to the levemete's zone, mounts for long walks and accepts every queued leve of the same type at that levemete. It keeps going until each leve's run count is reached or your items or allowances run out. You can keep some allowances back, or stop after the current leve.
 
-Battle leves and miner/botanist leves are listed and tracked, but the farmer does not run them.
+- **Crafting and fisher leves** are delivered at their client, repeat deliveries included.
+- **Battlecraft leves** are started at their start point (normal difficulty). The farmer then targets the leve's monsters and moves into range. If more queued battle leves wait in the same zone, it stays in the field after a leve; otherwise it returns to the levemete. Choose how it fights under **Battle leve combat**:
+  - **BossMod**: activates a BossMod autorotation preset (default `VBM Default`) during the leve.
+  - **RotationSolver**: runs RotationSolver Reborn while the farmer picks the targets.
+  - **Manual**: the farmer does not attack; you, or your own rotation plugin, fight. It can still move to and target the monsters for you.
 
-Dependencies for the farmer: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) (walking) and [TextAdvance](https://github.com/NightmareXIV/TextAdvance) (dialogue). Both must be installed and loaded. While the farmer runs it takes TextAdvance's external control, and gives it back when it stops. Any step that takes too long stops the farmer with a message in chat.
+Grand Company leves and miner/botanist leves are listed and tracked, but the farmer does not run them.
+
+Dependencies for the farmer: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) (walking) and [TextAdvance](https://github.com/NightmareXIV/TextAdvance) (dialogue). Both must be installed and loaded. Battle leves also need [BossMod](https://github.com/awgil/ffxiv_bossmod) or [RotationSolver Reborn](https://github.com/FFXIV-CombatReborn/RotationSolverReborn), unless combat is set to Manual. While the farmer runs it takes TextAdvance's external control, and gives it back when it stops. Any step that takes too long stops the farmer with a message in chat.
 
 ## How it reads progress
 

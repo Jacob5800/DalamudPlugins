@@ -401,7 +401,7 @@ internal sealed class MainWindow : Window
             .ToList();
 
         if (browseKind == LeveKind.Battle)
-            ImGui.TextDisabled("Battle leves are listed and tracked; the farmer does not run them yet.");
+            ImGui.TextDisabled("Battlecraft leves can be queued; set how the farmer fights in the Queue tab. Grand Company leves are tracked only.");
         else if (browseKind == LeveKind.Gathering)
             ImGui.TextDisabled("Fisher leves can be queued. Miner and botanist leves are tracked only; the farmer does not gather.");
 
@@ -447,7 +447,7 @@ internal sealed class MainWindow : Window
             ImGui.TextUnformatted($"{leve.Gil:N0} gil");
             if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{leve.Exp:N0} exp, {leve.AllowanceCost} allowance(s)");
             ImGui.TableNextColumn();
-            if (leve.IsDelivery)
+            if (leve.CanFarm)
             {
                 var queued = Config.LeveQueue.Any(q => q.LeveId == leve.Id);
                 ImGui.BeginDisabled(queued);
@@ -465,9 +465,10 @@ internal sealed class MainWindow : Window
 
     private void DrawLeveQueue(LeveCatalog leves, Levefarmer farmer)
     {
-        ImGui.TextWrapped("The farmer goes through the queue: it teleports to each levemete's zone, accepts every queued leve " +
-                          "of the same type there, then delivers each at its client, and repeats until the runs are done or " +
-                          "items or allowances run out. Runs 0 = as long as you have the items.");
+        ImGui.TextWrapped("The farmer goes through the queue: it teleports to each levemete's zone and accepts every queued leve " +
+                          "of the same type there. Delivery leves are handed in at their client; battle leves are started at " +
+                          "their start point and fought with the combat option below. It repeats until the runs are done or " +
+                          "items or allowances run out. Runs 0 = no limit.");
 
         if (farmer.Running)
         {
@@ -497,6 +498,31 @@ internal sealed class MainWindow : Window
         var settle = Config.LeveSettleMs;
         ImGui.SetNextItemWidth(120);
         if (ImGui.SliderInt("Dialog wait (ms)", ref settle, 100, 2000)) { Config.LeveSettleMs = settle; plugin.SaveSoon(); }
+        var combat = Config.LeveCombatMode;
+        ImGui.SetNextItemWidth(160);
+        if (ImGui.Combo("Battle leve combat", ref combat, Levefarmer.CombatModeNames, Levefarmer.CombatModeNames.Length))
+        {
+            Config.LeveCombatMode = combat;
+            plugin.SaveSoon();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("BossMod: activates a BossMod autorotation preset during the leve.\n" +
+                             "RotationSolver: runs RotationSolver Reborn while the farmer picks targets.\n" +
+                             "Manual: the farmer does not attack; you or your own setup fight.");
+        ImGui.SameLine();
+        if (Config.LeveCombatMode == 0)
+        {
+            var preset = Config.LeveBossModPreset;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.InputText("BossMod preset", ref preset, 64)) { Config.LeveBossModPreset = preset; plugin.SaveSoon(); }
+        }
+        else if (Config.LeveCombatMode == 2)
+        {
+            var moves = Config.LeveManualMoves;
+            if (ImGui.Checkbox("Still move to and target leve monsters", ref moves)) { Config.LeveManualMoves = moves; plugin.SaveSoon(); }
+        }
+        else ImGui.NewLine();
+
         if (ImGui.Button("Clear queue")) { Config.LeveQueue.Clear(); plugin.SaveSoon(); }
         ImGui.SameLine();
         if (ImGui.Button("Reset run counts")) { foreach (var q in Config.LeveQueue) q.Done = 0; plugin.SaveSoon(); }
@@ -525,8 +551,12 @@ internal sealed class MainWindow : Window
             ImGui.TableNextColumn();
             ImGui.TextUnformatted($"{farmer.NpcName(leve.Levemete.NpcId)} ({leve.PlaceName})");
             ImGui.TableNextColumn();
-            var have = LeveCatalog.ItemCount(leve.ItemId);
-            ImGui.TextColored(have >= leve.ItemCount ? Good : Bad, $"{leve.ItemName} {have}/{leve.ItemCount}");
+            if (leve.IsBattle) ImGui.TextDisabled($"battle ({leve.JobName})");
+            else
+            {
+                var have = LeveCatalog.ItemCount(leve.ItemId);
+                ImGui.TextColored(have >= leve.ItemCount ? Good : Bad, $"{leve.ItemName} {have}/{leve.ItemCount}");
+            }
             ImGui.TableNextColumn();
             var runs = entry.Runs;
             ImGui.SetNextItemWidth(80);
