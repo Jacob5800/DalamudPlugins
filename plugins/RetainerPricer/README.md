@@ -2,7 +2,7 @@
 
 Dalamud API 15 plugin for pricing items in the retainer sale window.
 
-Enable **Show Grand Company seal turn-ins** under Settings > Visible tabs to review items at your Expert Delivery officer. Desynthesis buff confirmations automatically expand the plugin window.
+Enable **Show Grand Company seal turn-ins** under Settings > Visible tabs to review items at your Expert Delivery officer. Desynthesis buff confirmations automatically expand the plugin window. The automation banner shows the final result when a run ends.
 
 ## Use
 
