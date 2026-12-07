@@ -33,7 +33,12 @@ Working notes for any coding agent or person working in this repository. They ar
 - At most 4 voyages can be out across submarines and airships combined. Submarines are handled before airships. The game refuses the extra voyage with log message row 6064, which the plugin detects through chat.
 - Pricing reviews run through `PriceReviewReason` / `AddPriceReview` and the "Review pending prices" panel. Market snapshots contain both normal and high-quality listings; `PriceCalculator` filters by the item's quality, and an NQ item priced above the cheapest HQ listing is held for review with an "HQ-based price" option.
 
+
 ## Hand-over log
+
+- Retainer Pricer: verify in game that a collapsed window expands for the desynthesis buff confirmation during automation.
+
+- Retainer Pricer: optional Grand Company Expert Delivery tab awaits an in-game check of item selection and reward confirmation.
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
 - Achievement Progress 0.1.0.5 published: sortable leve browser columns. Release workflow passed; feed and downloaded ZIP show 0.1.0.5, the changelog and positive LastUpdate. Sorting not seen in game.

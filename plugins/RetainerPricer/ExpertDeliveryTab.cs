@@ -1,0 +1,89 @@
+using FFXIVClientStructs.FFXIV.Client.Game;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+
+namespace RetainerPricer;
+
+internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge bridge, PluginConfig config)
+{
+    private string status = "";
+    private int minimumSeals;
+
+    public void Draw(bool busy)
+    {
+        var addon = gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList");
+        if (addon == null || !addon->IsVisible || addon->SelectedTab != 2)
+        {
+            status = "";
+            ImGui.TextWrapped("Speak to your Grand Company personnel officer, open Supply and Provisioning Missions, and select Expert Delivery.");
+            return;
+        }
+        if (addon->SealCountTextNode != null)
+            ImGui.TextUnformatted($"Company seals: {addon->SealCountTextNode->NodeText.ToString()}");
+        ImGui.InputInt("Minimum seals per item", ref minimumSeals);
+        minimumSeals = Math.Max(0, minimumSeals);
+        ImGui.TextWrapped("Inventory items only. Gear sets, Exceptions and Don’t vendor items are protected. Confirm each delivery in the game’s reward window.");
+        var reward = gui.GetAddonByName<AddonGrandCompanySupplyReward>("GrandCompanySupplyReward");
+        if (reward != null && reward->IsVisible)
+        {
+            ImGui.TextUnformatted("Review the reward in the game and choose Deliver or Cancel.");
+            return;
+        }
+        var agent = AgentGrandCompanySupply.Instance();
+        var list = addon->ExpertDeliveryList;
+        if (agent == null || agent->ItemArray == null || agent->NumItems is < 11 or > 1000 || list == null)
+            return;
+        int shown = 0;
+        for (int i = 11; i < agent->NumItems; ++i)
+        {
+            ref var item = ref agent->ItemArray[i];
+            if (item.Inventory is < InventoryType.Inventory1 or > InventoryType.Inventory4 || !item.IsTurnInAvailable || item.SealReward < minimumSeals)
+                continue;
+            uint id = item.ItemId;
+            if (config.ExcludedItemIds.Contains(id) || config.DontVendorItemIds.Contains(id)) continue;
+            string name = item.ItemName.ToString();
+            ImGui.PushID(i);
+            ImGui.BeginDisabled(busy || addon->NumBlockingAddons != 0);
+            if (ImGui.SmallButton("Review"))
+            {
+                if (!bridge.TryReadSavedGearsetItemIds(out var protectedIds, out string error))
+                    status = error;
+                else if (protectedIds.Contains(id))
+                    status = "This item belongs to a saved gear set.";
+                else
+                    status = SelectItem(agent, list, i, name);
+            }
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"{name}  ·  {item.SealReward:N0} seals");
+            ImGui.PopID();
+            ++shown;
+        }
+        if (shown == 0) ImGui.TextUnformatted("No inventory items match these filters.");
+        if (status.Length > 0) ImGui.TextWrapped(status);
+    }
+
+    private static string SelectItem(AgentGrandCompanySupply* agent, AtkComponentList* list, int index, string name)
+    {
+        // The officer can sort or filter the visible rows independently of the inventory array.
+        for (int i = 11; i < agent->NumItems; ++i)
+            if (i != index && agent->ItemArray[i].ItemId == agent->ItemArray[index].ItemId)
+                return "Multiple copies found. Select the intended copy in the officer’s list.";
+        int match = -1;
+        for (int row = 0; row < list->ListLength; ++row)
+        {
+            var label = list->GetItemLabel(row);
+            if (label.Value == null || SeString.Parse(label.Value).TextValue.Trim() != name.Trim()) continue;
+            if (match >= 0) return "Multiple matching rows. Select the item in the officer’s list.";
+            match = row;
+        }
+        if (match < 0 || list->GetItemDisabledState(match))
+            return "This item could not be matched to an available row in the officer’s list.";
+        list->DispatchItemEvent(match, AtkEventType.ListItemClick);
+        return "Review the selected item and seal reward in the game.";
+    }
+}

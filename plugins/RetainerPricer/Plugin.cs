@@ -167,6 +167,7 @@ public sealed class Plugin : IDalamudPlugin
             () => bridge.RetainerAvailabilityError, feedback, sniper, vendor,
             shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, dashboard,
             desynthesis, inventoryMenus.DesynthesizableItemIds, ttCards, jobPurchase);
+        window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config);
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
         if (bridge.LocalAvailabilityError is { } localCompatibilityError)
