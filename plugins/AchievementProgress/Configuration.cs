@@ -26,8 +26,20 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Saved progress per character (content id), then per achievement id.</summary>
     public Dictionary<ulong, Dictionary<uint, ProgressRecord>> Progress { get; set; } = new();
 
+    /// <summary>Shows the Levefarmer tab and allows it to run. Off by default.</summary>
+    public bool LevefarmerEnabled { get; set; }
+    public LeveNpc? LevemeteNpc { get; set; }
+    public LeveNpc? ClientNpc { get; set; }
+    public uint LeveId { get; set; }
+    /// <summary>Text of the levemete menu entry that opens the leve list.</summary>
+    public string LevemeteMenuText { get; set; } = "Tradecraft";
+    /// <summary>0 = until allowances or items run out.</summary>
+    public int StopAfter { get; set; }
+
     public void Normalize()
     {
+        LevemeteMenuText ??= "Tradecraft";
+        StopAfter = Math.Max(0, StopAfter);
         MinPercent = Math.Clamp(MinPercent, 0, 99.9f);
         MaxRows = Math.Max(0, MaxRows);
         RequestDelayMs = Math.Clamp(RequestDelayMs, 750, 10000);
