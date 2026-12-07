@@ -89,7 +89,6 @@ internal sealed unsafe class Levefarmer : IDisposable
     private ICallGateSubscriber<bool>? bmClearActive;
     private ICallGateSubscriber<RsrState, object>? rsrMode;
     private bool combatOn;
-    private bool initiateClicked;
 
     private readonly IDalamudPluginInterface pi;
     private readonly IDataManager data;
@@ -328,7 +327,6 @@ internal sealed unsafe class Levefarmer : IDisposable
         if (battle.Leve is not null)
         {
             current = battle.Leve;
-            initiateClicked = false;
             Status = $"Going to start {current.Name}.";
             TravelTo(current.Client, Step.Initiate);
             return;
@@ -664,7 +662,6 @@ internal sealed unsafe class Levefarmer : IDisposable
             if (Settled("JournalDetail", now) && Throttle("initiate", InteractRetry, now) && detail->InitiateButton != null && detail->InitiateButton->IsEnabled)
             {
                 ClickButton(&detail->AtkUnitBase, detail->InitiateButton);
-                initiateClicked = true;
             }
             return;
         }
