@@ -71,9 +71,25 @@ internal sealed unsafe class Levefarmer : IDisposable
     private static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan InteractRetry = TimeSpan.FromMilliseconds(1000);
     private static readonly TimeSpan RequestWithTextAdvance = TimeSpan.FromMilliseconds(1000);
-    private static readonly string[] TrackedAddons = ["Talk", "SelectYesno", "JournalResult", "Request", "SelectIconString", "SelectString", "GuildLeve", "ContextIconMenu"];
+    private static readonly string[] TrackedAddons = ["Talk", "SelectYesno", "JournalResult", "Request", "SelectIconString", "SelectString", "GuildLeve", "ContextIconMenu", "JournalDetail", "GuildLeveDifficulty"];
 
-    private enum Step { Idle, Decide, Travel, OpenLevemete, PickGenre, Accept, LeaveLevemete, Deliver }
+    private enum Step { Idle, Decide, Travel, OpenLevemete, PickGenre, Accept, LeaveLevemete, Deliver, Initiate, Fight }
+
+    private const uint AddonBattlecraft = 594;
+    private const uint AddonHomePointWarning = 608;
+    private const uint LeveTargetNameplateIcon = 71244;
+    private const uint LeveAreaMapIcon = 60492;
+    private static readonly TimeSpan InitiateTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan FightTimeout = TimeSpan.FromMinutes(25);
+
+    /// <summary>RotationSolver Reborn operating modes used here; Henched runs the rotation and leaves targeting to us.</summary>
+    private enum RsrState : byte { Off = 0, Henched = 5 }
+
+    private ICallGateSubscriber<string, bool>? bmSetActive;
+    private ICallGateSubscriber<bool>? bmClearActive;
+    private ICallGateSubscriber<RsrState, object>? rsrMode;
+    private bool combatOn;
+    private bool initiateClicked;
 
     private readonly IDalamudPluginInterface pi;
     private readonly IDataManager data;
@@ -147,6 +163,9 @@ internal sealed unsafe class Levefarmer : IDisposable
         navPathRunning = pi.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning");
         navPathfinding = pi.GetIpcSubscriber<bool>("vnavmesh.Nav.PathfindInProgress");
         navStop = pi.GetIpcSubscriber<object>("vnavmesh.Path.Stop");
+        bmSetActive = pi.GetIpcSubscriber<string, bool>("BossMod.Presets.SetActive");
+        bmClearActive = pi.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive");
+        rsrMode = pi.GetIpcSubscriber<RsrState, object>("RotationSolverReborn.ChangeOperatingMode");
         taEnable = pi.GetIpcSubscriber<string, TextAdvanceControl, bool>("TextAdvance.EnableExternalControl");
         taDisable = pi.GetIpcSubscriber<string, bool>("TextAdvance.DisableExternalControl");
         taEnabled = pi.GetIpcSubscriber<bool>("TextAdvance.IsEnabled");
@@ -182,17 +201,22 @@ internal sealed unsafe class Levefarmer : IDisposable
     /// <summary>Why this queued leve cannot run now, or null.</summary>
     internal static string? Blocker(LeveInfo leve, QueuedLeve entry)
     {
-        if (!leve.IsDelivery) return "not a delivery leve";
+        if (!leve.CanFarm) return "the farmer cannot run this leve";
         if (entry.Runs > 0 && entry.Done >= entry.Runs) return "runs done";
-        if (LeveCatalog.ItemCount(leve.ItemId) < leve.ItemCount) return $"need {leve.ItemCount}x {leve.ItemName}";
+        if (leve.IsDelivery && LeveCatalog.ItemCount(leve.ItemId) < leve.ItemCount) return $"need {leve.ItemCount}x {leve.ItemName}";
         return null;
     }
+
+    internal static readonly string[] CombatModeNames = ["BossMod", "RotationSolver", "Manual"];
 
     internal string? StartBlocker(Configuration cfg)
     {
         if (!HasVnavmesh) return "vnavmesh is not loaded.";
         if (!HasTextAdvance) return "TextAdvance is not loaded.";
         if (cfg.LeveQueue.Count == 0) return "The queue is empty; add leves from the list.";
+        var hasBattle = cfg.LeveQueue.Any(q => catalog().ById.TryGetValue(q.LeveId, out var l) && l.IsBattle);
+        if (hasBattle && cfg.LeveCombatMode == 0 && !HasPlugin("BossMod") && !HasPlugin("BossModReborn")) return "Combat is set to BossMod, but BossMod is not loaded.";
+        if (hasBattle && cfg.LeveCombatMode == 1 && !HasPlugin("RotationSolver")) return "Combat is set to RotationSolver, but it is not loaded.";
         return null;
     }
 
@@ -217,6 +241,7 @@ internal sealed unsafe class Levefarmer : IDisposable
         if (step == Step.Idle) return;
         StopWalking();
         ReleaseTextAdvance();
+        CombatOff();
         step = Step.Idle;
         current = null;
         Status = reason;
@@ -228,6 +253,7 @@ internal sealed unsafe class Levefarmer : IDisposable
         if (step == Step.Idle) return;
         StopWalking();
         ReleaseTextAdvance();
+        CombatOff();
         step = Step.Idle;
     }
 
@@ -253,14 +279,24 @@ internal sealed unsafe class Levefarmer : IDisposable
         config = cfg;
         if (!cfg.LevefarmerEnabled) { Stop("Levefarmer switched off."); return; }
         if (objects.LocalPlayer is null || condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51]) return;
-        if (condition[ConditionFlag.InCombat]) { Stop("Stopped: you are in combat."); return; }
+        // A started battle leve is a duty: whatever step we were in, fight it out.
+        if (InLeve && step != Step.Fight) Enter(Step.Fight);
+        if (condition[ConditionFlag.InCombat] && step != Step.Fight) { Stop("Stopped: you are in combat outside a leve."); return; }
 
         var now = DateTime.UtcNow;
-        var limit = step switch { Step.Travel => TravelTimeout, Step.Deliver => DeliverTimeout, _ => StepTimeout };
+        var limit = step switch
+        {
+            Step.Travel => TravelTimeout,
+            Step.Deliver => DeliverTimeout,
+            Step.Initiate => InitiateTimeout,
+            Step.Fight => FightTimeout,
+            _ => StepTimeout,
+        };
         if (now - stepStarted > limit) { Stop($"Stopped: '{Describe(step)}' took too long."); return; }
 
         TrackAddons(now);
         if (step == Step.Deliver) HandleClientDialogs(now);
+        HandleBattleDialogs(now);
 
         switch (step)
         {
@@ -271,6 +307,8 @@ internal sealed unsafe class Levefarmer : IDisposable
             case Step.Accept: AcceptBatch(now); break;
             case Step.LeaveLevemete: LeaveLevemete(now); break;
             case Step.Deliver: Deliver(now); break;
+            case Step.Initiate: Initiate(now); break;
+            case Step.Fight: Fight(now); break;
         }
     }
 
@@ -284,7 +322,19 @@ internal sealed unsafe class Levefarmer : IDisposable
             .Where(x => Blocker(x.Leve, x.Entry) is null)
             .ToList();
 
-        var deliver = active.FirstOrDefault(x => LeveCatalog.IsAccepted(x.Leve.Id));
+        var battle = active.Where(x => x.Leve.IsBattle && LeveCatalog.IsAccepted(x.Leve.Id))
+            .OrderBy(x => x.Leve.Client.Territory == clientState.TerritoryType ? 0 : 1)
+            .FirstOrDefault();
+        if (battle.Leve is not null)
+        {
+            current = battle.Leve;
+            initiateClicked = false;
+            Status = $"Going to start {current.Name}.";
+            TravelTo(current.Client, Step.Initiate);
+            return;
+        }
+
+        var deliver = active.FirstOrDefault(x => x.Leve.IsDelivery && LeveCatalog.IsAccepted(x.Leve.Id));
         if (deliver.Leve is not null)
         {
             current = deliver.Leve;
@@ -302,7 +352,7 @@ internal sealed unsafe class Levefarmer : IDisposable
         var first = active[0].Leve;
         batchMete = MeteFor(first);
         batch = active.Select(x => x.Leve)
-            .Where(l => MeteFor(l).NpcId == batchMete.NpcId && l.IsFisher == first.IsFisher)
+            .Where(l => MeteFor(l).NpcId == batchMete.NpcId && Genre(l) == Genre(first))
             .Distinct()
             .ToList();
         current = first;
@@ -334,7 +384,8 @@ internal sealed unsafe class Levefarmer : IDisposable
         var npc = FindNpc(target);
         var goal = npc?.Position ?? target.Position;
         var distance = Vector3.Distance(player.Position, goal);
-        if (distance <= InteractRange)
+        // A battle leve's start point is an area, not an NPC: being near it is enough to initiate.
+        if (distance <= (target.NpcId == 0 ? 15f : InteractRange))
         {
             if (walkIssued) StopWalking();
             if (condition[ConditionFlag.Mounted])
@@ -376,7 +427,7 @@ internal sealed unsafe class Levefarmer : IDisposable
     {
         if (Ready("GuildLeve")) { Enter(Step.Accept); return; }
         if (!Settled("SelectString", now) || !Throttle("genre", Retry, now)) return;
-        var genre = AddonText(current!.IsFisher ? AddonFieldcraft : AddonTradecraft);
+        var genre = AddonText(Genre(current!));
         if (SelectStringContaining(genre)) return;
         if (TryNextLevemete(batch)) { batch.Clear(); Enter(Step.LeaveLevemete); return; }
         Stop($"{NpcName(batchMete.NpcId)} has no '{genre}' entry and no other levemete offers these leves.");
@@ -542,7 +593,7 @@ internal sealed unsafe class Levefarmer : IDisposable
     /// <summary>The NPC standing at this point, if it is loaded; a level row can be shared by look-alike NPCs.</summary>
     private IGameObject? FindNpc(LevePoint point)
     {
-        if (clientState.TerritoryType != point.Territory) return null;
+        if (point.NpcId == 0 || clientState.TerritoryType != point.Territory) return null;
         return objects
             .Where(o => o.BaseId == point.NpcId && o.ObjectKind == ObjectKind.EventNpc && o.IsTargetable)
             .Where(o => Vector3.Distance(o.Position, point.Position) <= NpcSearchRadius)
@@ -583,6 +634,229 @@ internal sealed unsafe class Levefarmer : IDisposable
             externalControl = false;
             log.Warning(ex, "[Levefarmer] TextAdvance external control unavailable; using its own settings.");
         }
+    }
+
+    private static uint Genre(LeveInfo leve) => leve.IsBattle ? AddonBattlecraft : leve.IsFisher ? AddonFieldcraft : AddonTradecraft;
+
+    // ---- Battle leves -------------------------------------------------------------------------------------------
+
+    private bool InLeve => condition[ConditionFlag.BoundByDuty] && current is { IsBattle: true };
+
+    /// <summary>At the start point: open the leve in the journal, press Initiate and take normal difficulty.</summary>
+    private void Initiate(DateTime now)
+    {
+        var leve = current!;
+        if (!LeveCatalog.IsAccepted(leve.Id)) { Enter(Step.Decide); return; }
+
+        if (Ready("GuildLeveDifficulty"))
+        {
+            if (Settled("GuildLeveDifficulty", now) && Throttle("difficulty", InteractRetry, now))
+            {
+                var addon = Addon("GuildLeveDifficulty");
+                ClickButton(addon, addon->GetComponentButtonById(7));
+            }
+            return;
+        }
+
+        if (Ready("JournalDetail"))
+        {
+            var detail = (AddonJournalDetail*)Addon("JournalDetail");
+            if (Settled("JournalDetail", now) && Throttle("initiate", InteractRetry, now) && detail->InitiateButton != null && detail->InitiateButton->IsEnabled)
+            {
+                ClickButton(&detail->AtkUnitBase, detail->InitiateButton);
+                initiateClicked = true;
+            }
+            return;
+        }
+
+        if (Occupied() || condition[ConditionFlag.Casting] || !Throttle("journal", TimeSpan.FromSeconds(3), now)) return;
+        if (condition[ConditionFlag.Mounted]) { ActionManager.Instance()->UseAction(ActionType.GeneralAction, 23); return; }
+        Status = $"Starting {leve.Name}.";
+        AgentQuestJournal.Instance()->OpenForQuest(leve.Id, 2);
+    }
+
+    /// <summary>
+    /// Inside a started leve: target the nearest leve monster (the ones with the leve nameplate marker), move into
+    /// range and let the chosen combat plugin attack. Without targets, walk to the leve's area markers on the map.
+    /// The leve is over when the duty ends.
+    /// </summary>
+    private void Fight(DateTime now)
+    {
+        var leve = current;
+        if (!condition[ConditionFlag.BoundByDuty])
+        {
+            CombatOff();
+            StopWalking();
+            if (leve is not null && !LeveCatalog.IsAccepted(leve.Id))
+            {
+                Completed++;
+                if (config.LeveQueue.FirstOrDefault(q => q.LeveId == leve.Id) is { } entry) entry.Done++;
+                config.LeveCompletions++;
+                Status = $"Finished {leve.Name} ({Completed} this run).";
+                log.Information($"[Levefarmer] Finished battle leve {leve.Name}");
+            }
+            if (!Occupied()) Enter(Step.Decide);
+            return;
+        }
+
+        Status = $"Fighting: {leve?.Name ?? "leve"}.";
+        CombatOn();
+        if (Occupied() || condition[ConditionFlag.Casting]) return;
+
+        var player = objects.LocalPlayer!;
+        if (config.LeveCombatMode == 2 && !config.LeveManualMoves) return;
+
+        var target = PickLeveTarget(player);
+        if (target is null)
+        {
+            var marker = NearestLeveMarker(player.Position);
+            if (marker is { } spot && Vector3.Distance(Flat(player.Position), Flat(spot)) > 20 && !(navPathRunning.InvokeFunc() || navPathfinding.InvokeFunc()) && Throttle("toArea", TimeSpan.FromSeconds(2), now))
+            {
+                Status = "Looking for leve targets.";
+                navMoveTo.InvokeFunc(spot, false);
+            }
+            return;
+        }
+
+        var role = player.ClassJob.ValueNullable?.Role ?? 0;
+        var range = role is 1 or 2 ? 3f : 20f;
+        var distance = Vector3.Distance(player.Position, target.Position);
+        if (distance <= range && MathF.Abs(player.Position.Y - target.Position.Y) < 10)
+        {
+            if (navPathRunning.InvokeFunc()) StopWalking();
+            if (condition[ConditionFlag.Mounted])
+            {
+                if (Throttle("dismount", InteractRetry, now)) ActionManager.Instance()->UseAction(ActionType.GeneralAction, 23);
+                return;
+            }
+            if (TargetSystem.Instance()->Target != (GameObjectStruct*)target.Address)
+                TargetSystem.Instance()->Target = (GameObjectStruct*)target.Address;
+            return;
+        }
+
+        if (Throttle("chase", InteractRetry, now))
+        {
+            if (config.LeveUseMount && distance > 50 && !condition[ConditionFlag.Mounted] && !condition[ConditionFlag.InCombat]
+                && ActionManager.Instance()->GetActionStatus(ActionType.GeneralAction, 9) == 0)
+            {
+                ActionManager.Instance()->UseAction(ActionType.GeneralAction, 9);
+                return;
+            }
+            navMoveTo.InvokeFunc(target.Position, false);
+        }
+    }
+
+    private IBattleNpc? PickLeveTarget(IGameObject player)
+    {
+        IBattleNpc? best = null;
+        var bestScore = float.MaxValue;
+        foreach (var o in objects)
+        {
+            if (o is not IBattleNpc npc || npc.IsDead || !npc.IsTargetable) continue;
+            if (((GameObjectStruct*)npc.Address)->NamePlateIconId != LeveTargetNameplateIcon) continue;
+            // Monsters already attacking us come first.
+            var score = Vector3.Distance(player.Position, npc.Position) - (npc.TargetObjectId == player.GameObjectId ? 1000 : 0);
+            if (score < bestScore) { bestScore = score; best = npc; }
+        }
+        return best;
+    }
+
+    private static Vector3? NearestLeveMarker(Vector3 from)
+    {
+        Vector3? best = null;
+        var bestDistance = float.MaxValue;
+        foreach (var marker in AgentHUD.Instance()->MapMarkers)
+        {
+            if (marker.IconId != LeveAreaMapIcon) continue;
+            var position = marker.Position;
+            var d = Vector3.Distance(Flat(from), Flat(position));
+            if (d < bestDistance) { bestDistance = d; best = position; }
+        }
+        return best;
+    }
+
+    private static Vector3 Flat(Vector3 v) => new(v.X, 0, v.Z);
+
+    /// <summary>
+    /// "Return to the levemete?" after a leve: stay in the field (No) while another accepted queued battle leve
+    /// starts in this zone, otherwise go back (Yes). The home-point warning before a leve is confirmed.
+    /// </summary>
+    private void HandleBattleDialogs(DateTime now)
+    {
+        if (!Settled("SelectYesno", now) || !Throttle("battleYesno", Retry, now)) return;
+        var text = YesnoText();
+        if (text.Length == 0) return;
+
+        var homeWarning = AddonText(AddonHomePointWarning);
+        if (homeWarning.Length > 0 && text.StartsWith(homeWarning[..Math.Min(30, homeWarning.Length)], StringComparison.Ordinal))
+        {
+            Callback("SelectYesno", 0);
+            return;
+        }
+
+        if (!IsReturnPrompt(text)) return;
+        var cat = catalog();
+        var moreHere = config.LeveQueue.Any(q => q.LeveId != current?.Id && cat.ById.TryGetValue(q.LeveId, out var l) && l.IsBattle
+                                                 && LeveCatalog.IsAccepted(l.Id) && l.Client.Territory == clientState.TerritoryType);
+        Callback("SelectYesno", moreHere ? 1 : 0);
+    }
+
+    private bool IsReturnPrompt(string text)
+    {
+        foreach (var row in new uint[] { 0, 1 })
+        {
+            var prompt = SheetText("leve/LeveDirector", row);
+            var head = prompt.Split('?')[0];
+            if (head.Length > 6 && text.StartsWith(head[..Math.Min(12, head.Length)], StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private static string YesnoText()
+    {
+        var addon = (AddonSelectYesno*)Addon("SelectYesno");
+        return addon == null || addon->PromptText == null ? string.Empty : addon->PromptText->NodeText.ToString();
+    }
+
+    private void CombatOn()
+    {
+        if (combatOn) return;
+        combatOn = true;
+        try
+        {
+            switch (config.LeveCombatMode)
+            {
+                case 0: bmSetActive?.InvokeFunc(string.IsNullOrWhiteSpace(config.LeveBossModPreset) ? "VBM Default" : config.LeveBossModPreset); break;
+                case 1: rsrMode?.InvokeAction(RsrState.Henched); break;
+            }
+        }
+        catch (Exception ex) { log.Warning(ex, "[Levefarmer] Could not switch the combat plugin on."); }
+    }
+
+    private void CombatOff()
+    {
+        if (!combatOn) return;
+        combatOn = false;
+        try
+        {
+            switch (config.LeveCombatMode)
+            {
+                case 0: bmClearActive?.InvokeFunc(); break;
+                case 1: rsrMode?.InvokeAction(RsrState.Off); break;
+            }
+        }
+        catch (Exception ex) { log.Debug(ex, "Combat plugin release failed."); }
+    }
+
+    /// <summary>Presses a window button through the event it already listens for.</summary>
+    private static void ClickButton(AtkUnitBase* addon, AtkComponentButton* button)
+    {
+        if (addon == null || button == null || !button->IsEnabled) return;
+        var node = button->AtkComponentBase.OwnerNode;
+        if (node == null) return;
+        var evt = node->AtkResNode.AtkEventManager.Event;
+        if (evt == null) return;
+        addon->ReceiveEvent(evt->State.EventType, (int)evt->Param, evt);
     }
 
     private void ReleaseTextAdvance()
@@ -665,11 +939,14 @@ internal sealed unsafe class Levefarmer : IDisposable
     private string AddonText(uint row) =>
         data.GetExcelSheet<Lumina.Excel.Sheets.Addon>().GetRowOrDefault(row)?.Text.ExtractText() ?? string.Empty;
 
-    private string ClientText(uint row)
+    private string ClientText(uint row) => SheetText("leve/CraftLeveClient", row);
+
+    /// <summary>Column 1 of a quest-text sheet: the dialog text in the client's own language.</summary>
+    private string SheetText(string sheetName, uint row)
     {
         try
         {
-            var sheet = data.Excel.GetSheet<RawRow>(null, "leve/CraftLeveClient");
+            var sheet = data.Excel.GetSheet<RawRow>(null, sheetName);
             return sheet.GetRowOrDefault(row)?.ReadStringColumn(1).ExtractText() ?? string.Empty;
         }
         catch { return string.Empty; }
@@ -690,6 +967,8 @@ internal sealed unsafe class Levefarmer : IDisposable
         Step.Accept => "accepting leves",
         Step.LeaveLevemete => "closing the leve list",
         Step.Deliver => "delivering",
+        Step.Initiate => "starting the leve",
+        Step.Fight => "the leve",
         _ => s.ToString(),
     };
 

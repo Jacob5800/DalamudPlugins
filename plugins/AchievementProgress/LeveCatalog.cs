@@ -34,7 +34,12 @@ internal sealed record LeveInfo(
     int AllowanceCost)
 {
     /// <summary>Item delivery leves (Disciples of the Hand and Fisher) are the ones the farmer can run.</summary>
-    public bool IsDelivery => ItemId != 0 && Levemetes.Count > 0 && Client.IsSet;
+    public bool IsDelivery => Kind != LeveKind.Battle && ItemId != 0 && Levemetes.Count > 0 && Client.IsSet;
+
+    /// <summary>Battlecraft leves (not Grand Company ones); for these <see cref="Client"/> is the start point in the field.</summary>
+    public bool IsBattle { get; init; }
+
+    public bool CanFarm => IsDelivery || IsBattle;
     public LevePoint Levemete => Levemetes.Count > 0 ? Levemetes[0] : default;
     public bool IsFisher => Category == LeveCatalog.FisherCategory;
 }
@@ -90,6 +95,23 @@ internal sealed class LeveCatalog
                 itemName = craft.Item[0].ValueNullable?.Name.ExtractText() ?? $"Item {itemId}";
                 itemCount = Math.Max(1, (int)craft.ItemCount[0]);
                 deliveries = craft.Repeats + 1;
+            }
+
+            // Battlecraft leves: LevelLevemete is the levemete itself and LevelStart where the leve begins.
+            // Delivery leves: LevelLevemete is the client, and the issuer is looked up among the levemetes.
+            if (kind == LeveKind.Battle)
+            {
+                var mete = Point(row.LevelLevemete.ValueNullable);
+                var start = Point(row.LevelStart.ValueNullable);
+                var isBattlecraft = row.LeveAssignmentType.RowId == 1 && mete.IsSet && start.Territory != 0;
+                list.Add(new LeveInfo(row.RowId, row.Name.ExtractText(), kind, category,
+                    row.ClassJobCategory.ValueNullable?.Name.ExtractText() ?? string.Empty, row.ClassJobLevel,
+                    row.PlaceNameIssued.RowId, row.PlaceNameIssued.ValueNullable?.Name.ExtractText() ?? string.Empty,
+                    mete.IsSet ? [mete] : [], start with { NpcId = 0 }, 0, string.Empty, 0, 0, row.GilReward, row.ExpReward, row.AllowanceCost)
+                {
+                    IsBattle = isBattlecraft,
+                });
+                continue;
             }
 
             var client = Point(row.LevelLevemete.ValueNullable);

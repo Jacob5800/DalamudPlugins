@@ -35,6 +35,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>How long a dialog must be open before the farmer answers it.</summary>
     public int LeveSettleMs { get; set; } = 300;
     public bool LeveUseMount { get; set; } = true;
+    /// <summary>Battle leves: 0 = BossMod, 1 = RotationSolver, 2 = Manual (you or your own setup attack).</summary>
+    public int LeveCombatMode { get; set; }
+    public string LeveBossModPreset { get; set; } = "VBM Default";
+    /// <summary>Manual combat: still move to and target the leve's monsters.</summary>
+    public bool LeveManualMoves { get; set; } = true;
     /// <summary>Leves the farmer has completed, all runs together.</summary>
     public int LeveCompletions { get; set; }
     public int LeveBrowserKind { get; set; } = (int)LeveKind.Crafting;
@@ -48,6 +53,8 @@ public sealed class Configuration : IPluginConfiguration
         KeepAllowances = Math.Clamp(KeepAllowances, 0, 100);
         LeveSettleMs = Math.Clamp(LeveSettleMs, 100, 2000);
         LeveBrowserKind = Math.Clamp(LeveBrowserKind, 0, 2);
+        LeveCombatMode = Math.Clamp(LeveCombatMode, 0, 2);
+        LeveBossModPreset ??= "VBM Default";
         MinPercent = Math.Clamp(MinPercent, 0, 99.9f);
         MaxRows = Math.Max(0, MaxRows);
         RequestDelayMs = Math.Clamp(RequestDelayMs, 750, 10000);
