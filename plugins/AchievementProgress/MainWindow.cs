@@ -330,6 +330,28 @@ internal sealed class MainWindow : Window
     private static readonly Vector4 Bad = new(1, 0.45f, 0.45f, 1);
     private static readonly string[] KindNames = ["Battle", "Gathering", "Crafting"];
     private string leveSearch = string.Empty;
+    private int leveSortColumn = 1;
+    private bool leveSortDescending;
+
+    /// <summary>Orders the leve list by the clicked column; ties keep level, then name order.</summary>
+    private List<LeveInfo> SortLeves(List<LeveInfo> rows)
+    {
+        IOrderedEnumerable<LeveInfo> ordered = leveSortColumn switch
+        {
+            0 => Order(rows, l => LeveCatalog.IsCompleted(l.Id) ? 1 : 0),
+            2 => Order(rows, l => l.Name),
+            3 => Order(rows, l => l.JobName),
+            4 => Order(rows, l => l.PlaceName),
+            5 => Order(rows, l => l.ItemId == 0 ? -1 : LeveCatalog.ItemCount(l.ItemId) >= l.ItemCount ? 1 : 0),
+            6 => Order(rows, l => l.Gil),
+            -1 => rows.OrderBy(l => 0),
+            _ => Order(rows, l => l.Level),
+        };
+        return ordered.ThenBy(l => l.Level).ThenBy(l => l.Name).ToList();
+    }
+
+    private IOrderedEnumerable<LeveInfo> Order<TKey>(IEnumerable<LeveInfo> rows, Func<LeveInfo, TKey> key) =>
+        leveSortDescending ? rows.OrderByDescending(key) : rows.OrderBy(key);
 
     private void DrawLeves()
     {
@@ -406,18 +428,28 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled("Fisher leves can be queued. Miner and botanist leves are tracked only; the farmer does not gather.");
 
         const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY |
-                                      ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+                                      ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp |
+                                      ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate;
         if (!ImGui.BeginTable("##leves", 8, flags, new Vector2(0, ImGui.GetContentRegionAvail().Y))) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Done", ImGuiTableColumnFlags.WidthFixed, 40);
-        ImGui.TableSetupColumn("Lv", ImGuiTableColumnFlags.WidthFixed, 30);
+        ImGui.TableSetupColumn("Lv", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort, 30);
         ImGui.TableSetupColumn("Leve", ImGuiTableColumnFlags.WidthStretch, 3);
         ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthStretch, 1.2f);
         ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthStretch, 1.5f);
         ImGui.TableSetupColumn("Items (have/need)", ImGuiTableColumnFlags.WidthStretch, 2.2f);
-        ImGui.TableSetupColumn("Reward", ImGuiTableColumnFlags.WidthStretch, 1.2f);
-        ImGui.TableSetupColumn("##q", ImGuiTableColumnFlags.WidthFixed, 70);
+        ImGui.TableSetupColumn("Reward", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.PreferSortDescending, 1.2f);
+        ImGui.TableSetupColumn("##q", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, 70);
         ImGui.TableHeadersRow();
+
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.SpecsDirty)
+        {
+            leveSortColumn = specs.SpecsCount > 0 ? specs.Specs.ColumnIndex : -1;
+            leveSortDescending = specs.SpecsCount > 0 && specs.Specs.SortDirection == ImGuiSortDirection.Descending;
+            specs.SpecsDirty = false;
+        }
+        rows = SortLeves(rows);
 
         foreach (var leve in rows)
         {
