@@ -208,7 +208,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerVentureButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
-        expertDelivery = new ExpertDeliveryAuto(gameGui, bridge, config, log);
+        expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save);
         this.keys = keyState;
         pluginInterface.UiBuilder.Draw += DrawExpertDelivery;
         pluginInterface.UiBuilder.Draw += itemPriceTooltip.Draw;

@@ -150,6 +150,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowExpertDelivery { get; set; }
     // The hand-in checkbox beside the officer's Expert Delivery list; it always starts unticked.
     public bool ShowExpertDeliveryCheckbox { get; set; } = true;
+    // Answer Yes when the game asks to confirm trading a high-quality item during Expert Delivery hand-ins.
+    public bool ExpertDeliveryConfirmHq { get; set; }
     public bool ShowSubmarines { get; set; }
     public bool SubmarineTravel { get; set; }
     public bool IncludeAirships { get; set; }
