@@ -66,6 +66,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public int Version { get; set; } = 20;
     // Sales recorded twice before 0.5.4.67 are removed once.
     public bool SalesDuplicatesCleaned { get; set; }
+    // Sales detected from this moment can be "pending" until Sale History confirms them; older ones stay counted.
+    public DateTimeOffset? SalesConfirmationSince { get; set; }
     public bool AskBeforeSplittingLargeStacks { get; set; } = true;
     public bool AutoPriceNewListings { get; set; } = true;
     public bool OpenWithRetainer { get; set; } = true;

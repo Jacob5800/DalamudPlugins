@@ -109,6 +109,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             catch (Exception ex) { log.Warning(ex, "Duplicate sales were left in place because the settings backup failed."); }
         }
+        if (config.SalesConfirmationSince is null) { config.SalesConfirmationSince = DateTimeOffset.UtcNow; migrateConfig = true; }
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;
         if (SettingsProfiles.Initialize(config) || migrateConfig) pluginInterface.SavePluginConfig(config);
@@ -140,7 +141,7 @@ public sealed class Plugin : IDalamudPlugin
         var itemIdsByName = itemChoices.GroupBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Min(item => item.ItemId), StringComparer.OrdinalIgnoreCase);
         retainerHistory = new RetainerHistoryImport(addons, log, controller,
-            name => itemIdsByName.TryGetValue(name, out var id) ? id : null);
+            name => itemIdsByName.TryGetValue(name, out var id) ? id : null, interop);
         this.marketBoard = marketBoard;
         marketBoard.HistoryReceived += OnSaleHistory;
         universalis.DiagnosticLog = message => statusHistory.Add("Universalis", message);
