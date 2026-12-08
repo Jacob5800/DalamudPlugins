@@ -596,43 +596,57 @@ internal sealed class MainWindow : Window
         DrawPriceReviewPanel();
         if (ImGui.BeginTabBar("##pricingTabs"))
         {
-            if (ImGui.BeginTabItem("Price lookup", openPriceLookupTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
-            if (config.ShowUndercuts && ImGui.BeginTabItem("Listings dashboard")) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
-            if (config.ShowSales && ImGui.BeginTabItem("Sales")) { DrawTabContents(nameof(DrawSales), DrawSales); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Existing listings")) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Universalis lookup")) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
-            if (config.ShowSniper && BeginColoredTab("Sniper", new Vector4(.46f,.26f,.68f,1))) { DrawTabContents(nameof(DrawSniper), DrawSniper); ImGui.EndTabItem(); }
-            if (config.ShowSniper && BeginColoredTab("Sniper results", new Vector4(.46f,.26f,.68f,1), openSniperResultsTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+            if (ImGui.BeginTabItem("Price lookup", RestoreFlag(nameof(DrawManualLookup), openPriceLookupTab))) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
+            if (config.ShowUndercuts && ImGui.BeginTabItem("Listings dashboard", RestoreFlag(nameof(DrawListingsDashboard)))) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
+            if (config.ShowSales && ImGui.BeginTabItem("Sales", RestoreFlag(nameof(DrawSales)))) { DrawTabContents(nameof(DrawSales), DrawSales); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Existing listings", RestoreFlag(nameof(DrawExisting)))) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Universalis lookup", RestoreFlag(nameof(DrawUniversalisLookup)))) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
+            if (config.ShowSniper && BeginColoredTab("Sniper", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawSniper)))) { DrawTabContents(nameof(DrawSniper), DrawSniper); ImGui.EndTabItem(); }
+            if (config.ShowSniper && BeginColoredTab("Sniper results", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawSniperResults), openSniperResultsTab)))
             { openSniperResultsTab = false; DrawTabContents(nameof(DrawSniperResults), DrawSniperResults); ImGui.EndTabItem(); }
-            if (config.ShowSniper && BeginColoredTab("Buy list", new Vector4(.46f,.26f,.68f,1), openBuyListTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { openBuyListTab = false; DrawTabContents(nameof(DrawBuyList), DrawBuyList); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Exceptions")) { DrawTabContents(nameof(DrawExceptions), DrawExceptions); ImGui.EndTabItem(); }
+            if (config.ShowSniper && BeginColoredTab("Buy list", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawBuyList), openBuyListTab))) { openBuyListTab = false; DrawTabContents(nameof(DrawBuyList), DrawBuyList); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Exceptions", RestoreFlag(nameof(DrawExceptions)))) { DrawTabContents(nameof(DrawExceptions), DrawExceptions); ImGui.EndTabItem(); }
             if (config.StrifeMatchPricing)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
-                var strifeTab = ImGui.BeginTabItem("Strife");
+                var strifeTab = ImGui.BeginTabItem("Strife", RestoreFlag(nameof(DrawStrife)));
                 ImGui.PopStyleColor();
                 if (strifeTab) { DrawTabContents(nameof(DrawStrife), DrawStrife); ImGui.EndTabItem(); }
             }
-            if (config.ShowDontMarket && ImGui.BeginTabItem("Don't market")) { DrawTabContents(nameof(DrawDontMarket), DrawDontMarket); ImGui.EndTabItem(); }
-            if (config.ShowDontReprice && ImGui.BeginTabItem("Don't reprice")) { DrawTabContents(nameof(DrawNoReprice), DrawNoReprice); ImGui.EndTabItem(); }
-            if (config.ShowBatchSelling && ImGui.BeginTabItem("Batch selling")) { DrawTabContents(nameof(DrawBatchSelling), DrawBatchSelling); ImGui.EndTabItem(); }
-            if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
-            if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell")) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
-            if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
-            if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
-            if (config.ShowExpertDelivery && ExpertDelivery is { } delivery && ImGui.BeginTabItem("Grand Company")) { DrawTabContents("ExpertDelivery", () => delivery.Draw(UiBusy)); ImGui.EndTabItem(); }
-            if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines")) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
-            if (config.ShowDebugStatus && ImGui.BeginTabItem("Status")) { DrawTabContents(nameof(DrawStatusHistory), DrawStatusHistory); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Profiles")) { DrawTabContents(nameof(DrawProfiles), DrawProfiles); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Settings")) { DrawTabContents(nameof(DrawSettings), DrawSettings); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("?")) { DrawTabContents(nameof(DrawHelp), DrawHelp); ImGui.EndTabItem(); }
+            if (config.ShowDontMarket && ImGui.BeginTabItem("Don't market", RestoreFlag(nameof(DrawDontMarket)))) { DrawTabContents(nameof(DrawDontMarket), DrawDontMarket); ImGui.EndTabItem(); }
+            if (config.ShowDontReprice && ImGui.BeginTabItem("Don't reprice", RestoreFlag(nameof(DrawNoReprice)))) { DrawTabContents(nameof(DrawNoReprice), DrawNoReprice); ImGui.EndTabItem(); }
+            if (config.ShowBatchSelling && ImGui.BeginTabItem("Batch selling", RestoreFlag(nameof(DrawBatchSelling)))) { DrawTabContents(nameof(DrawBatchSelling), DrawBatchSelling); ImGui.EndTabItem(); }
+            if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1), RestoreFlag(nameof(DrawDesynthesis)))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
+            if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell", RestoreFlag(nameof(DrawAutoVendor)))) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
+            if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1), RestoreFlag(nameof(DrawAutomation)))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
+            if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1), RestoreFlag(nameof(DrawVentures)))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
+            if (config.ShowExpertDelivery && ExpertDelivery is { } delivery && ImGui.BeginTabItem("Grand Company", RestoreFlag("ExpertDelivery"))) { DrawTabContents("ExpertDelivery", () => delivery.Draw(UiBusy)); ImGui.EndTabItem(); }
+            if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines", RestoreFlag(nameof(DrawSubmarines)))) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
+            if (config.ShowDebugStatus && ImGui.BeginTabItem("Status", RestoreFlag(nameof(DrawStatusHistory)))) { DrawTabContents(nameof(DrawStatusHistory), DrawStatusHistory); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Profiles", RestoreFlag(nameof(DrawProfiles)))) { DrawTabContents(nameof(DrawProfiles), DrawProfiles); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Settings", RestoreFlag(nameof(DrawSettings)))) { DrawTabContents(nameof(DrawSettings), DrawSettings); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("?", RestoreFlag(nameof(DrawHelp)))) { DrawTabContents(nameof(DrawHelp), DrawHelp); ImGui.EndTabItem(); }
             ImGui.EndTabBar();
+            restoreLastTab = false;
         }
 
     }
 
-    private static void DrawTabContents(string id, Action draw)
+    private bool restoreLastTab = true;
+
+    private ImGuiTabItemFlags RestoreFlag(string id, bool forced = false)
     {
+        if (forced) { restoreLastTab = false; return ImGuiTabItemFlags.SetSelected; }
+        return restoreLastTab && id == config.LastOpenTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+    }
+
+    private void DrawTabContents(string id, Action draw)
+    {
+        if (!restoreLastTab && config.LastOpenTab != id)
+        {
+            config.LastOpenTab = id;
+            save();
+        }
         var flags = id is nameof(DrawSettings) or nameof(DrawHelp)
             ? ImGuiWindowFlags.AlwaysVerticalScrollbar
             : ImGuiWindowFlags.None;
@@ -2011,6 +2025,7 @@ internal sealed class MainWindow : Window
     // Last login, or when the plugin loaded if you were already logged in.
     public DateTimeOffset SessionStartedAt { get; set; } = DateTimeOffset.Now;
     private string salesFilter = string.Empty;
+    private string dashboardFilter = string.Empty;
     private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time", "This session"];
 
     private void DrawSales()
@@ -2107,15 +2122,29 @@ internal sealed class MainWindow : Window
                 ImGui.TextUnformatted($"{shown.Count:N0} sale(s), {shown.Sum(sale => (long)sale.Quantity):N0} unit(s), {shown.Sum(sale => (long)sale.NetGil):N0} gil after tax ({SalesPeriods[salesPeriod].ToLowerInvariant()}).");
             }
             RetainerSaleRecord? delete = null;
-            if (ImGui.BeginTable("SalesList", 8, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 320)))
+            if (ImGui.BeginTable("SalesList", 8, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable, new Vector2(0, 320)))
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("Detected"); ImGui.TableSetupColumn("Retainer"); ImGui.TableSetupColumn("Item");
-                ImGui.TableSetupColumn("Qty"); ImGui.TableSetupColumn("Unit price"); ImGui.TableSetupColumn("Gil");
-                ImGui.TableSetupColumn("Buyer"); ImGui.TableSetupColumn("");
+                ImGui.TableSetupColumn("Sold", ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.PreferSortDescending); ImGui.TableSetupColumn("Retainer"); ImGui.TableSetupColumn("Item");
+                ImGui.TableSetupColumn("Quantity"); ImGui.TableSetupColumn("Unit price"); ImGui.TableSetupColumn("Gil after tax");
+                ImGui.TableSetupColumn("Buyer"); ImGui.TableSetupColumn("", ImGuiTableColumnFlags.NoSort);
                 ImGui.TableHeadersRow();
+                var specs = ImGui.TableGetSortSpecs();
+                var column = specs.SpecsCount > 0 ? specs.Specs.ColumnIndex : 0;
+                var descending = specs.SpecsCount == 0 || specs.Specs.SortDirection == ImGuiSortDirection.Descending;
+                Func<RetainerSaleRecord, IComparable> key = column switch
+                {
+                    1 => sale => sale.RetainerName,
+                    2 => sale => ItemName(sale.ItemId),
+                    3 => sale => sale.Quantity,
+                    4 => sale => sale.UnitPrice,
+                    5 => sale => sale.NetGil,
+                    6 => sale => sale.Buyer ?? "",
+                    _ => sale => sale.SoldAt ?? sale.DetectedAt,
+                };
+                var orderedSales = descending ? shown.OrderByDescending(key) : shown.OrderBy(key);
                 var index = 0;
-                foreach (var sale in shown.OrderByDescending(sale => sale.SoldAt ?? sale.DetectedAt))
+                foreach (var sale in orderedSales)
                 {
                     var name = ItemName(sale.ItemId);
                     ImGui.TableNextRow();
@@ -2166,17 +2195,37 @@ internal sealed class MainWindow : Window
         if (ImGui.Button("Review undercuts")) dashboard.RequestReview();
         ImGui.EndDisabled();
         ImGui.TextWrapped(dashboard.Status);
-        if (!ImGui.BeginTable("##listingDashboard", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable)) return;
+        ImGui.SetNextItemWidth(260);
+        ImGui.InputTextWithHint("##dashboardFilter", "Search by item or retainer", ref dashboardFilter, 64);
+        if (!ImGui.BeginTable("##listingDashboard", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable | ImGuiTableFlags.Sortable | ImGuiTableFlags.SortTristate)) return;
         foreach (var column in new[] { "Retainer", "Item", "Quantity", "Unit price", "Cheaper competitor", "Snapshot" }) ImGui.TableSetupColumn(column);
         ImGui.TableHeadersRow();
+        var term = dashboardFilter.Trim();
         var rows = from snapshot in config.UniversalisRetainerListings.Values
                    where snapshot.WorldId == world.WorldId
                    from listing in snapshot.Listings
+                   where term.Length == 0 || snapshot.RetainerName.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                       || ItemName(listing.ItemId).Contains(term, StringComparison.CurrentCultureIgnoreCase)
                    let match = dashboard.Rows.FirstOrDefault(row => row.RetainerId == snapshot.RetainerId &&
                        row.Listing.ItemId == listing.ItemId && row.Listing.IsHq == listing.IsHq &&
                        row.Listing.Price == listing.Price && row.SnapshotAt == snapshot.RefreshedAt)
                    orderby (match != null) descending, snapshot.RetainerName, listing.ItemId
                    select (snapshot, listing, match);
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.SpecsCount > 0)
+        {
+            var sortColumn = specs.Specs.ColumnIndex;
+            IComparable Key((RetainerListingCache snapshot, RetainerListingCacheEntry listing, UndercutRow? match) r) => sortColumn switch
+            {
+                0 => r.snapshot.RetainerName,
+                1 => ItemName(r.listing.ItemId),
+                2 => r.listing.Quantity,
+                3 => r.listing.Price,
+                4 => r.match is null ? uint.MaxValue : r.match.LowestPrice,
+                _ => r.snapshot.RefreshedAt,
+            };
+            rows = specs.Specs.SortDirection == ImGuiSortDirection.Descending ? rows.OrderByDescending(Key) : rows.OrderBy(Key);
+        }
         foreach (var (snapshot, listing, match) in rows)
         {
             ImGui.TableNextRow();
@@ -3663,7 +3712,7 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled("Grab the chocobo saddlebag to include its items in the picker, or search the full item list.");
 
         ImGui.SetNextItemWidth(360);
-        ImGui.InputText("Filter item names", ref exceptionSearch, 128);
+        ImGui.InputText("Search item names", ref exceptionSearch, 128);
         if (!StringComparer.CurrentCultureIgnoreCase.Equals(exceptionSearch, exceptionSearchCache))
             exceptionSelection = null;
         RefreshMatches(exceptionSearch, ref exceptionSearchCache, ref exceptionMatches);
@@ -3683,12 +3732,12 @@ internal sealed class MainWindow : Window
             ? $"{selected.Name}  ·  #{selected.ItemId}"
             : "Select an inventory, saddlebag, or matching item...";
         ImGui.SetNextItemWidth(420);
-        if (ImGui.BeginCombo("Item to exclude", preview))
+        if (ImGui.BeginCombo("Item to add", preview))
         {
             if (pickerItems.Count == 0)
                 ImGui.TextDisabled(exceptionSearch.Trim().Length < 2
                     ? "Enter at least two characters to search the item list."
-                    : "No available inventory, saddlebag, or matching names found.");
+                    : "No items to add match that search.");
             foreach (var candidate in pickerItems)
             {
                 var label = $"{candidate.Name}  ·  #{candidate.ItemId}";
@@ -3720,31 +3769,62 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled(bulkMessage);
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Excluded items · {config.ExcludedItemIds.Count}");
-        if (config.ExcludedItemIds.Count == 0) { ImGui.TextDisabled("No item exceptions yet."); return; }
-        if (ImGui.BeginChild("##exceptionList", new Vector2(0, 220), true))
+        ImGui.TextUnformatted($"Items on Exceptions · {config.ExcludedItemIds.Count}");
+        if (config.ExcludedItemIds.Count == 0) { ImGui.TextDisabled("No items on Exceptions yet."); return; }
+        DrawItemRuleTable("exceptions", config.ExcludedItemIds, 220, itemId =>
+            itemChoices.FirstOrDefault(x => x.ItemId == itemId)?.Name
+            ?? controller.ExceptionInventoryCandidates.FirstOrDefault(x => x.ItemId == itemId)?.Name
+            ?? controller.ExceptionSaddlebagCandidates.FirstOrDefault(x => x.ItemId == itemId)?.Name
+            ?? $"Item {itemId}");
+    }
+
+    private readonly Dictionary<string, string> itemRuleFilters = new();
+
+    private void DrawItemRuleTable(string id, List<uint> itemIds, float height, Func<uint, string> nameOf)
+    {
+        var filter = itemRuleFilters.TryGetValue(id, out var existing) ? existing : "";
+        ImGui.SetNextItemWidth(260);
+        if (ImGui.InputTextWithHint($"##ruleFilter_{id}", "Search this list by name or ID", ref filter, 64))
+            itemRuleFilters[id] = filter;
+        var term = filter.Trim();
+        var rows = itemIds.Select(itemId => (itemId, name: nameOf(itemId)))
+            .Where(row => term.Length == 0 || row.name.Contains(term, StringComparison.CurrentCultureIgnoreCase) || row.itemId.ToString().Contains(term))
+            .ToList();
+        if (term.Length > 0) { ImGui.SameLine(); ImGui.TextDisabled($"{rows.Count} of {itemIds.Count} shown"); }
+        if (!ImGui.BeginTable($"##ruleTable_{id}", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable, new Vector2(0, height)))
+            return;
+        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Item ID", ImGuiTableColumnFlags.WidthFixed, 80);
+        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.WidthFixed, 70);
+        ImGui.TableHeadersRow();
+        var specs = ImGui.TableGetSortSpecs();
+        var byId = specs.SpecsCount > 0 && specs.Specs.ColumnIndex == 1;
+        var descending = specs.SpecsCount > 0 && specs.Specs.SortDirection == ImGuiSortDirection.Descending;
+        IEnumerable<(uint itemId, string name)> ordered = byId
+            ? rows.OrderBy(row => row.itemId)
+            : rows.OrderBy(row => row.name, StringComparer.CurrentCultureIgnoreCase);
+        if (descending) ordered = ordered.Reverse();
+        uint? remove = null;
+        foreach (var (itemId, name) in ordered)
         {
-            foreach (var itemId in config.ExcludedItemIds.ToArray())
-            {
-                var name = itemChoices.FirstOrDefault(x => x.ItemId == itemId)?.Name
-                    ?? controller.ExceptionInventoryCandidates.FirstOrDefault(x => x.ItemId == itemId)?.Name
-                    ?? controller.ExceptionSaddlebagCandidates.FirstOrDefault(x => x.ItemId == itemId)?.Name
-                    ?? $"Item {itemId}";
-                ImGui.PushID((int)itemId);
-                ImGui.TextUnformatted($"{name}  ·  #{itemId}");
-                ImGui.SameLine();
-                ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
-                if (ImGui.SmallButton("Remove"))
-                {
-                    config.ExcludedItemIds.Remove(itemId);
-                    config.Normalize();
-                    save();
-                }
-                ImGui.EndDisabled();
-                ImGui.PopID();
-            }
+            ImGui.PushID((int)itemId);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(name);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"#{itemId}");
+            ImGui.TableNextColumn();
+            ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
+            if (ImGui.SmallButton("Remove")) remove = itemId;
+            ImGui.EndDisabled();
+            ImGui.PopID();
         }
-        ImGui.EndChild();
+        ImGui.EndTable();
+        if (remove is { } removed)
+        {
+            itemIds.Remove(removed);
+            config.Normalize();
+            save();
+        }
     }
 
     private void AddCurrentInventoryToExceptions()
@@ -3868,7 +3948,7 @@ internal sealed class MainWindow : Window
             noRepriceSelection = null;
         }
         ImGui.SameLine();
-        if (ImGui.Button("Refresh chocobo saddlebag"))
+        if (ImGui.Button(controller.ExceptionSaddlebagSnapshotAt is null ? "Grab chocobo saddlebag" : "Refresh chocobo saddlebag"))
         {
             dispatch(controller.SnapshotExceptionSaddlebag);
             noRepriceSelection = null;
@@ -3886,7 +3966,7 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled($"{controller.ExceptionInventoryUnmarketableSkipped} bound, untradeable, or nonmarketable stack(s) omitted.");
         }
         else
-            ImGui.TextDisabled("Refresh carried inventory to populate the picker, or search the full item list.");
+            ImGui.TextDisabled("Grab carried inventory to populate the picker, or search the full item list.");
 
         ImGui.SetNextItemWidth(360);
         ImGui.InputText("Search item names", ref noRepriceSearch, 128);
@@ -3908,14 +3988,14 @@ internal sealed class MainWindow : Window
             .ToArray();
         var preview = noRepriceSelection is { } selected
             ? $"{selected.Name}  ·  #{selected.ItemId}"
-            : "Select an inventory, saddlebag, or matching item to protect...";
+            : "Select an inventory, saddlebag, or matching item...";
         ImGui.SetNextItemWidth(420);
-        if (ImGui.BeginCombo("Item to protect", preview))
+        if (ImGui.BeginCombo("Item to add", preview))
         {
             if (pickerItems.Length == 0)
                 ImGui.TextDisabled(noRepriceSearch.Trim().Length < 2
                     ? "Enter at least two characters to search the item list."
-                    : "No unprotected items match that search.");
+                    : "No items to add match that search.");
             foreach (var candidate in pickerItems)
             {
                 var label = $"{candidate.Name}  ·  #{candidate.ItemId}";
@@ -3935,33 +4015,15 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Protected items · {config.NoRepriceItemIds.Count}");
+        ImGui.TextUnformatted($"Items on Don't reprice · {config.NoRepriceItemIds.Count}");
         if (config.NoRepriceItemIds.Count == 0)
         {
-            ImGui.TextDisabled("No items are protected from repricing.");
+            ImGui.TextDisabled("No items on Don't reprice yet.");
             return;
         }
 
-        if (ImGui.BeginChild("##noRepriceList", new Vector2(0, 260), true))
-        {
-            foreach (var itemId in config.NoRepriceItemIds.ToArray())
-            {
-                var name = itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}";
-                ImGui.PushID((int)itemId);
-                ImGui.TextUnformatted($"{name}  ·  #{itemId}");
-                ImGui.SameLine();
-                ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
-                if (ImGui.SmallButton("Remove"))
-                {
-                    config.NoRepriceItemIds.Remove(itemId);
-                    config.Normalize();
-                    save();
-                }
-                ImGui.EndDisabled();
-                ImGui.PopID();
-            }
-        }
-        ImGui.EndChild();
+        DrawItemRuleTable("noReprice", config.NoRepriceItemIds, 260, itemId =>
+            itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}");
     }
 
     private void AddNoReprice(uint itemId)
@@ -3983,7 +4045,7 @@ internal sealed class MainWindow : Window
             dontMarketSelection = null;
         }
         ImGui.SameLine();
-        if (ImGui.Button("Refresh chocobo saddlebag"))
+        if (ImGui.Button(controller.ExceptionSaddlebagSnapshotAt is null ? "Grab chocobo saddlebag" : "Refresh chocobo saddlebag"))
         {
             dispatch(controller.SnapshotExceptionSaddlebag);
             dontMarketSelection = null;
@@ -4001,7 +4063,7 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled($"{controller.ExceptionInventoryUnmarketableSkipped} bound, untradeable, or nonmarketable stack(s) omitted.");
         }
         else
-            ImGui.TextDisabled("Refresh carried inventory to populate the picker, or search the full item list.");
+            ImGui.TextDisabled("Grab carried inventory to populate the picker, or search the full item list.");
 
         ImGui.SetNextItemWidth(360);
         ImGui.InputText("Search item names", ref dontMarketSearch, 128);
@@ -4023,14 +4085,14 @@ internal sealed class MainWindow : Window
             .ToArray();
         var preview = dontMarketSelection is { } selected
             ? $"{selected.Name}  ·  #{selected.ItemId}"
-            : "Select an inventory, saddlebag, or matching item to protect...";
+            : "Select an inventory, saddlebag, or matching item...";
         ImGui.SetNextItemWidth(420);
-        if (ImGui.BeginCombo("Item to protect", preview))
+        if (ImGui.BeginCombo("Item to add", preview))
         {
             if (pickerItems.Length == 0)
                 ImGui.TextDisabled(dontMarketSearch.Trim().Length < 2
                     ? "Enter at least two characters to search the item list."
-                    : "No unprotected items match that search.");
+                    : "No items to add match that search.");
             foreach (var candidate in pickerItems)
             {
                 var label = $"{candidate.Name}  ·  #{candidate.ItemId}";
@@ -4050,33 +4112,15 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Protected items · {config.DontMarketItemIds.Count}");
+        ImGui.TextUnformatted($"Items on Don't market · {config.DontMarketItemIds.Count}");
         if (config.DontMarketItemIds.Count == 0)
         {
-            ImGui.TextDisabled("No items are blocked from new market listings.");
+            ImGui.TextDisabled("No items on Don't market yet.");
             return;
         }
 
-        if (ImGui.BeginChild("##dontMarketList", new Vector2(0, 260), true))
-        {
-            foreach (var itemId in config.DontMarketItemIds.ToArray())
-            {
-                var name = itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}";
-                ImGui.PushID((int)itemId);
-                ImGui.TextUnformatted($"{name}  ·  #{itemId}");
-                ImGui.SameLine();
-                ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
-                if (ImGui.SmallButton("Remove"))
-                {
-                    config.DontMarketItemIds.Remove(itemId);
-                    config.Normalize();
-                    save();
-                }
-                ImGui.EndDisabled();
-                ImGui.PopID();
-            }
-        }
-        ImGui.EndChild();
+        DrawItemRuleTable("dontMarket", config.DontMarketItemIds, 260, itemId =>
+            itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}");
     }
 
     private void AddDontMarket(uint itemId)
