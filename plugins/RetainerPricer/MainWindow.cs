@@ -740,7 +740,7 @@ internal sealed class MainWindow : Window
 
     private void DrawSetupWizard()
     {
-        const int lastStep = 6;
+        const int lastStep = 8;
         var firstRun = !config.SetupWizardDone;
         ImGui.TextUnformatted(firstRun ? "Welcome to Retainer Pricer" : "Setup");
         ImGui.TextDisabled($"Step {setupStep + 1} of {lastStep + 1}. Everything here can be changed later in Settings.");
@@ -816,6 +816,7 @@ internal sealed class MainWindow : Window
                 Option("Grand Company seal turn-ins", "A tab for reviewing Expert Delivery items one by one.", config.ShowExpertDelivery, v => config.ShowExpertDelivery = v);
                 Option("Hand-in checkbox on the Expert Delivery window", "Hands in all eligible gear when you tick it. Deliveries cannot be undone.", config.ShowExpertDeliveryCheckbox, v => config.ShowExpertDeliveryCheckbox = v);
                 Option("Submarines", "Collect and redeploy your company's submersibles.", config.ShowSubmarines, v => config.ShowSubmarines = v);
+                if (config.ShowSubmarines) Option("Borrow submarine supplies from the Company Chest", "Takes missing ceruleum tanks and repair materials from the workshop chest. Off: a redeploy stops when you run short.", config.BorrowWorkshopSupplies, v => config.BorrowWorkshopSupplies = v);
                 Option("Desynthesis", "Desynthesize a list of items you choose.", config.ShowDesynthesisList, v => config.ShowDesynthesisList = v);
                 Option("Sniper", "Watch the market for unusually cheap listings. Buying stays manual.", config.ShowSniper, v =>
                 {
@@ -845,6 +846,29 @@ internal sealed class MainWindow : Window
                 ImGui.TextWrapped("Start listing items can also sell shards, crystals and clusters. This is on by default: untick it if you want to keep all your crystals. Only the amount above what you keep is listed.");
                 ImGui.Spacing();
                 DrawCrystalListingSettings();
+                break;
+            case 6:
+                ImGui.TextUnformatted("Tooltips and item markers");
+                ImGui.TextWrapped("Extra information shown in the game's own windows.");
+                ImGui.Spacing();
+                Option("Home prices in item tooltips", "Hover an item to see what it sells for on your world.", config.ShowItemTooltipPrices, v => config.ShowItemTooltipPrices = v);
+                Option("ROI on marketboard search results", "Shows the likely profit beside items you search on the marketboard.", config.ShowMarketboardRoi, v => config.ShowMarketboardRoi = v);
+                Option("Gear sets in item tooltips", "Shows which saved gear sets use an item.", config.ShowGearsetTooltip, v => config.ShowGearsetTooltip = v);
+                Option("Mark gear-set items red in the armoury chest", "So you do not sell or desynthesize them by hand.", config.MarkArmouryGearsetItems, v => config.MarkArmouryGearsetItems = v);
+                Option("Mark marketable items green in the armoury chest", "Unbound gear you can still sell on the market.", config.MarkMarketableArmouryItems, v => config.MarkMarketableArmouryItems = v);
+                if (config.ShowDesynthesisList)
+                    Option("Blue fill on desynthesis-list items", "Marks the items the desynthesis run will use.", config.MarkDesynthesisItems, v => config.MarkDesynthesisItems = v);
+                break;
+            case 7:
+                ImGui.TextUnformatted("Notifications and behaviour");
+                ImGui.Spacing();
+                Option("Tell me when ventures are ready", "A notification outside duties.", config.NotifyCompletedVentures, v => config.NotifyCompletedVentures = v);
+                if (config.ShowSubmarines)
+                    Option("Tell me when submarines are back", "A notification outside duties.", config.NotifySubmarinesReady, v => config.NotifySubmarinesReady = v);
+                Option("Open with the retainer selling list", "The plugin window opens when you open a selling list.", config.OpenWithRetainer, v => config.OpenWithRetainer = v);
+                Option("Inventory right-click menu", "Adds items to Exceptions and the other lists from your inventory.", config.ShowInventoryContextMenu, v => config.ShowInventoryContextMenu = v);
+                Option("Server info bar shortcut", "An RP button in the bar at the top of the screen.", config.ShowServerInfoBarButton, v => { config.ShowServerInfoBarButton = v; setServerInfoBarShown(v); });
+                Option("Hold Shift to stop automation", "Recommended: the quickest way to stop a run.", config.ShiftStopsAutomation, v => config.ShiftStopsAutomation = v);
                 break;
             default:
                 ImGui.TextUnformatted("How to start");

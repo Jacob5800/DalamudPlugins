@@ -1,3 +1,8 @@
+## 0.5.4.72
+
+- Setup has two new pages: tooltips and item markers, and notifications and behaviour.
+- Setup offers the Company Chest supply option when Submarines is shown.
+
 ## 0.5.4.71
 
 - The setup is shown once to everyone, including existing users. Skipping or closing it changes nothing; reopen it under Settings, Setup.
