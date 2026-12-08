@@ -33,6 +33,19 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
         var addon = gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList");
         if (addon == null || !addon->IsVisible || addon->SelectedTab != 2)
         {
+            // The game hides the list while the Deliver confirmation is open; keep going until the delivery finishes.
+            if (running && pendingItem != 0)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (shiftHeld) Stop("Stopped: Shift held.");
+                else if (now >= next)
+                {
+                    next = now.AddMilliseconds(600);
+                    try { if (!HandleReward(now) && now > deadline) Stop("Stopped: the Expert Delivery list did not come back."); }
+                    catch (Exception ex) { log.Warning(ex, "Expert delivery failed."); Stop("Stopped after an error."); }
+                }
+                return;
+            }
             if (running) Stop("Stopped: the Expert Delivery list was closed.");
             return;
         }
@@ -86,22 +99,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
         if (now < next) return;
         next = now.AddMilliseconds(600);
 
-        // Melded or otherwise unusual items make the game ask first: that answer is the player's.
-        var question = (AtkUnitBase*)gui.GetAddonByName("SelectYesno").Address;
-        if (question != null && question->IsVisible) { Stop("Stopped: the game is asking for confirmation. Answer it yourself."); return; }
-
-        var reward = gui.GetAddonByName<AddonGrandCompanySupplyReward>("GrandCompanySupplyReward");
-        if (reward != null && reward->IsVisible)
-        {
-            if (pendingItem == 0) { Stop("Stopped: a reward window was already open."); return; }
-            if (!delivering && NativeUiButton.Click((AtkUnitBase*)reward, reward->DeliverButton))
-            {
-                delivering = true;
-                deadline = now.AddSeconds(10);
-            }
-            else if (now > deadline) Stop("Stopped: the Deliver button could not be used.");
-            return;
-        }
+        if (HandleReward(now)) return;
         if (addon->NumBlockingAddons != 0) return;
 
         var agent = AgentGrandCompanySupply.Instance();
@@ -152,6 +150,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
                 pendingCopies = Copies(agent, id);
                 pendingSeals = (int)item.SealReward;
                 delivering = false;
+                rewardSeenAt = null;
                 deadline = now.AddSeconds(8);
                 status = $"Handing in {name}...";
                 list->DispatchItemEvent(row, AtkEventType.ListItemClick);
@@ -168,6 +167,34 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
             : delivered == 0 && skipped.Count > 0 ? $"Nothing handed in. First item skipped: {skipped[0]}."
             : "Done: no more eligible items in the list.");
     }
+
+    // Handles the game's own question and the Deliver confirmation. True while either is on screen.
+    private bool HandleReward(DateTimeOffset now)
+    {
+        // Melded or otherwise unusual items make the game ask first: that answer is the player's.
+        var question = (AtkUnitBase*)gui.GetAddonByName("SelectYesno").Address;
+        if (question != null && question->IsVisible) { Stop("Stopped: the game is asking for confirmation. Answer it yourself."); return true; }
+
+        var reward = gui.GetAddonByName<AddonGrandCompanySupplyReward>("GrandCompanySupplyReward");
+        if (reward == null || !reward->IsVisible) return false;
+        if (pendingItem == 0) { Stop("Stopped: a reward window was already open."); return true; }
+        if (!delivering)
+        {
+            // Give the window a moment to finish opening before pressing Deliver.
+            if (rewardSeenAt is null) { rewardSeenAt = now; return true; }
+            if (now - rewardSeenAt < TimeSpan.FromMilliseconds(400)) return true;
+            if (NativeUiButton.Click((AtkUnitBase*)reward, reward->DeliverButton))
+            {
+                delivering = true;
+                deadline = now.AddSeconds(10);
+            }
+            else if (now > deadline) Stop("Stopped: the Deliver button could not be used.");
+        }
+        else if (now > deadline) Stop("Stopped: the delivery was not confirmed.");
+        return true;
+    }
+
+    private DateTimeOffset? rewardSeenAt;
 
     private static string Plain(string text) => new string(text.Where(c => !char.IsControl(c) && c is < '' or > '').ToArray()).Trim();
 
