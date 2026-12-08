@@ -135,7 +135,6 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
             // The game stores names with colour codes; compare the plain text.
             var name = Plain(item.ItemName.ExtractText());
             var reason = !InBags(item.Inventory) ? $"not in the bags ({item.Inventory})"
-                : !item.IsTurnInAvailable ? "not available for turn-in"
                 : config.ExcludedItemIds.Contains(id) ? "on Exceptions"
                 : config.DontVendorItemIds.Contains(id) ? "on Don't vendor"
                 : protectedIds.Contains(id) ? "in a saved gear set"
