@@ -60,10 +60,11 @@ internal static class SalesVerifier
                 {
                     var key = group.Key;
                     var at = key.Minute * 60;
-                    var known = history.TryGetValue(key.ItemId, out var entries)
-                        ? entries.Count(entry => entry.Hq == key.IsHq && entry.Quantity == key.Quantity &&
-                            entry.Buyer == key.Buyer && Math.Abs(entry.Timestamp - at) <= 120)
-                        : 0;
+                    if (!history.TryGetValue(key.ItemId, out var entries) || entries.Count == 0) continue;
+                    // At the oldest end of what Universalis holds, an upload may have cut a group of purchases in half.
+                    if (at <= entries.Min(entry => entry.Timestamp) + 300) continue;
+                    var known = entries.Count(entry => entry.Hq == key.IsHq && entry.Quantity == key.Quantity &&
+                        entry.Buyer == key.Buyer && Math.Abs(entry.Timestamp - at) <= 120);
                     if (known == 0) continue;
                     var list = group.ToList();
                     confirmed += Math.Min(known, list.Count);
