@@ -12,8 +12,22 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
 {
     private string status = "";
 
+    // Which Grand Company this character belongs to, and the seals it holds.
+    private static void DrawCompany()
+    {
+        var player = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
+        var inventory = InventoryManager.Instance();
+        if (player == null || inventory == null) return;
+        var company = player->GrandCompany;
+        var name = company switch { 1 => "Maelstrom", 2 => "Order of the Twin Adder", 3 => "Immortal Flames", _ => null };
+        if (name is null) { ImGui.TextUnformatted("Grand Company: none joined"); return; }
+        ImGui.TextUnformatted($"Grand Company: {name} · {inventory->GetCompanySeals(company):N0} / {inventory->GetMaxCompanySeals(company):N0} seals");
+        ImGui.Separator();
+    }
+
     public void Draw(bool busy)
     {
+        DrawCompany();
         var addon = gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList");
         if (addon == null || !addon->IsVisible || addon->SelectedTab != 2)
         {

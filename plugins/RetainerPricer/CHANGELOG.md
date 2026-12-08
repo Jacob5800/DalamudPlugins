@@ -1,3 +1,7 @@
+## 0.5.4.82
+
+- The Grand Company tab shows your Grand Company and company seals.
+
 ## 0.5.4.81
 
 - Strife: during an automation run each retainer's sale history is read once, and the window closes as soon as its data arrives.

@@ -47,6 +47,7 @@ Newest first. One line per release or open item: what changed, and anything left
 - Achievement Progress 0.1.0.2 published with the optional Levefarmer (vnavmesh + TextAdvance, off by default). Release workflow passed; feed and downloaded ZIP show 0.1.0.2, the changelog and positive LastUpdate. Entirely unverified in game: the GuildLeve accept callback (3, leveId), the Request hand-over callback 0, and the levemete-to-leve matching via Leve.LevelLevemete.
 - Achievement Progress 0.1.0.1 published. Verified the feed and downloaded package; all 42 checks passed. In-game button visibility, click, and restart persistence remain unverified.
 - AchievementProgress 0.1.0.0 published. Release build and checks passed. Verified installer feed and packaged manifest version, changelog, and positive timestamps. In-game list loading, scan replies, and opening an achievement remain unverified.
+- 0.5.4.82: Grand Company tab shows the company name and seals. Untested in game.
 - 0.5.4.81: sale history once per retainer per automation run and closed on data arrival (SaleHistoryReceivedAt); HeldListingReviews remembers undecided holds across retainers; Submarines tab lists all saved fleets (SubmarineOwners). Untested in game.
 - 0.5.4.75: Expert Delivery compares plain item names (ExtractText) with row label/renderer texts and logs 'Expert delivery skipped' reasons. Cause of the in-game miss unconfirmed.
 - 0.5.4.74: Retainer sell tab moved under Lists.
