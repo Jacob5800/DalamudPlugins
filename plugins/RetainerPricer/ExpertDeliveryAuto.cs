@@ -14,7 +14,7 @@ namespace RetainerPricer;
 /// A checkbox beside the officer's Expert Delivery list that hands in every eligible inventory item, one at a time.
 /// It always starts unticked, and stops on anything unexpected.
 /// </summary>
-internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge bridge, PluginConfig config, IPluginLog log, Action save)
+internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge bridge, PluginConfig config, IPluginLog log)
 {
     private bool running;
     private string status = "";
@@ -51,11 +51,6 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
             ImGui.EndDisabled();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Delivers inventory gear one item at a time. Gear sets, Exceptions and Don't vendor items are kept. Hold Shift to stop. Deliveries cannot be undone.");
-            ImGui.BeginDisabled(running);
-            ImGui.SetNextItemWidth(120);
-            var minimum = config.ExpertDeliveryMinimumSeals;
-            if (ImGui.InputInt("Minimum seals per item", ref minimum)) { config.ExpertDeliveryMinimumSeals = Math.Max(0, minimum); save(); }
-            ImGui.EndDisabled();
             if (status.Length > 0) ImGui.TextUnformatted(status);
         }
         ImGui.End();
@@ -133,7 +128,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
         for (var i = 11; i < agent->NumItems; i++)
         {
             ref var item = ref agent->ItemArray[i];
-            if (!InBags(item.Inventory) || !item.IsTurnInAvailable || item.SealReward < config.ExpertDeliveryMinimumSeals) continue;
+            if (!InBags(item.Inventory) || !item.IsTurnInAvailable) continue;
             uint id = item.ItemId;
             if (config.ExcludedItemIds.Contains(id) || config.DontVendorItemIds.Contains(id) || protectedIds.Contains(id)) continue;
             // The list shows names only, so a copy kept outside the bags makes the row ambiguous.
