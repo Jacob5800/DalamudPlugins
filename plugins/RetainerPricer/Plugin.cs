@@ -74,7 +74,7 @@ public sealed class Plugin : IDalamudPlugin
         statusHistory = new StatusHistory(log);
         (this.condition, this.chat) = (condition, chat);
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
-        var migrateConfig = config.Version < 19;
+        var migrateConfig = config.Version < 20;
         if (config.Version < 8)
         {
             // Move users from the former 0.10 default while preserving any custom threshold.
@@ -92,7 +92,9 @@ public sealed class Plugin : IDalamudPlugin
             foreach (var strifeName in new[] { "Maethisaltfour", "Maethisthree", "Maethistwo" })
                 if (config.StrifeRetainerNames is { } strifeNames && !strifeNames.Contains(strifeName, StringComparer.OrdinalIgnoreCase))
                     strifeNames.Add(strifeName);
-        if (migrateConfig) config.Version = 19;
+        // Existing settings skip the first-run setup wizard; only brand-new configs see it.
+        if (config.Version < 20) config.SetupWizardDone = true;
+        if (migrateConfig) config.Version = 20;
         config.Normalize();
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;
