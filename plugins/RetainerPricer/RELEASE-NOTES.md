@@ -1,3 +1,7 @@
+## 0.5.4.73
+
+- Grand Company turn-ins: removed the minimum seals setting; every eligible item is shown and handed in.
+
 ## 0.5.4.72
 
 - Setup has two new pages: tooltips and item markers, and notifications and behaviour.

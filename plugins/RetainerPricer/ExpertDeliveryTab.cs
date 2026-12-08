@@ -11,7 +11,6 @@ namespace RetainerPricer;
 internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge bridge, PluginConfig config)
 {
     private string status = "";
-    private int minimumSeals;
 
     public void Draw(bool busy)
     {
@@ -24,8 +23,6 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
         }
         if (addon->SealCountTextNode != null)
             ImGui.TextUnformatted($"Company seals: {addon->SealCountTextNode->NodeText.ToString()}");
-        ImGui.InputInt("Minimum seals per item", ref minimumSeals);
-        minimumSeals = Math.Max(0, minimumSeals);
         ImGui.TextWrapped("Inventory items only. Gear sets, Exceptions and Don’t vendor items are protected. Confirm each delivery in the game’s reward window.");
         var reward = gui.GetAddonByName<AddonGrandCompanySupplyReward>("GrandCompanySupplyReward");
         if (reward != null && reward->IsVisible)
@@ -41,7 +38,7 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
         for (int i = 11; i < agent->NumItems; ++i)
         {
             ref var item = ref agent->ItemArray[i];
-            if (item.Inventory is < InventoryType.Inventory1 or > InventoryType.Inventory4 || !item.IsTurnInAvailable || item.SealReward < minimumSeals)
+            if (item.Inventory is < InventoryType.Inventory1 or > InventoryType.Inventory4 || !item.IsTurnInAvailable)
                 continue;
             uint id = item.ItemId;
             if (config.ExcludedItemIds.Contains(id) || config.DontVendorItemIds.Contains(id)) continue;
