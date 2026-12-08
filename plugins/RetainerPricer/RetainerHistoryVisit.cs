@@ -13,6 +13,7 @@ internal sealed class RetainerHistoryVisit(NativeMarketBridge bridge, bool fromS
     private Stage stage = fromSellList ? Stage.CloseSellList : Stage.OpenHistory;
     private DateTimeOffset deadline;
     private DateTimeOffset readAt;
+    private DateTimeOffset askedAt;
 
     public bool Read { get; private set; }
 
@@ -34,7 +35,7 @@ internal sealed class RetainerHistoryVisit(NativeMarketBridge bridge, bool fromS
                 if (!bridge.IsRetainerMenuVisible)
                     return late && Fail("The retainer menu did not appear for the sale history.");
                 if (bridge.TrySelectRetainerMenuEntry(text => text.Contains("sale history", StringComparison.OrdinalIgnoreCase), out _, out var openError))
-                { Go(Stage.Reading, now); return false; }
+                { askedAt = now; Go(Stage.Reading, now); return false; }
                 // No history entry: carry on without it.
                 bridge.LogAutomationDiagnostic($"Sale history was not read: {openError}");
                 Go(fromSellList ? Stage.OpenSellList : Stage.Done, now);
@@ -43,9 +44,9 @@ internal sealed class RetainerHistoryVisit(NativeMarketBridge bridge, bool fromS
             case Stage.Reading:
                 if (bridge.IsSaleHistoryOpen)
                 {
-                    // The rows arrive after the window opens.
+                    // Close as soon as the history data is in; without it, give the window's text time to fill.
                     if (readAt == default) readAt = now.AddSeconds(2);
-                    if (now < readAt) return false;
+                    if (bridge.SaleHistoryReceivedAt < askedAt && now < readAt) return false;
                     Read = true;
                     bridge.CloseSaleHistory();
                     Go(Stage.Closing, now);

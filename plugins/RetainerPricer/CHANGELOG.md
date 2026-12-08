@@ -1,3 +1,9 @@
+## 0.5.4.81
+
+- Strife: during an automation run each retainer's sale history is read once, and the window closes as soon as its data arrives.
+- Items held for review are remembered for the rest of the run, so later retainers do not price-check them again.
+- Submarines: new option to show the submarines of all your characters, with time left or voyage complete.
+
 ## 0.5.4.80
 
 - Submarine redeploy advances as soon as the clicked window closes, reducing pauses between steps.

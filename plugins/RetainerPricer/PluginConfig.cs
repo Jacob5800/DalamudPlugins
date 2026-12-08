@@ -110,6 +110,9 @@ public sealed class PluginConfig : IPluginConfiguration
     public Dictionary<ulong, string> StrifeRetainerIds { get; set; } = [];
     // Last submersible overview read in the workshop, per character content ID, so it shows anywhere.
     public Dictionary<ulong, List<SubmarineOverview>> SubmarineOverviews { get; set; } = [];
+    // "Name @ World" for each saved fleet, and whether the Submarines tab lists them all.
+    public Dictionary<ulong, string> SubmarineOwners { get; set; } = [];
+    public bool ShowAllCharacterSubmarines { get; set; }
     // Named routes of 1-5 SubmarineExploration row IDs on one map.
     public List<SubmarineRoutePlan> SubmarineRoutePlans { get; set; } = [];
     // "contentId:submersible name" -> plan name; missing means redeploy on the same route.

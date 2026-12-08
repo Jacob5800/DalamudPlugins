@@ -130,6 +130,8 @@ public sealed unsafe class NativeMarketBridge : IDisposable
     public bool IsRetainerPickerVisible => IsAddonVisible("RetainerList");
     public bool IsRetainerMenuVisible => IsAddonVisible("SelectString");
     public bool IsSaleHistoryOpen => IsAddonVisible("RetainerHistory");
+    // When the game last delivered a retainer's sale history, so the window can be closed straight away.
+    public DateTimeOffset SaleHistoryReceivedAt { get; set; }
     public void CloseSaleHistory()
     {
         var history = (AtkUnitBase*)gameGui.GetAddonByName("RetainerHistory").Address;

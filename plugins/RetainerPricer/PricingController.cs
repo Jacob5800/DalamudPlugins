@@ -121,6 +121,7 @@ internal sealed class PricingController : IDisposable
             (BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue) || (proposal.CanApply &&
                 BelowVendorPolicy.RequiresReview(item.IsExisting, item.CurrentPrice, proposal.SuggestedPrice, vendorValue)));
         priceReviews.Add(entry);
+        if (candidate is not null) heldReviews.Hold(entry);
         return entry;
     }
 
@@ -134,6 +135,7 @@ internal sealed class PricingController : IDisposable
         {
             entry.Decided = true;
             entry.Selected &= !skipAll;
+            heldReviews.Release(entry.Item.ItemId, entry.Item.IsHq);
             if (!entry.Selected)
             {
                 // Another entry for the same item may have been approved; that one still goes ahead.
@@ -182,6 +184,8 @@ internal sealed class PricingController : IDisposable
         RunSummary = summary;
         runPrices.Clear();
         listingPriceRejections.ForgetDeclined();
+        heldReviews.Clear();
+        historyReadAt.Clear();
         automationPriceSession = true;
     }
 
@@ -197,6 +201,7 @@ internal sealed class PricingController : IDisposable
         if (automationPriceSession) return;
         runPrices.Clear();
         listingPriceRejections.ForgetDeclined();
+        heldReviews.Clear();
     }
 
     private PriceCacheKey RunPriceKey(SellItem item)
@@ -318,6 +323,7 @@ internal sealed class PricingController : IDisposable
     private int listingSkipped;
     private int fullSlotRetries;
     private readonly ListingRunRejections listingPriceRejections = new();
+    private readonly HeldListingReviews heldReviews = new();
     private bool batchSellingOnly;
     private readonly Dictionary<uint, uint> batchSoldQuantitiesByItemId = [];
     private readonly HashSet<uint> batchMaximumReachedItemIds = [];
@@ -411,8 +417,9 @@ internal sealed class PricingController : IDisposable
     private Action? actionAfterHistory;
     private readonly Dictionary<ulong, DateTimeOffset> historyReadAt = [];
 
+    // Once per retainer in an automation run, however many passes it makes; otherwise not again within two minutes.
     private bool HistoryDue(ulong retainerId) => config.StrifeMatchPricing &&
-        (!historyReadAt.TryGetValue(retainerId, out var at) || DateTimeOffset.UtcNow - at > TimeSpan.FromMinutes(2));
+        (!historyReadAt.TryGetValue(retainerId, out var at) || !automationPriceSession && DateTimeOffset.UtcNow - at > TimeSpan.FromMinutes(2));
 
     // For the buttons used on an open selling list: read the history first, then run the action.
     private void ReadHistoryThen(Action action)
@@ -1802,6 +1809,7 @@ internal sealed class PricingController : IDisposable
     /// <summary>Merges the sales the server sent for one retainer's Sale History. Item, quantity, gil, buyer and time identify each one.</summary>
     public int ImportExactSales(ulong retainerId, string retainerName, uint worldId, IReadOnlyList<ExactSale> sales)
     {
+        bridge.SaleHistoryReceivedAt = DateTimeOffset.UtcNow;
         if (retainerId == 0 || sales.Count == 0) return 0;
         var changed = 0;
         var known = 0;
@@ -2826,6 +2834,14 @@ internal sealed class PricingController : IDisposable
             var candidateReview = priceReviews.FirstOrDefault(entry => entry.Item.ItemId == candidate.ItemId && entry.Item.IsHq == candidate.IsHq);
             if (!applyingPriceReviews && candidateReview is not null)
             { index++; return; }
+            if (!applyingPriceReviews && session is not null && heldReviews.Find(candidate.ItemId, candidate.IsHq) is { } earlier)
+            {
+                AddPriceReview(earlier.Item with { Session = session, Quantity = candidate.Quantity, InventoryType = candidate.InventoryType,
+                    Slot = candidate.Slot }, earlier.Proposal, earlier.Reason, candidate);
+                bridge.LogAutomationDiagnostic($"Held item={candidate.ItemId}, HQ={candidate.IsHq} queued for review from an earlier retainer without another price check.");
+                index++;
+                return;
+            }
             var listedBefore = bridge.ReadExistingListings(out var listingError);
             if (listingError.Length != 0) { Cancel($"Automatic listing stopped: {listingError}"); return; }
             CaptureSalesBaseline(listedBefore);
