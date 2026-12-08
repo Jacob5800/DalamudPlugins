@@ -42,7 +42,7 @@ internal sealed class PricingController : IDisposable
         ExistingWaitingToCompare, ExistingRetryClosingCompare, ExistingClosingCompare, ExistingClosingSell,
         ClosingListingCompare, ListingRetryClosingCompare, ClosingSkippedCompare,
         ClosingSkippedSell, Confirming, VendorSweeping, AutoStartRetainer, AutoCloseSellList, AutoWaitRetainerMenu,
-        AutoWaitPicker, AutoSelectRetainer, AutoWaitTargetMenu, AutoSelectSellMenu, AutoWaitSellList
+        AutoWaitPicker, AutoSelectRetainer, AutoWaitTargetMenu, AutoSelectSellMenu, AutoReadHistory, AutoWaitSellList
     }
     private readonly NativeMarketBridge bridge;
     private readonly UniversalisClient universalis;
@@ -403,7 +403,40 @@ internal sealed class PricingController : IDisposable
     private readonly List<PriceRow> completedRetainerRows = [];
     public IReadOnlyList<PriceRow> ExistingListingResults => work == Work.AutoUpdateAllRetainers
         ? completedRetainerRows.Concat(Rows).Distinct().ToArray() : Rows;
-    public bool Busy => work != Work.Idle || PriceIncreaseItem is not null || BelowVendorItem is not null || vendorListing is not null;
+    public bool Busy => work != Work.Idle || PriceIncreaseItem is not null || BelowVendorItem is not null || vendorListing is not null || historyBeforeAction is not null;
+
+    // Strife: each retainer's Sale History is read before its items are listed or repriced, so sales are counted from the game's own list.
+    private RetainerHistoryVisit? traversalHistory;
+    private RetainerHistoryVisit? historyBeforeAction;
+    private Action? actionAfterHistory;
+    private readonly Dictionary<ulong, DateTimeOffset> historyReadAt = [];
+
+    private bool HistoryDue(ulong retainerId) => config.StrifeMatchPricing &&
+        (!historyReadAt.TryGetValue(retainerId, out var at) || DateTimeOffset.UtcNow - at > TimeSpan.FromMinutes(2));
+
+    // For the buttons used on an open selling list: read the history first, then run the action.
+    private void ReadHistoryThen(Action action)
+    {
+        if (Busy) return;
+        if (!bridge.TryGetSession(out var active, out _) || !bridge.IsRetainerSellListVisible || bridge.IsSellWindowVisible || !HistoryDue(active.RetainerId))
+        { action(); return; }
+        historyReadAt[active.RetainerId] = DateTimeOffset.UtcNow;
+        historyBeforeAction = new RetainerHistoryVisit(bridge, true, active);
+        actionAfterHistory = action;
+        Status = "Reading this retainer's sale history first...";
+    }
+
+    private void TickHistoryBeforeAction(DateTimeOffset now)
+    {
+        if (bridge.IsClientStateUnavailable) { Cancel("Stopped while reading the sale history."); return; }
+        if (!historyBeforeAction!.Tick(now)) return;
+        var failure = historyBeforeAction.Failure;
+        var action = actionAfterHistory;
+        historyBeforeAction = null;
+        actionAfterHistory = null;
+        if (failure is not null) { Status = failure; return; }
+        action?.Invoke();
+    }
     public bool IsListingItemsRunning => work == Work.BatchListing;
     public bool IsBatchSellingOnlyRunning => work == Work.BatchListing && batchSellingOnly;
     public bool IsUpdatingListings => work is Work.Scan or Work.AutoUpdateAllRetainers;
@@ -519,6 +552,11 @@ internal sealed class PricingController : IDisposable
     public void Update()
     {
         var now = DateTimeOffset.UtcNow;
+        if (historyBeforeAction is not null)
+        {
+            if (now >= nextTick) { nextTick = now.AddMilliseconds(250); TickHistoryBeforeAction(now); }
+            return;
+        }
         if (vendorListing is not null)
         {
             if (now >= nextTick) { nextTick = now.AddMilliseconds(250); TickReviewedVendor(now); }
@@ -549,7 +587,7 @@ internal sealed class PricingController : IDisposable
             }
             var autoNavigation = (work is Work.AutoUpdateAllRetainers or Work.SnapshotAllRetainers) &&
                 (step is Step.AutoCloseSellList or Step.AutoWaitRetainerMenu or Step.AutoWaitPicker or Step.AutoSelectRetainer or
-                    Step.AutoWaitTargetMenu or Step.AutoSelectSellMenu or Step.AutoWaitSellList);
+                    Step.AutoWaitTargetMenu or Step.AutoSelectSellMenu or Step.AutoReadHistory or Step.AutoWaitSellList);
             if (work == Work.MarketboardLookup && bridge.IsCharacterOrWorldChanged(marketboardLookupContentId, marketboardLookupWorldId))
             {
                 Cancel("Marketboard lookup stopped because the character or world changed. Unsearched items remain queued.");
@@ -710,7 +748,7 @@ internal sealed class PricingController : IDisposable
 
     public void StartListingSubmarineParts()
     {
-        if (config.StrifeMatchPricing) StartListingItems(batchOnly: false, submarinePartsOnly: true);
+        if (config.StrifeMatchPricing) ReadHistoryThen(() => StartListingItems(batchOnly: false, submarinePartsOnly: true));
     }
 
     private void StartListingItems(bool batchOnly, bool submarinePartsOnly = false)
@@ -1211,7 +1249,7 @@ internal sealed class PricingController : IDisposable
 
     public void UpdateSubmarinePartListings()
     {
-        if (config.StrifeMatchPricing) UpdateListingsCurrentRetainerOnly(true);
+        if (config.StrifeMatchPricing) ReadHistoryThen(() => UpdateListingsCurrentRetainerOnly(true));
     }
 
     private void UpdateListingsCurrentRetainerOnly(bool submarinePartsOnly)
@@ -1733,7 +1771,8 @@ internal sealed class PricingController : IDisposable
         {
             if (itemIdByName(row.Item) is not { } itemId) continue;
             var already = imported.FindIndex(sale => sale.ItemId == itemId && sale.Quantity == row.Quantity &&
-                sale.SoldAt == row.SoldAt && string.Equals(sale.Buyer, row.Buyer, StringComparison.Ordinal));
+                sale.SoldAt is { } soldAt && (soldAt - row.SoldAt).Duration() < TimeSpan.FromMinutes(1) &&
+                string.Equals(sale.Buyer, row.Buyer, StringComparison.Ordinal));
             if (already >= 0) { imported.RemoveAt(already); continue; }
             var candidate = config.SalesHistory.Where(sale => sale.SoldAt is null && sale.ItemId == itemId &&
                     sale.Quantity == row.Quantity && sale.IsHq == row.IsHq && (sale.RetainerId == retainerId || sale.RetainerId == 0) &&
@@ -1754,6 +1793,61 @@ internal sealed class PricingController : IDisposable
                 changed++;
             }
         }
+        if (changed > 0) saveConfiguration();
+        return changed;
+    }
+
+    /// <summary>Merges the sales the server sent for one retainer's Sale History. Item, quantity, gil, buyer and time identify each one.</summary>
+    public int ImportExactSales(ulong retainerId, string retainerName, uint worldId, IReadOnlyList<ExactSale> sales)
+    {
+        if (retainerId == 0 || sales.Count == 0) return 0;
+        var changed = 0;
+        var known = 0;
+        var trackedSince = config.SalesHistory.Count == 0 ? DateTimeOffset.UtcNow : config.SalesHistory.Min(sale => sale.DetectedAt);
+        var hadRead = config.SalesHistory.Any(sale => sale.RetainerId == retainerId && sale.SoldAt is not null);
+        var unmatched = config.SalesHistory.Where(sale => sale.SoldAt is not null && sale.RetainerId == retainerId).ToList();
+        foreach (var exact in sales.OrderBy(sale => sale.SoldAt))
+        {
+            var same = unmatched.FindIndex(sale => sale.ItemId == exact.ItemId && sale.Quantity == exact.Quantity &&
+                sale.NetGil == exact.NetGil && string.Equals(sale.Buyer, exact.Buyer, StringComparison.Ordinal) &&
+                (sale.SoldAt!.Value - exact.SoldAt).Duration() < TimeSpan.FromMinutes(1));
+            if (same >= 0)
+            {
+                var record = unmatched[same];
+                unmatched.RemoveAt(same);
+                known++;
+                if (record.SoldAt != exact.SoldAt && config.SalesHistory.IndexOf(record) is var found and >= 0)
+                {
+                    // Keep the shape that marks a record as read from history only.
+                    config.SalesHistory[found] = SalesDuplicates.IsImportOnly(record)
+                        ? record with { SoldAt = exact.SoldAt, DetectedAt = exact.SoldAt, ListedSeenAt = exact.SoldAt }
+                        : record with { SoldAt = exact.SoldAt };
+                    changed++;
+                }
+                continue;
+            }
+            var pending = config.SalesHistory.Where(sale => sale.SoldAt is null && sale.ItemId == exact.ItemId && sale.IsHq == exact.IsHq &&
+                    sale.Quantity == exact.Quantity && (sale.RetainerId == retainerId || sale.RetainerId == 0) &&
+                    sale.DetectedAt >= exact.SoldAt.AddMinutes(-2) && sale.ListedSeenAt <= exact.SoldAt.AddMinutes(2))
+                .OrderBy(sale => sale.DetectedAt).FirstOrDefault();
+            if (pending is not null && config.SalesHistory.IndexOf(pending) is var at and >= 0)
+            {
+                config.SalesHistory[at] = pending with { RetainerId = retainerId, RetainerName = retainerName,
+                    WorldId = pending.WorldId == 0 ? worldId : pending.WorldId, NetGil = exact.NetGil,
+                    SoldAt = exact.SoldAt, Buyer = exact.Buyer };
+                changed++;
+            }
+            else if (exact.SoldAt >= trackedSince)
+            {
+                config.SalesHistory.Add(new RetainerSaleRecord(retainerId, retainerName, worldId, exact.ItemId, exact.IsHq,
+                    exact.Quantity, exact.NetGil / exact.Quantity, exact.NetGil, exact.SoldAt, exact.SoldAt,
+                    SoldAt: exact.SoldAt, Buyer: exact.Buyer));
+                changed++;
+            }
+        }
+        // The game keeps only the last 20: if none of a full list was known, older sales may have been missed.
+        if (hadRead && known == 0 && sales.Count >= RetainerHistoryPacket.Entries)
+            Status = $"{retainerName}'s sale history holds only new sales, so some may have been missed. Check it more often.";
         if (changed > 0) saveConfiguration();
         return changed;
     }
@@ -2148,6 +2242,14 @@ internal sealed class PricingController : IDisposable
                 var expected = autoRetainers[autoRetainerIndex];
                 if (!bridge.TryGetSelectedRetainerId(out var selectedId) || selectedId != expected.RetainerId)
                 { Cancel($"{TraversalOperation} stopped because the retainer changed before opening its listing menu."); return; }
+                if (HistoryDue(expected.RetainerId))
+                {
+                    historyReadAt[expected.RetainerId] = now;
+                    traversalHistory = new RetainerHistoryVisit(bridge, false, null);
+                    step = Step.AutoReadHistory;
+                    Status = $"{TraversalOperation} · reading {expected.Name}'s sale history...";
+                    return;
+                }
                 if (!bridge.TrySelectRetainerMenuEntry(text =>
                         text.Contains("sell", StringComparison.OrdinalIgnoreCase) &&
                         text.Contains("retainer", StringComparison.OrdinalIgnoreCase) &&
@@ -2155,6 +2257,16 @@ internal sealed class PricingController : IDisposable
                 { Cancel($"{TraversalOperation} stopped at {expected.Name}'s option menu: {error}"); return; }
                 step = Step.AutoWaitSellList;
                 deadline = now.AddSeconds(12);
+                return;
+            }
+            case Step.AutoReadHistory:
+            {
+                if (traversalHistory is null) { step = Step.AutoSelectSellMenu; return; }
+                if (!traversalHistory.Tick(now)) return;
+                var failure = traversalHistory.Failure;
+                traversalHistory = null;
+                if (failure is not null) { Cancel($"{TraversalOperation} stopped: {failure}"); return; }
+                step = Step.AutoSelectSellMenu;
                 return;
             }
             case Step.AutoWaitSellList:
@@ -3500,6 +3612,9 @@ internal sealed class PricingController : IDisposable
 
     public void Cancel(string message = "Stopped. Already submitted price changes remain applied.")
     {
+        traversalHistory = null;
+        historyBeforeAction = null;
+        actionAfterHistory = null;
         EndAutomationPriceSession();
         ResetPriceReviews();
         bridge.ClearApprovedVendorDeparture();

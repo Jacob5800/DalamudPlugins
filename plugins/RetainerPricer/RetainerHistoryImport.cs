@@ -24,7 +24,34 @@ internal sealed unsafe class RetainerHistoryImport : IDisposable
 
     public string Status { get; private set; } = "Open the retainer's Sale History window to import its sales.";
 
-    public RetainerHistoryImport(IAddonLifecycle lifecycle, IPluginLog log, PricingController controller, Func<string, uint?> itemIdByName)
+    // Receives the history the server sends; the window text stays as the fallback if a game patch breaks this.
+    private delegate nint ProcessHistory(nint self, nint data);
+    private const string ProcessHistorySignature = "40 53 56 57 41 57 48 83 EC 38 48 8B F1";
+    private readonly Dalamud.Hooking.Hook<ProcessHistory>? hook;
+
+    private nint OnHistoryData(nint self, nint data)
+    {
+        var result = hook!.Original(self, data);
+        try
+        {
+            if (disposed || data == 0) return result;
+            var sales = RetainerHistoryPacket.Parse(new ReadOnlySpan<byte>((void*)data, RetainerHistoryPacket.Size), DateTimeOffset.UtcNow);
+            var manager = FFXIVClientStructs.FFXIV.Client.Game.RetainerManager.Instance();
+            var active = manager == null ? null : manager->GetActiveRetainer();
+            if (sales.Count == 0 || active == null || active->RetainerId == 0) return result;
+            var id = active->RetainerId;
+            var retainer = controller.KnownRetainers().FirstOrDefault(known => known.Id == id);
+            if (retainer.Id == 0) return result;
+            var changed = controller.ImportExactSales(retainer.Id, retainer.Name, retainer.WorldId, sales);
+            Status = $"Sale History of {retainer.Name}: {sales.Count} sale(s) received, {changed} added or confirmed.";
+            log.Information(Status);
+        }
+        catch (Exception ex) { log.Warning(ex, "Could not record the retainer's sale history data."); }
+        return result;
+    }
+
+    public RetainerHistoryImport(IAddonLifecycle lifecycle, IPluginLog log, PricingController controller, Func<string, uint?> itemIdByName,
+        IGameInteropProvider interop)
     {
         this.lifecycle = lifecycle;
         this.log = log;
@@ -37,6 +64,17 @@ internal sealed unsafe class RetainerHistoryImport : IDisposable
         lifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnClosed);
         // If the window has another name on this client, say so once in the log instead of staying silent.
         lifecycle.RegisterListener(AddonEvent.PostSetup, OnAnySetup);
+        try
+        {
+            hook = interop.HookFromSignature<ProcessHistory>(ProcessHistorySignature, OnHistoryData);
+            hook.Enable();
+        }
+        catch (Exception ex)
+        {
+            hook?.Dispose();
+            hook = null;
+            log.Warning(ex, "Exact sale history is unavailable on this game version; the Sale History window text is read instead.");
+        }
     }
 
     private void OnAnySetup(AddonEvent _, AddonArgs args)
@@ -154,6 +192,7 @@ internal sealed unsafe class RetainerHistoryImport : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        hook?.Dispose();
         lifecycle.UnregisterListener(AddonEvent.PostSetup, AddonName, OnShown);
         lifecycle.UnregisterListener(AddonEvent.PostRefresh, AddonName, OnShown);
         lifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, AddonName, OnShown);

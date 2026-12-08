@@ -2250,7 +2250,15 @@ internal sealed class MainWindow : Window
         };
         var sales = all.Where(sale => (from is null || (sale.SoldAt ?? sale.DetectedAt) >= from) &&
             (salesRetainer.Length == 0 || sale.RetainerName == salesRetainer)).ToList();
+        // With Strife on, totals count what the game's Sale History confirmed; the plugin's own detections wait for it.
+        bool Pending(RetainerSaleRecord sale) => config.StrifeMatchPricing && sale.SoldAt is null &&
+            config.SalesConfirmationSince is { } confirmFrom && sale.DetectedAt >= confirmFrom;
+        var everySale = sales;
+        var waiting = sales.Where(Pending).ToList();
+        sales = sales.Where(sale => !Pending(sale)).ToList();
         ImGui.TextUnformatted($"{sales.Count:N0} sale(s), {sales.Sum(sale => (long)sale.NetGil):N0} gil after tax.");
+        if (waiting.Count > 0)
+            ImGui.TextDisabled($"Not counted yet: {waiting.Count:N0} sale(s), {waiting.Sum(sale => (long)sale.NetGil):N0} gil, waiting for the retainer's Sale History to confirm them.");
 
         if (ImGui.CollapsingHeader("Per retainer", ImGuiTreeNodeFlags.DefaultOpen) &&
             ImGui.BeginTable("SalesByRetainer", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
@@ -2308,13 +2316,14 @@ internal sealed class MainWindow : Window
         {
             ImGui.SetNextItemWidth(220);
             ImGui.InputTextWithHint("##salesFilter", "Filter by item or retainer", ref salesFilter, 64);
-            var shown = salesFilter.Length == 0 ? sales : sales.Where(sale =>
+            var shown = salesFilter.Length == 0 ? everySale : everySale.Where(sale =>
                 ItemName(sale.ItemId).Contains(salesFilter, StringComparison.OrdinalIgnoreCase) ||
                 sale.RetainerName.Contains(salesFilter, StringComparison.OrdinalIgnoreCase)).ToList();
             if (salesFilter.Length > 0)
             {
                 ImGui.SameLine();
-                ImGui.TextUnformatted($"{shown.Count:N0} sale(s), {shown.Sum(sale => (long)sale.Quantity):N0} unit(s), {shown.Sum(sale => (long)sale.NetGil):N0} gil after tax ({SalesPeriods[salesPeriod].ToLowerInvariant()}).");
+                var counted = shown.Where(sale => !Pending(sale)).ToList();
+                ImGui.TextUnformatted($"{counted.Count:N0} sale(s), {counted.Sum(sale => (long)sale.Quantity):N0} unit(s), {counted.Sum(sale => (long)sale.NetGil):N0} gil after tax ({SalesPeriods[salesPeriod].ToLowerInvariant()}){(shown.Count > counted.Count ? $", {shown.Count - counted.Count} pending" : "")}.");
             }
             RetainerSaleRecord? delete = null;
             if (ImGui.BeginTable("SalesList", 8, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable, new Vector2(0, 320)))
@@ -2343,7 +2352,7 @@ internal sealed class MainWindow : Window
                 {
                     var name = ItemName(sale.ItemId);
                     ImGui.TableNextRow();
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted((sale.SoldAt ?? sale.DetectedAt).ToLocalTime().ToString("dd-MM-yyyy HH:mm"));
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted((sale.SoldAt ?? sale.DetectedAt).ToLocalTime().ToString("dd-MM-yyyy HH:mm") + (Pending(sale) ? " (pending)" : ""));
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip(sale.SoldAt is null
                         ? $"Sold between {sale.ListedSeenAt.ToLocalTime():dd-MM-yyyy HH:mm} and {sale.DetectedAt.ToLocalTime():dd-MM-yyyy HH:mm}."
                         : "Time taken from the game's Sale History window.");

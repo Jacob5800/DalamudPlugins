@@ -129,6 +129,12 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         condition[ConditionFlag.LoggingOut] || condition[ConditionFlag.SystemError];
     public bool IsRetainerPickerVisible => IsAddonVisible("RetainerList");
     public bool IsRetainerMenuVisible => IsAddonVisible("SelectString");
+    public bool IsSaleHistoryOpen => IsAddonVisible("RetainerHistory");
+    public void CloseSaleHistory()
+    {
+        var history = (AtkUnitBase*)gameGui.GetAddonByName("RetainerHistory").Address;
+        if (history != null && history->IsReady && history->IsVisible) history->Close(true);
+    }
     public bool IsRetainerDialogueVisible => IsAddonVisible("Talk");
     public bool IsRetainerSellListVisible => IsAddonVisible("RetainerSellList");
     public bool IsVentureTaskAskVisible => IsAddonVisible("RetainerTaskAsk");

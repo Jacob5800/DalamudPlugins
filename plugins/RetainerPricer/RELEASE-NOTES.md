@@ -1,3 +1,9 @@
+## 0.5.4.68
+
+- Strife: automation, all-retainer runs and the submarine part buttons now read each retainer's Sale History first.
+- Sales are read from the data the game receives for Sale History (exact time to the second, buyer and gil received).
+- Strife: sales the plugin detected itself show as pending and are not counted until Sale History confirms them.
+
 ## 0.5.4.67
 
 - Sales: fixed sales being counted twice after opening a retainer's Sale History window.
