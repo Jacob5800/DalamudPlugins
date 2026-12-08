@@ -731,7 +731,7 @@ internal sealed class MainWindow : Window
 
     private void DrawSetupWizard()
     {
-        const int lastStep = 3;
+        const int lastStep = 4;
         var firstRun = !config.SetupWizardDone;
         ImGui.TextUnformatted(firstRun ? "Welcome to Retainer Pricer" : "Setup");
         ImGui.TextDisabled($"Step {setupStep + 1} of {lastStep + 1}. Everything here can be changed later in Settings.");
@@ -774,30 +774,37 @@ internal sealed class MainWindow : Window
                 var minimum = config.MinimumPrice;
                 ImGui.SetNextItemWidth(160);
                 if (ImGui.InputInt("Minimum price per item (gil)##setup", ref minimum)) { config.MinimumPrice = minimum; config.Normalize(); save(); }
-                ImGui.TextWrapped("Items whose price would fall below this are not listed. Add items you never want to sell in the Exceptions tab.");
+                ImGui.TextWrapped("Items whose price would fall below this are not listed.");
+                ImGui.Separator();
+                ImGui.TextUnformatted("Keeping items you never want to sell");
+                ImGui.TextWrapped("Add them to Exceptions, in either of two ways:");
+                ImGui.BulletText("Right-click the item in your inventory and choose Add to exceptions.");
+                ImGui.BulletText("Open the Exceptions tab, click Grab carried inventory (or search the item list) and add it.");
+                ImGui.TextWrapped("Items in a saved gear set are already protected.");
+                break;
+            case 3:
+                ImGui.TextUnformatted("Which extra features do you want to see?");
+                ImGui.TextWrapped("Unticked features stay hidden. You can change this later in Settings, under Visible tabs.");
+                var showVentures = config.ShowVentures;
+                if (ImGui.Checkbox("Ventures (collect and reassign retainer ventures)##setup", ref showVentures)) { config.ShowVentures = showVentures; save(); }
+                var showSubmarines = config.ShowSubmarines;
+                if (ImGui.Checkbox("Submarines (redeploy company submersibles)##setup", ref showSubmarines)) { config.ShowSubmarines = showSubmarines; save(); }
+                var showDesynthesis = config.ShowDesynthesisList;
+                if (ImGui.Checkbox("Desynthesis (desynthesize a chosen item list)##setup", ref showDesynthesis)) { config.ShowDesynthesisList = showDesynthesis; save(); }
+                var showSniper = config.ShowSniper;
+                if (ImGui.Checkbox("Sniper (watch the market for cheap listings)##setup", ref showSniper))
+                {
+                    config.ShowSniper = showSniper;
+                    if (!showSniper) openSniperResultsTab = openBuyListTab = false;
+                    save();
+                }
                 break;
             default:
-                ImGui.TextUnformatted("Your retainers");
-                var known = controller.KnownRetainerNames();
-                if (known.Count == 0)
-                    ImGui.TextWrapped("No retainers seen yet. Open a summoning bell once and they will show here and in the Strife list.");
-                else
-                {
-                    ImGui.TextWrapped("All your retainers are used. Tick a retainer to have it match the lowest listing instead of undercutting (Strife).");
-                    var chosen = config.StrifeRetainerNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    foreach (var name in known)
-                    {
-                        var on = chosen.Contains(name);
-                        if (ImGui.Checkbox($"{name}##setupRetainer", ref on))
-                        {
-                            if (on) config.StrifeRetainerNames.Add(name);
-                            else config.StrifeRetainerNames.RemoveAll(existing => string.Equals(existing, name, StringComparison.OrdinalIgnoreCase));
-                            config.StrifeMatchPricing = config.StrifeRetainerNames.Any(n => known.Contains(n, StringComparer.OrdinalIgnoreCase));
-                            config.Normalize();
-                            save();
-                        }
-                    }
-                }
+                ImGui.TextUnformatted("How to start");
+                ImGui.TextWrapped("1. Open a summoning bell and pick a retainer.");
+                ImGui.TextWrapped("2. Open its selling list.");
+                ImGui.TextWrapped("3. Click Start listing items.");
+                ImGui.TextWrapped("It lists every eligible item in your inventory, so add anything you want to keep to the Exceptions tab first.");
                 break;
         }
         ImGui.EndDisabled();
