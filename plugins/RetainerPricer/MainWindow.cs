@@ -561,8 +561,13 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
         ImGui.Separator();
 
-        var operation = desynthesis.IsRunning ? "Desynthesis" : automation.IsRunning ? "Automation" : ventures.IsRunning ? "Ventures" : vendor.IsRunning ? "Retainer sales" : "Pricing";
-        var status = desynthesis.IsRunning ? desynthesis.Status : automation.IsRunning ? automation.Status : ventures.IsRunning ? ventures.Status : vendor.IsRunning ? vendor.Status : controller.Status;
+        var multiRunning = MultiCharacters?.IsRunning == true;
+        var subsRunning = Submarines?.IsRunning == true;
+        var operation = multiRunning ? "Multi-character" : subsRunning ? "Submarines" : desynthesis.IsRunning ? "Desynthesis" : automation.IsRunning ? "Automation" : ventures.IsRunning ? "Ventures" : vendor.IsRunning ? "Retainer sales" : "Pricing";
+        var status = multiRunning ? MultiCharacters!.Status : subsRunning ? Submarines!.Status : desynthesis.IsRunning ? desynthesis.Status : automation.IsRunning ? automation.Status : ventures.IsRunning ? ventures.Status : vendor.IsRunning ? vendor.Status : controller.Status;
+        var anyRunning = multiRunning || subsRunning || desynthesis.IsRunning || automation.IsRunning || ventures.IsRunning || vendor.IsRunning || controller.Busy;
+        currentOperationLabel = anyRunning ? operation : "Idle";
+        currentOperationStatus = status;
         // When another operation ends, keep its result on screen instead of the older pricing status coming back.
         if (operation != "Pricing") { heldOperation = operation; heldStatus = status; heldPricingStatus = controller.Status; }
         else if (heldStatus is not null)
@@ -578,16 +583,28 @@ internal sealed class MainWindow : Window
         var statusWidth = Math.Max(100, ImGui.GetContentRegionAvail().X - 24);
         var statusHeight = ImGui.GetFrameHeightWithSpacing() + ImGui.CalcTextSize(status, false, statusWidth).Y + 24;
         if (UiBusy) statusHeight += ImGui.CalcTextSize(controller.Progress, false, statusWidth).Y;
+        if (anyRunning) statusHeight += ImGui.GetFrameHeightWithSpacing();
         if (ImGui.BeginChild("Operation status##RetainerPricer", new Vector2(0, statusHeight), true))
         {
             ImGui.TextColored(statusColor, $"STATUS · {operation}{(completed ? " · COMPLETE" : failed ? " · ATTENTION" : awaiting ? " · ACTION REQUIRED" : "")}");
             ImGui.SameLine();
             if (ImGui.SmallButton("Copy status"))
                 ImGui.SetClipboardText($"Retainer Pricer {typeof(MainWindow).Assembly.GetName().Version}\n{operation}: {status}\n{controller.Progress}");
+            if (anyRunning)
+            {
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(.60f, .15f, .15f, 1));
+                if (ImGui.SmallButton("Stop##sharedStop")) StopAllOperations();
+                ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stops whatever is running: multi-character run, submarines, automation, ventures, retainer sell, desynthesis, listing or batch selling. Already submitted changes stay applied.");
+            }
             ImGui.PushStyleColor(ImGuiCol.Text, statusColor);
             ImGui.TextWrapped(status);
             ImGui.PopStyleColor();
-            if (UiBusy && !string.IsNullOrEmpty(controller.Progress)) ImGui.TextWrapped(controller.Progress);
+            var progressText = UiBusy && !string.IsNullOrEmpty(controller.Progress) ? controller.Progress : null;
+            if (progressText is not null) ImGui.TextWrapped(progressText);
+            if (anyRunning && ProgressFraction(progressText ?? status) is { } fraction)
+                ImGui.ProgressBar(fraction.value, new Vector2(-1, 0), fraction.label);
         }
         ImGui.EndChild();
         ImGui.PopStyleColor();
@@ -633,13 +650,13 @@ internal sealed class MainWindow : Window
             if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1), RestoreFlag(nameof(DrawDesynthesis)))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
             if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell", RestoreFlag(nameof(DrawAutoVendor)))) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
             if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1), RestoreFlag(nameof(DrawAutomation)))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
-            if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1), RestoreFlag(nameof(DrawVentures)))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
             var delivery = config.ShowExpertDelivery ? ExpertDelivery : null;
-            if ((delivery is not null || config.ShowSubmarines) &&
-                BeginGroupTab("Ventures & Subs", "ExpertDelivery", nameof(DrawSubmarines)))
+            if ((delivery is not null || config.ShowSubmarines || config.ShowVentures) &&
+                BeginGroupTab("Ventures & Subs", nameof(DrawVentures), "ExpertDelivery", nameof(DrawSubmarines)))
             {
                 if (ImGui.BeginTabBar("##voyageTabs"))
                 {
+                    if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1), RestoreFlag(nameof(DrawVentures)))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
                     if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines", RestoreFlag(nameof(DrawSubmarines)))) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
                     if (delivery is not null && ImGui.BeginTabItem("Grand Company", RestoreFlag("ExpertDelivery"))) { DrawTabContents("ExpertDelivery", () => delivery.Draw(UiBusy)); ImGui.EndTabItem(); }
                     ImGui.EndTabBar();
@@ -674,6 +691,34 @@ internal sealed class MainWindow : Window
         return restoreLastTab && id == config.LastOpenTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
     }
 
+    private static readonly System.Text.RegularExpressions.Regex ProgressPattern = new(@"(\d[\d,.]*) of (\d[\d,.]*)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // Reads the first "X of Y" in a status or progress line; null when the text has no count.
+    private static (float value, string label)? ProgressFraction(string text)
+    {
+        var match = ProgressPattern.Match(text);
+        if (!match.Success) return null;
+        static int Parse(string s) => int.TryParse(s.Replace(",", "").Replace(".", ""), out var n) ? n : 0;
+        var done = Parse(match.Groups[1].Value);
+        var total = Parse(match.Groups[2].Value);
+        if (total <= 0) return null;
+        return (Math.Clamp(done / (float)total, 0f, 1f), $"{done:N0} of {total:N0}");
+    }
+
+    private void StopAllOperations()
+    {
+        const string reason = "Stopped from the status bar. Already submitted changes stay applied.";
+        if (MultiCharacters?.IsRunning == true) MultiCharacters.Stop(reason);
+        if (Submarines?.IsRunning == true) Submarines.Stop(reason);
+        if (automation.IsRunning) automation.Cancel(reason);
+        if (ventures.IsRunning) ventures.Cancel(reason);
+        if (vendor.IsRunning) vendor.Cancel(reason);
+        if (desynthesis.IsRunning) desynthesis.Stop(reason);
+        if (controller.Busy) controller.Cancel(reason);
+    }
+
+    private string currentOperationLabel = "Idle";
+    private string currentOperationStatus = "";
     private int setupStep;
 
     private void DrawSetupWizard()
@@ -2378,8 +2423,18 @@ internal sealed class MainWindow : Window
     private void DrawStatusHistory()
     {
         ImGui.TextWrapped("Recent operation messages and failures. The latest 300 entries are kept for this plugin session; entries are also written to Dalamud's log.");
-        ImGui.Checkbox("Failures only", ref statusFailuresOnly);
         var entries = OperationHistory?.Snapshot() ?? [];
+        ImGui.TextUnformatted($"Current step · {currentOperationLabel}");
+        ImGui.TextWrapped(currentOperationStatus);
+        var lastFailure = entries.LastOrDefault(entry => entry.Level == "Warning");
+        if (lastFailure is not null)
+        {
+            ImGui.TextColored(new Vector4(1f, 0.4f, 0.35f, 1f), $"Last failure · {lastFailure.Time:HH:mm:ss} · {lastFailure.Source}");
+            ImGui.TextWrapped(lastFailure.Message);
+        }
+        else ImGui.TextDisabled("No failures recorded this session.");
+        ImGui.Separator();
+        ImGui.Checkbox("Failures only", ref statusFailuresOnly);
         var shown = entries.Where(entry => !statusFailuresOnly || entry.Level == "Warning").ToArray();
         if (ImGui.Button("Copy shown messages") && OperationHistory is not null) ImGui.SetClipboardText(OperationHistory.Export(shown));
         ImGui.SameLine();
