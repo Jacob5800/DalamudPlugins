@@ -594,6 +594,11 @@ internal sealed class MainWindow : Window
         DrawRunSummary();
         DrawMarketboardPrompt();
         DrawPriceReviewPanel();
+        if (!config.SetupWizardDone)
+        {
+            DrawSetupWizard();
+            return;
+        }
         if (ImGui.BeginTabBar("##pricingTabs"))
         {
             if (ImGui.BeginTabItem("Price lookup", RestoreFlag(nameof(DrawManualLookup), openPriceLookupTab))) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
@@ -606,39 +611,167 @@ internal sealed class MainWindow : Window
             { openSniperResultsTab = false; DrawTabContents(nameof(DrawSniperResults), DrawSniperResults); ImGui.EndTabItem(); }
             if (config.ShowSniper && BeginColoredTab("Buy list", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawBuyList), openBuyListTab))) { openBuyListTab = false; DrawTabContents(nameof(DrawBuyList), DrawBuyList); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Exceptions", RestoreFlag(nameof(DrawExceptions)))) { DrawTabContents(nameof(DrawExceptions), DrawExceptions); ImGui.EndTabItem(); }
-            if (config.StrifeMatchPricing)
+            if ((config.StrifeMatchPricing || config.ShowDontMarket || config.ShowDontReprice) &&
+                BeginGroupTab("Lists", nameof(DrawStrife), nameof(DrawDontMarket), nameof(DrawNoReprice)))
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
-                var strifeTab = ImGui.BeginTabItem("Strife", RestoreFlag(nameof(DrawStrife)));
-                ImGui.PopStyleColor();
-                if (strifeTab) { DrawTabContents(nameof(DrawStrife), DrawStrife); ImGui.EndTabItem(); }
+                if (ImGui.BeginTabBar("##listsTabs"))
+                {
+                    if (config.ShowDontMarket && ImGui.BeginTabItem("Don't market", RestoreFlag(nameof(DrawDontMarket)))) { DrawTabContents(nameof(DrawDontMarket), DrawDontMarket); ImGui.EndTabItem(); }
+                    if (config.ShowDontReprice && ImGui.BeginTabItem("Don't reprice", RestoreFlag(nameof(DrawNoReprice)))) { DrawTabContents(nameof(DrawNoReprice), DrawNoReprice); ImGui.EndTabItem(); }
+                    if (config.StrifeMatchPricing)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
+                        var strifeTab = ImGui.BeginTabItem("Strife", RestoreFlag(nameof(DrawStrife)));
+                        ImGui.PopStyleColor();
+                        if (strifeTab) { DrawTabContents(nameof(DrawStrife), DrawStrife); ImGui.EndTabItem(); }
+                    }
+                    ImGui.EndTabBar();
+                }
+                ImGui.EndTabItem();
             }
-            if (config.ShowDontMarket && ImGui.BeginTabItem("Don't market", RestoreFlag(nameof(DrawDontMarket)))) { DrawTabContents(nameof(DrawDontMarket), DrawDontMarket); ImGui.EndTabItem(); }
-            if (config.ShowDontReprice && ImGui.BeginTabItem("Don't reprice", RestoreFlag(nameof(DrawNoReprice)))) { DrawTabContents(nameof(DrawNoReprice), DrawNoReprice); ImGui.EndTabItem(); }
             if (config.ShowBatchSelling && ImGui.BeginTabItem("Batch selling", RestoreFlag(nameof(DrawBatchSelling)))) { DrawTabContents(nameof(DrawBatchSelling), DrawBatchSelling); ImGui.EndTabItem(); }
             if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1), RestoreFlag(nameof(DrawDesynthesis)))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
             if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell", RestoreFlag(nameof(DrawAutoVendor)))) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
             if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1), RestoreFlag(nameof(DrawAutomation)))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
             if (config.ShowVentures && BeginColoredTab("Ventures", new Vector4(.72f, .57f, .06f, 1), RestoreFlag(nameof(DrawVentures)))) { DrawTabContents(nameof(DrawVentures), DrawVentures); ImGui.EndTabItem(); }
-            if (config.ShowExpertDelivery && ExpertDelivery is { } delivery && ImGui.BeginTabItem("Grand Company", RestoreFlag("ExpertDelivery"))) { DrawTabContents("ExpertDelivery", () => delivery.Draw(UiBusy)); ImGui.EndTabItem(); }
-            if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines", RestoreFlag(nameof(DrawSubmarines)))) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
-            if (config.ShowDebugStatus && ImGui.BeginTabItem("Status", RestoreFlag(nameof(DrawStatusHistory)))) { DrawTabContents(nameof(DrawStatusHistory), DrawStatusHistory); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Profiles", RestoreFlag(nameof(DrawProfiles)))) { DrawTabContents(nameof(DrawProfiles), DrawProfiles); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Settings", RestoreFlag(nameof(DrawSettings)))) { DrawTabContents(nameof(DrawSettings), DrawSettings); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("?", RestoreFlag(nameof(DrawHelp)))) { DrawTabContents(nameof(DrawHelp), DrawHelp); ImGui.EndTabItem(); }
+            var delivery = config.ShowExpertDelivery ? ExpertDelivery : null;
+            if ((delivery is not null || config.ShowSubmarines) &&
+                BeginGroupTab("Ventures & Subs", "ExpertDelivery", nameof(DrawSubmarines)))
+            {
+                if (ImGui.BeginTabBar("##voyageTabs"))
+                {
+                    if (config.ShowSubmarines && ImGui.BeginTabItem("Submarines", RestoreFlag(nameof(DrawSubmarines)))) { DrawTabContents(nameof(DrawSubmarines), DrawSubmarines); ImGui.EndTabItem(); }
+                    if (delivery is not null && ImGui.BeginTabItem("Grand Company", RestoreFlag("ExpertDelivery"))) { DrawTabContents("ExpertDelivery", () => delivery.Draw(UiBusy)); ImGui.EndTabItem(); }
+                    ImGui.EndTabBar();
+                }
+                ImGui.EndTabItem();
+            }
+            if (BeginGroupTab("Settings", nameof(DrawSettings), nameof(DrawProfiles), nameof(DrawStatusHistory), nameof(DrawHelp), "Setup"))
+            {
+                if (ImGui.BeginTabBar("##settingsTabs"))
+                {
+                    if (ImGui.BeginTabItem("Settings", RestoreFlag(nameof(DrawSettings)))) { DrawTabContents(nameof(DrawSettings), DrawSettings); ImGui.EndTabItem(); }
+                    if (ImGui.BeginTabItem("Profiles", RestoreFlag(nameof(DrawProfiles)))) { DrawTabContents(nameof(DrawProfiles), DrawProfiles); ImGui.EndTabItem(); }
+                    if (config.ShowDebugStatus && ImGui.BeginTabItem("Status", RestoreFlag(nameof(DrawStatusHistory)))) { DrawTabContents(nameof(DrawStatusHistory), DrawStatusHistory); ImGui.EndTabItem(); }
+                    if (ImGui.BeginTabItem("Help", RestoreFlag(nameof(DrawHelp)))) { DrawTabContents(nameof(DrawHelp), DrawHelp); ImGui.EndTabItem(); }
+                    if (ImGui.BeginTabItem("Setup", RestoreFlag("Setup"))) { DrawTabContents("Setup", DrawSetupWizard); ImGui.EndTabItem(); }
+                    ImGui.EndTabBar();
+                }
+                ImGui.EndTabItem();
+            }
             ImGui.EndTabBar();
-            restoreLastTab = false;
+            if (restoreLastTabFrames > 0) restoreLastTabFrames--;
         }
 
     }
 
-    private bool restoreLastTab = true;
+    private int restoreLastTabFrames = 4;
+    private bool restoreLastTab => restoreLastTabFrames > 0;
 
     private ImGuiTabItemFlags RestoreFlag(string id, bool forced = false)
     {
-        if (forced) { restoreLastTab = false; return ImGuiTabItemFlags.SetSelected; }
+        if (forced) { restoreLastTabFrames = 0; return ImGuiTabItemFlags.SetSelected; }
         return restoreLastTab && id == config.LastOpenTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
     }
+
+    private int setupStep;
+
+    private void DrawSetupWizard()
+    {
+        const int lastStep = 3;
+        var firstRun = !config.SetupWizardDone;
+        ImGui.TextUnformatted(firstRun ? "Welcome to Retainer Pricer" : "Setup");
+        ImGui.TextDisabled($"Step {setupStep + 1} of {lastStep + 1}. Everything here can be changed later in Settings.");
+        ImGui.Separator();
+        ImGui.BeginDisabled(UiBusy);
+        switch (setupStep)
+        {
+            case 0:
+                ImGui.TextUnformatted("Which market should prices come from?");
+                var scope = config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0;
+                if (ImGui.RadioButton("World##setupScope", scope == 0)) { config.UseDataCenterPrices = false; config.UseRegionPrices = false; save(); }
+                ImGui.SameLine();
+                if (ImGui.RadioButton("Data Center##setupScope", scope == 1)) { config.UseDataCenterPrices = true; config.UseRegionPrices = false; save(); }
+                ImGui.SameLine();
+                if (ImGui.RadioButton("Region##setupScope", scope == 2)) { config.UseDataCenterPrices = false; config.UseRegionPrices = true; save(); }
+                ImGui.TextWrapped("World uses listings on your home world, where your retainers sell. Data Center and Region also count cheaper listings on other worlds.");
+                break;
+            case 1:
+                ImGui.TextUnformatted("How should your listings be priced?");
+                var strategy = (int)config.PriceStrategy;
+                ImGui.SetNextItemWidth(260);
+                if (ImGui.Combo("Pricing rule##setup", ref strategy, "Match lowest listing\0Undercut by 1 gil\0Custom gil amount\0Percentage\0"))
+                { config.PriceStrategy = (PriceStrategy)strategy; save(); }
+                if (config.PriceStrategy == PriceStrategy.UndercutByAmount)
+                {
+                    var amount = config.UndercutGilAmount;
+                    ImGui.SetNextItemWidth(160);
+                    if (ImGui.InputInt("Undercut amount (gil)##setup", ref amount)) { config.UndercutGilAmount = amount; config.Normalize(); save(); }
+                }
+                else if (config.PriceStrategy == PriceStrategy.UndercutByPercentage)
+                {
+                    var percentage = config.UndercutPercentage;
+                    ImGui.SetNextItemWidth(160);
+                    if (ImGui.InputDouble("Undercut percentage (%)##setup", ref percentage, 0.1, 1, "%.2f")) { config.UndercutPercentage = percentage; config.Normalize(); save(); }
+                }
+                ImGui.TextDisabled($"Current rule: {PricingRuleName}.");
+                break;
+            case 2:
+                ImGui.TextUnformatted("What is the lowest price you will list an item for?");
+                var minimum = config.MinimumPrice;
+                ImGui.SetNextItemWidth(160);
+                if (ImGui.InputInt("Minimum price per item (gil)##setup", ref minimum)) { config.MinimumPrice = minimum; config.Normalize(); save(); }
+                ImGui.TextWrapped("Items whose price would fall below this are not listed. Add items you never want to sell in the Exceptions tab.");
+                break;
+            default:
+                ImGui.TextUnformatted("Your retainers");
+                var known = controller.KnownRetainerNames();
+                if (known.Count == 0)
+                    ImGui.TextWrapped("No retainers seen yet. Open a summoning bell once and they will show here and in the Strife list.");
+                else
+                {
+                    ImGui.TextWrapped("All your retainers are used. Tick a retainer to have it match the lowest listing instead of undercutting (Strife).");
+                    var chosen = config.StrifeRetainerNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    foreach (var name in known)
+                    {
+                        var on = chosen.Contains(name);
+                        if (ImGui.Checkbox($"{name}##setupRetainer", ref on))
+                        {
+                            if (on) config.StrifeRetainerNames.Add(name);
+                            else config.StrifeRetainerNames.RemoveAll(existing => string.Equals(existing, name, StringComparison.OrdinalIgnoreCase));
+                            config.StrifeMatchPricing = config.StrifeRetainerNames.Any(n => known.Contains(n, StringComparer.OrdinalIgnoreCase));
+                            config.Normalize();
+                            save();
+                        }
+                    }
+                }
+                break;
+        }
+        ImGui.EndDisabled();
+        ImGui.Separator();
+        ImGui.BeginDisabled(setupStep == 0);
+        if (ImGui.Button("Back##setup")) setupStep--;
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (setupStep < lastStep)
+        {
+            if (ImGui.Button("Next##setup")) setupStep++;
+        }
+        else if (ImGui.Button(firstRun ? "Finish##setup" : "Done##setup"))
+        {
+            config.SetupWizardDone = true;
+            setupStep = 0;
+            save();
+        }
+        if (firstRun)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Skip setup##setup")) { config.SetupWizardDone = true; setupStep = 0; save(); }
+        }
+    }
+
+    private bool BeginGroupTab(string label, params string[] ids) =>
+        ImGui.BeginTabItem(label, restoreLastTab && ids.Contains(config.LastOpenTab) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None);
 
     private void DrawTabContents(string id, Action draw)
     {

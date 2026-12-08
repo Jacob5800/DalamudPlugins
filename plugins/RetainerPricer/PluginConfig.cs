@@ -37,6 +37,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
     public string LastOpenTab { get; set; } = "";
+    public bool SetupWizardDone { get; set; }
     public bool ShowDesynthesisList { get; set; }
     public bool NotifyCompletedVentures { get; set; } = true;
     public bool NotifySubmarinesReady { get; set; } = true;
@@ -62,7 +63,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool UseTinkersCalm { get; set; }
     public bool RenewTinkersCalm { get; set; }
     public List<uint> DesynthesisItemIds { get; set; } = [];
-    public int Version { get; set; } = 19;
+    public int Version { get; set; } = 20;
     public bool AskBeforeSplittingLargeStacks { get; set; } = true;
     public bool AutoPriceNewListings { get; set; } = true;
     public bool OpenWithRetainer { get; set; } = true;
