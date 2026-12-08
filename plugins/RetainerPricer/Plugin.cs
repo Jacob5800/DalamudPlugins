@@ -96,6 +96,19 @@ public sealed class Plugin : IDalamudPlugin
         if (config.Version < 20) config.SetupWizardDone = true;
         if (migrateConfig) config.Version = 20;
         config.Normalize();
+        if (!config.SalesDuplicatesCleaned)
+        {
+            try
+            {
+                if (config.SalesHistory.Count > 0 && pluginInterface.ConfigFile.Exists)
+                    pluginInterface.ConfigFile.CopyTo(pluginInterface.ConfigFile.FullName + ".before-sales-cleanup", true);
+                var duplicates = SalesDuplicates.Clean(config.SalesHistory);
+                config.SalesDuplicatesCleaned = true;
+                migrateConfig = true;
+                log.Information("Removed {Count} sale(s) that had been recorded twice.", duplicates);
+            }
+            catch (Exception ex) { log.Warning(ex, "Duplicate sales were left in place because the settings backup failed."); }
+        }
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;
         if (SettingsProfiles.Initialize(config) || migrateConfig) pluginInterface.SavePluginConfig(config);
