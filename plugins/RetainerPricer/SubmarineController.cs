@@ -230,6 +230,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         vessel = null;
         redeployed = finalized = 0;
         embarkRefused = false;
+        awaitClose = null;
         var now = DateTimeOffset.UtcNow;
         workshop.Reset();
         travelDeadline = now.AddMinutes(5);
@@ -263,7 +264,13 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         if (!IsRunning) return;
         var now = DateTimeOffset.UtcNow;
         if (now < next) return;
-        next = now.AddMilliseconds(700);
+        // Walking and travel keep the slower pace; menu steps run fast and wait for the clicked window instead.
+        next = now.AddMilliseconds(stage is Stage.Travel or Stage.SupplyChest or Stage.ResumePanel ? 700 : 150);
+        if (awaitClose != null)
+        {
+            if (now < awaitUntil && Addon(awaitClose) != null) return;
+            awaitClose = null;
+        }
         // The player may take any time to answer.
         if (MaterialsQuestion is not null) { deadline = now.AddSeconds(30); return; }
         // The trip to the workshop goes through loading screens, which are expected there.
@@ -444,7 +451,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 Fire(finished, 0);
                 finalized++;
                 Move(Stage.AfterFinalize, now, $"Finalizing {vessel!.Name}'s voyage...");
-                next = now.AddSeconds(2);
+                AfterClick("AirShipExplorationResult", now, 2);
                 break;
 
             case Stage.AfterFinalize:
@@ -461,7 +468,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 {
                     // A selection made while the list was still appearing is lost; choose the submersible again.
                     if (MenuContains(ExitText()) && Select(text => text.StartsWith(vessel!.Name + ".", StringComparison.Ordinal)))
-                        next = now.AddSeconds(3);
+                        AfterClick("SelectString", now, 3);
                     return;
                 }
                 var current = Read().FirstOrDefault(sub => sub.Index == vessel!.Index);
@@ -529,7 +536,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     if (!Select(text => text == DeployText())) return;
                     planPoint = 0;
                     Move(Stage.PickMap, now, $"Sending {vessel.Name} on its route plan...");
-                    next = now.AddSeconds(2);
+                    AfterClick("SelectString", now, 2);
                     return;
                 }
                 planRoute = null;
@@ -544,7 +551,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     var asked = MemoryHelper.ReadSeStringNullTerminated((nint)prompt->PromptText->NodeText.StringPtr.Value).TextValue;
                     if (!IsRepairPrompt(asked)) { Stop($"Unexpected question while repairing, left unanswered: {asked}"); return; }
                     Fire((AtkUnitBase*)prompt, 0);
-                    next = now.AddSeconds(2);
+                    AfterClick("SelectYesno", now, 2);
                     return;
                 }
                 var supply = Addon(airships ? "AirShipPartsMenu" : "CompanyCraftSupply");
@@ -555,7 +562,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 {
                     Fire(supply, 5);
                     Move(Stage.VesselMenu, now, $"{vessel!.Name} repaired.");
-                    next = now.AddSeconds(2);
+                    AfterClick(airships ? "AirShipPartsMenu" : "CompanyCraftSupply", now, 2);
                     return;
                 }
                 var part = damaged.Broken[0].Slot;
@@ -573,7 +580,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 // 1 is "redeploy": the same route is offered for confirmation.
                 Fire(report, 1);
                 Move(Stage.Confirm, now, $"Redeploying {vessel!.Name} on the same route...");
-                next = now.AddSeconds(2);
+                AfterClick("AirShipExplorationResult", now, 2);
                 break;
 
             case Stage.Confirm:
@@ -590,7 +597,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 }
                 Fire(detail, 0);
                 Move(Stage.Verify, now, $"Waiting for {vessel!.Name} to leave...");
-                next = now.AddSeconds(3);
+                AfterClick("AirShipExplorationDetail", now, 3);
                 break;
 
             case Stage.PickMap:
@@ -602,7 +609,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 { Stop($"{vessel!.Name}'s route plan has an unknown sector."); return; }
                 // The map list is in SubmarineMap row order, so the row ID is its position.
                 FireValues(mapSelect, 2, 0, (int)first.Map.RowId);
-                next = now.AddSeconds(2);
+                AfterClick("SubmarineExplorationMapSelect", now, 2);
                 break;
             }
 
@@ -638,7 +645,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 }
                 Fire(map, 0);
                 Move(Stage.Confirm, now, $"Confirming {vessel!.Name}'s new route...");
-                next = now.AddSeconds(2);
+                AfterClick("AirShipExploration", now, 2);
                 break;
             }
 
@@ -682,8 +689,8 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                     bridge.LogAutomationDiagnostic($"Submarines: {Status}");
                     return;
                 }
-                SelectLeave();
-                next = now.AddSeconds(1);
+                if (SelectLeave()) AfterClick("SelectString", now, 1);
+                else next = now.AddSeconds(1);
                 break;
         }
     }
@@ -821,11 +828,22 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         Move(Stage.ExitAndStop, now, "Closing the voyage control panel...");
     }
 
+    private string? awaitClose;
+    private DateTimeOffset awaitUntil;
+
+    /// <summary>Waits until the clicked window closes, at most the old fixed delay, so a click is never repeated on it.</summary>
+    private void AfterClick(string addon, DateTimeOffset now, double maxSeconds)
+    {
+        awaitClose = addon;
+        awaitUntil = now.AddSeconds(maxSeconds);
+        next = now.AddMilliseconds(250);
+    }
+
     private void Move(Stage to, DateTimeOffset now, string status)
     {
         stage = to;
         deadline = now.AddSeconds(30);
-        next = now.AddMilliseconds(700);
+        if (next < now.AddMilliseconds(250)) next = now.AddMilliseconds(250);
         Status = status;
         bridge.LogAutomationDiagnostic($"Submarines: {status}");
     }
@@ -968,6 +986,8 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         var found = entries.Select((text, index) => (text, index)).Where(entry => match(entry.text)).ToList();
         if (found.Count != 1) return false;
         Fire(Addon("SelectString"), found[0].index);
+        // Until the menu closes, its old entries could be read as the next menu's.
+        AfterClick("SelectString", DateTimeOffset.UtcNow, 0.7);
         return true;
     }
 

@@ -1,3 +1,7 @@
+## 0.5.4.80
+
+- Submarine redeploy advances as soon as the clicked window closes, reducing pauses between steps.
+
 ## 0.5.4.79
 
 - Grand Company turn-ins are faster: items are selected straight from the list and **Deliver** is pressed as soon as it is ready.

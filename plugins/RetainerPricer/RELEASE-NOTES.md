@@ -1,4 +1,3 @@
-## 0.5.4.79
+## 0.5.4.80
 
-- Grand Company turn-ins are faster: items are selected straight from the list and **Deliver** is pressed as soon as it is ready.
-- New **Also confirm high-quality items** option beside **Hand in all eligible items** answers the game's high-quality trade question. Off by default; any other question still stops the run.
+- Submarine redeploy advances as soon as the clicked window closes, reducing pauses between steps.
