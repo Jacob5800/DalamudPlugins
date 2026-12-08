@@ -1937,6 +1937,7 @@ internal sealed class MainWindow : Window
         }
         var states = submarines.Read(false);
         DrawDeployables(submarines, states);
+        DrawAllCharacterSubmarines();
         if (config.IncludeAirships)
             foreach (var ship in submarines.Read(true))
             {
@@ -1950,6 +1951,54 @@ internal sealed class MainWindow : Window
             dispatch(() => { if (submarines.IsRunning) submarines.Stop(); else submarines.Start(); });
         ImGui.EndDisabled();
         ImGui.TextWrapped(submarines.Status);
+    }
+
+    private void DrawAllCharacterSubmarines()
+    {
+        var showAll = config.ShowAllCharacterSubmarines;
+        if (ImGui.Checkbox("Show submarines of all my characters", ref showAll)) { config.ShowAllCharacterSubmarines = showAll; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("As last seen in each workshop. Visit a character's voyage control panel once to add or refresh it.");
+        if (!config.ShowAllCharacterSubmarines) return;
+        if (config.SubmarineOverviews.Count == 0) { ImGui.TextDisabled("No fleets saved yet."); return; }
+        if (!ImGui.BeginTable("AllSubmarines", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg)) return;
+        ImGui.TableSetupColumn("Character"); ImGui.TableSetupColumn("Submersible"); ImGui.TableSetupColumn("Rank");
+        ImGui.TableSetupColumn("Status"); ImGui.TableSetupColumn("Route");
+        ImGui.TableHeadersRow();
+        var now = DateTimeOffset.UtcNow;
+        string? forget = null;
+        ulong forgetId = 0;
+        // Soonest first, so the next fleet to visit is on top.
+        foreach (var (contentId, subs) in config.SubmarineOverviews.OrderBy(pair => pair.Value.Min(sub => sub.Returns ?? DateTimeOffset.MinValue)))
+        {
+            var owner = config.SubmarineOwners.GetValueOrDefault(contentId)
+                ?? config.MultiCharacters.FirstOrDefault(character => character.ContentId == contentId)?.Name ?? "Unnamed character";
+            foreach (var sub in subs)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(owner);
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Right-click to forget this character's saved submarines.");
+                if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) { forget = owner; forgetId = contentId; }
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(sub.Name);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{sub.Rank}");
+                ImGui.TableNextColumn();
+                if (sub.Returns is not { } back) ImGui.TextDisabled("Not deployed");
+                else if (back <= now) ImGui.TextColored(new Vector4(.3f, .85f, .4f, 1), "Voyage complete");
+                else
+                {
+                    var left = back - now;
+                    ImGui.TextUnformatted(left.TotalDays >= 1 ? $"{(int)left.TotalDays}d {left.Hours}h" : $"{left.Hours}h {left.Minutes}m");
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Returns {back.ToLocalTime():dd/MM HH:mm}");
+                }
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(sub.Route);
+            }
+        }
+        ImGui.EndTable();
+        if (forget is not null)
+        {
+            config.SubmarineOverviews.Remove(forgetId);
+            config.SubmarineOwners.Remove(forgetId);
+            save();
+        }
     }
 
     // The character to finish on, if that option is on: a chosen one, or whoever is logged in when the run starts.

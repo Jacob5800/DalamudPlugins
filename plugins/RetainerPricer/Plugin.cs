@@ -73,6 +73,7 @@ public sealed class Plugin : IDalamudPlugin
         this.notifications = notifications;
         statusHistory = new StatusHistory(log);
         (this.condition, this.chat) = (condition, chat);
+        playerState = player;
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
         var migrateConfig = config.Version < 20;
         if (config.Version < 8)
@@ -405,18 +406,28 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly HashSet<(ulong, string, DateTimeOffset)> notifiedSubmarines = [];
     private DateTimeOffset nextSubmarineNoticeCheck;
+    private readonly IPlayerState playerState;
 
     // From the saved deployables of every character, so a voyage is announced wherever the player is.
     private void UpdateSubmarineNotice()
     {
         var now = DateTimeOffset.UtcNow;
-        if (!config.NotifySubmarinesReady || now < nextSubmarineNoticeCheck) return;
+        if (now < nextSubmarineNoticeCheck) return;
         nextSubmarineNoticeCheck = now.AddSeconds(15);
         // Keep the saved deployables current while in the workshop, also when the window is closed.
         var live = submarines.ReadOverview();
         if (live.Count > 0 && multiCharacterHost.ContentId != 0 &&
             (!config.SubmarineOverviews.TryGetValue(multiCharacterHost.ContentId, out var saved) || !saved.SequenceEqual(live)))
         { config.SubmarineOverviews[multiCharacterHost.ContentId] = live.ToList(); Save(); }
+        // Remember whose fleet it is, so it can be listed from any character.
+        if (multiCharacterHost.ContentId != 0 && playerState.IsLoaded && playerState.CharacterName.Length > 0 &&
+            config.SubmarineOverviews.ContainsKey(multiCharacterHost.ContentId))
+        {
+            var ownerName = $"{playerState.CharacterName} @ {playerState.HomeWorld.Value.Name}";
+            if (config.SubmarineOwners.GetValueOrDefault(multiCharacterHost.ContentId) != ownerName)
+            { config.SubmarineOwners[multiCharacterHost.ContentId] = ownerName; Save(); }
+        }
+        if (!config.NotifySubmarinesReady) return;
         if (bridge.IsClientStateUnavailable || condition[ConditionFlag.BoundByDuty] ||
             condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]) return;
         var lines = new List<string>();
