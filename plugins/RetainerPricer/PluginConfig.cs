@@ -38,6 +38,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool ShowDebugStatus { get; set; } = true;
     public string LastOpenTab { get; set; } = "";
     public bool SetupWizardDone { get; set; }
+    // The setup is offered once to everyone, existing users included, so they can see the settings.
+    public bool SetupWizardOffered { get; set; }
     public bool ShowDesynthesisList { get; set; }
     public bool NotifyCompletedVentures { get; set; } = true;
     public bool NotifySubmarinesReady { get; set; } = true;

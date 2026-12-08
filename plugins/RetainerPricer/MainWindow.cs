@@ -177,6 +177,15 @@ internal sealed class MainWindow : Window
         ImGui.CloseCurrentPopup();
     }
 
+    // Closing the window counts as having seen the setup; it is under Settings, Setup afterwards.
+    public override void OnClose()
+    {
+        if (config.SetupWizardDone) return;
+        config.SetupWizardDone = true;
+        setupStep = 0;
+        save();
+    }
+
     public override void PreDraw()
     {
         // Draw() is skipped when collapsed, so reveal reviews before ImGui.Begin.
@@ -731,10 +740,11 @@ internal sealed class MainWindow : Window
 
     private void DrawSetupWizard()
     {
-        const int lastStep = 4;
+        const int lastStep = 6;
         var firstRun = !config.SetupWizardDone;
         ImGui.TextUnformatted(firstRun ? "Welcome to Retainer Pricer" : "Setup");
         ImGui.TextDisabled($"Step {setupStep + 1} of {lastStep + 1}. Everything here can be changed later in Settings.");
+        if (firstRun) ImGui.TextWrapped("Already set up? Your current settings are shown, and Skip setup leaves them as they are.");
         ImGui.Separator();
         ImGui.BeginDisabled(UiBusy);
         switch (setupStep)
@@ -783,21 +793,58 @@ internal sealed class MainWindow : Window
                 ImGui.TextWrapped("Items in a saved gear set are already protected.");
                 break;
             case 3:
-                ImGui.TextUnformatted("Which extra features do you want to see?");
-                ImGui.TextWrapped("Unticked features stay hidden. You can change this later in Settings, under Visible tabs.");
-                var showVentures = config.ShowVentures;
-                if (ImGui.Checkbox("Ventures (collect and reassign retainer ventures)##setup", ref showVentures)) { config.ShowVentures = showVentures; save(); }
-                var showSubmarines = config.ShowSubmarines;
-                if (ImGui.Checkbox("Submarines (redeploy company submersibles)##setup", ref showSubmarines)) { config.ShowSubmarines = showSubmarines; save(); }
-                var showDesynthesis = config.ShowDesynthesisList;
-                if (ImGui.Checkbox("Desynthesis (desynthesize a chosen item list)##setup", ref showDesynthesis)) { config.ShowDesynthesisList = showDesynthesis; save(); }
-                var showSniper = config.ShowSniper;
-                if (ImGui.Checkbox("Sniper (watch the market for cheap listings)##setup", ref showSniper))
+                ImGui.TextUnformatted("Which tabs and features do you want to see?");
+                ImGui.TextWrapped("Unticked ones stay hidden and keep their saved settings. Change this later in Settings, under Visible tabs.");
+                ImGui.Spacing();
+                void Option(string label, string explanation, bool value, Action<bool> update)
                 {
-                    config.ShowSniper = showSniper;
-                    if (!showSniper) openSniperResultsTab = openBuyListTab = false;
-                    save();
+                    if (ImGui.Checkbox($"{label}##setup", ref value)) { update(value); save(); }
+                    ImGui.Indent();
+                    ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                    ImGui.TextWrapped(explanation);
+                    ImGui.PopStyleColor();
+                    ImGui.Unindent();
                 }
+                Option("Sales", "What your retainers sold and the gil you received.", config.ShowSales, v => config.ShowSales = v);
+                Option("Undercuts (Listings dashboard)", "Shows which of your listings someone else is now cheaper than.", config.ShowUndercuts, v => config.ShowUndercuts = v);
+                Option("Ventures", "Collect and reassign retainer ventures.", config.ShowVentures, v => config.ShowVentures = v);
+                Option("Automation list", "Pick the steps Auto update runs: ventures, listing, repricing and more.", config.ShowAutomationList, v => config.ShowAutomationList = v);
+                Option("Don't market", "Items that are never listed on the market.", config.ShowDontMarket, v => config.ShowDontMarket = v);
+                Option("Don't reprice", "Items whose listed price is never changed.", config.ShowDontReprice, v => config.ShowDontReprice = v);
+                Option("Batch selling", "List chosen items in smaller stacks, with a limit per item.", config.ShowBatchSelling, v => config.ShowBatchSelling = v);
+                Option("Retainer sell", "Have a retainer sell cheap items to the vendor. Sales cannot be undone.", config.ShowRetainerSell, v => config.ShowRetainerSell = v);
+                Option("Grand Company seal turn-ins", "A tab for reviewing Expert Delivery items one by one.", config.ShowExpertDelivery, v => config.ShowExpertDelivery = v);
+                Option("Hand-in checkbox on the Expert Delivery window", "Hands in all eligible gear when you tick it. Deliveries cannot be undone.", config.ShowExpertDeliveryCheckbox, v => config.ShowExpertDeliveryCheckbox = v);
+                Option("Submarines", "Collect and redeploy your company's submersibles.", config.ShowSubmarines, v => config.ShowSubmarines = v);
+                Option("Desynthesis", "Desynthesize a list of items you choose.", config.ShowDesynthesisList, v => config.ShowDesynthesisList = v);
+                Option("Sniper", "Watch the market for unusually cheap listings. Buying stays manual.", config.ShowSniper, v =>
+                {
+                    config.ShowSniper = v;
+                    if (!v) openSniperResultsTab = openBuyListTab = false;
+                });
+                Option("Debug status", "A log of what the plugin did, useful when reporting a problem.", config.ShowDebugStatus, v => config.ShowDebugStatus = v);
+                break;
+            case 4:
+                ImGui.TextUnformatted("Shortcut buttons and reminders");
+                ImGui.TextWrapped("These put buttons on the game's own retainer windows, so you do not need to open the plugin.");
+                ImGui.Spacing();
+                Option("Update existing listings", "On the retainer menu and the Markets window: reprices what you have listed.", config.ShowRetainerUpdateButton, v => config.ShowRetainerUpdateButton = v);
+                Option("Start venture cycle", "On the retainer menu: collects and reassigns ventures.", config.ShowRetainerVentureButton, v => config.ShowRetainerVentureButton = v);
+                Option("Start listing items", "On the Markets window: lists the eligible items in your inventory.", config.ShowRetainerListingButton, v => config.ShowRetainerListingButton = v);
+                Option("Retainer vendor items", "On the Markets window: has the retainer sell cheap items to the vendor. Sales cannot be undone.", config.ShowRetainerVendorButton, v => config.ShowRetainerVendorButton = v);
+                Option("Remind me about unsold listings", "Asks what to do with listings that have not sold for a while.", config.StaleListingAlerts, v => config.StaleListingAlerts = v);
+                if (config.StaleListingAlerts)
+                {
+                    var unsoldDays = config.StaleListingDays;
+                    ImGui.SetNextItemWidth(100);
+                    if (ImGui.InputInt("Days unsold before reminding##setup", ref unsoldDays)) { config.StaleListingDays = Math.Clamp(unsoldDays, 1, 60); save(); }
+                }
+                break;
+            case 5:
+                ImGui.TextUnformatted("Crystals");
+                ImGui.TextWrapped("Start listing items can also sell shards, crystals and clusters. This is on by default: untick it if you want to keep all your crystals. Only the amount above what you keep is listed.");
+                ImGui.Spacing();
+                DrawCrystalListingSettings();
                 break;
             default:
                 ImGui.TextUnformatted("How to start");

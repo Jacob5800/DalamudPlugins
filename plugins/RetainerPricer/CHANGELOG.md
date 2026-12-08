@@ -1,3 +1,8 @@
+## 0.5.4.71
+
+- The setup is shown once to everyone, including existing users. Skipping or closing it changes nothing; reopen it under Settings, Setup.
+- Setup now explains every optional tab, and has new pages for the retainer shortcut buttons, the unsold-listing reminder and crystal listing.
+
 ## 0.5.4.70
 
 - Grand Company: a checkbox on the Expert Delivery window hands in all eligible inventory gear one item at a time. Gear sets, Exceptions and Don't vendor items are kept; hold Shift to stop. It starts unticked, and can be hidden in Settings.
