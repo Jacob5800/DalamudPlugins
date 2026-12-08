@@ -1,3 +1,9 @@
+## 0.5.4.69
+
+- Fixed some sales being recorded twice after their Sale History was read; repeats are removed the next time that retainer's history is read.
+- A failed settings save no longer stops a run; it is retried a few seconds later.
+- The progress line shows when a retainer's sale history is being checked.
+
 ## 0.5.4.68
 
 - Strife: automation, all-retainer runs and the submarine part buttons now read each retainer's Sale History first.

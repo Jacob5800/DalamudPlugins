@@ -263,6 +263,7 @@ public sealed class Plugin : IDalamudPlugin
         if (disposed) return;
         try
         {
+            if (saveRetryAt is { } retryAt && DateTimeOffset.UtcNow >= retryAt) Save();
             // A multi-character run spans logins and loading screens, so Shift stops it anywhere.
             if (multiCharacters.IsRunning && config.ShiftStopsAutomation &&
                 (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]))
@@ -662,15 +663,28 @@ public sealed class Plugin : IDalamudPlugin
     private bool AutomationBusy() => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
         submarines.IsRunning || desynthesis?.IsRunning == true || ttCards?.IsRunning == true || jobPurchase?.IsRunning == true ||
         multiCharacters?.IsRunning == true;
+    private DateTimeOffset? saveRetryAt;
+
+    // Another program holding the settings file must not stop a run: keep the settings in memory and save again shortly.
     private void Save()
     {
         SettingsProfiles.Capture(config);
-        pluginInterface.SavePluginConfig(config);
+        try
+        {
+            pluginInterface.SavePluginConfig(config);
+            saveRetryAt = null;
+        }
+        catch (Exception ex)
+        {
+            saveRetryAt = DateTimeOffset.UtcNow.AddSeconds(3);
+            log.Warning(ex, "Settings could not be saved; trying again shortly.");
+        }
     }
 
     public void Dispose()
     {
         disposed = true;
+        if (saveRetryAt is not null) Save();
         var failures = shutdown.Run(
             ("Framework update", () => framework.Update -= Update),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),

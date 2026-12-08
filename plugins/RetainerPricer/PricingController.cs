@@ -475,6 +475,8 @@ internal sealed class PricingController : IDisposable
                     Step.AutoSelectSellMenu or Step.AutoWaitSellList
                     ? $"Retainer {Math.Min(autoRetainerIndex + 1, autoRetainers.Count)} of {autoRetainers.Count}: {retainerName}"
                     : $"Retainer {Math.Min(autoRetainerIndex + 1, autoRetainers.Count)} of {autoRetainers.Count}: {retainerName} · listing {Math.Min(index + 1, Rows.Count)} of {Rows.Count}";
+                if (step == Step.AutoReadHistory)
+                    retainerProgress = $"Retainer {Math.Min(autoRetainerIndex + 1, autoRetainers.Count)} of {autoRetainers.Count}: {retainerName} · checking sale history";
                 var prefix = work == Work.SnapshotAllRetainers ? "Snapshot" : "Auto update";
                 return $"{prefix} · {retainerProgress} · {AutoUpdateEta()}";
             }
@@ -1844,6 +1846,17 @@ internal sealed class PricingController : IDisposable
                     SoldAt: exact.SoldAt, Buyer: exact.Buyer));
                 changed++;
             }
+        }
+        // The game's list is complete between its oldest and newest sale, so a record there that matched no entry is a repeat.
+        var oldest = sales.Min(sale => sale.SoldAt).AddMinutes(1);
+        var newest = sales.Max(sale => sale.SoldAt).AddMinutes(1);
+        foreach (var repeat in unmatched.Where(sale => sale.SoldAt > oldest && sale.SoldAt <= newest))
+        {
+            var at = config.SalesHistory.FindIndex(sale => ReferenceEquals(sale, repeat));
+            if (at < 0) continue;
+            config.SalesHistory.RemoveAt(at);
+            changed++;
+            bridge.LogAutomationDiagnostic($"Removed a repeated sale not in {retainerName}'s history: item={repeat.ItemId} qty={repeat.Quantity} gil={repeat.NetGil} sold={repeat.SoldAt:O}.");
         }
         // The game keeps only the last 20: if none of a full list was known, older sales may have been missed.
         if (hadRead && known == 0 && sales.Count >= RetainerHistoryPacket.Entries)
