@@ -109,6 +109,8 @@ public sealed class Plugin : IDalamudPlugin
             }
             catch (Exception ex) { log.Warning(ex, "Duplicate sales were left in place because the settings backup failed."); }
         }
+        var offerSetup = !config.SetupWizardOffered;
+        if (offerSetup) { config.SetupWizardOffered = true; config.SetupWizardDone = false; migrateConfig = true; }
         if (config.SalesConfirmationSince is null) { config.SalesConfirmationSince = DateTimeOffset.UtcNow; migrateConfig = true; }
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;
@@ -186,6 +188,7 @@ public sealed class Plugin : IDalamudPlugin
         window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config);
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
+        if (offerSetup) window.IsOpen = true;
         if (bridge.LocalAvailabilityError is { } localCompatibilityError)
             log.Warning("Retainer Pricer local pricing: {Error}", localCompatibilityError);
         if (bridge.RetainerAvailabilityError is { } retainerCompatibilityError)
