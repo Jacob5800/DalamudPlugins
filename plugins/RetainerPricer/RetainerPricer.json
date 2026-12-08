@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.75",
+  "AssemblyVersion": "0.5.4.76",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.75\n\n- Expert Delivery: fixed the hand-in box reporting no eligible items while the list had some. If an item is skipped, the box now says why.",
+  "Changelog": "## 0.5.4.76\n\n- Grand Company turn-ins: **Hand in all eligible items** no longer skips every item as \"not available for turn-in\". Items on Exceptions, Don\u0027t vendor or in saved gear sets are still skipped one by one.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

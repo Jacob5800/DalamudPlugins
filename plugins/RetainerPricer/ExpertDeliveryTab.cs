@@ -38,7 +38,7 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
         for (int i = 11; i < agent->NumItems; ++i)
         {
             ref var item = ref agent->ItemArray[i];
-            if (item.Inventory is < InventoryType.Inventory1 or > InventoryType.Inventory4 || !item.IsTurnInAvailable)
+            if (item.Inventory is < InventoryType.Inventory1 or > InventoryType.Inventory4)
                 continue;
             uint id = item.ItemId;
             if (config.ExcludedItemIds.Contains(id) || config.DontVendorItemIds.Contains(id)) continue;
