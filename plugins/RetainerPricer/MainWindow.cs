@@ -2295,6 +2295,58 @@ internal sealed class MainWindow : Window
     private string dashboardFilter = string.Empty;
     private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time", "This session"];
 
+    private Task<SalesVerifier.Result>? salesCheck;
+    private SalesVerifier.Result? salesCheckResult;
+
+    private void DrawSalesVerification(IReadOnlyList<RetainerSaleRecord> all)
+    {
+        ImGui.SameLine();
+        var running = salesCheck is { IsCompleted: false };
+        ImGui.BeginDisabled(running);
+        if (ImGui.Button(running ? "Checking Universalis..." : "Check against Universalis"))
+        {
+            salesCheckResult = null;
+            salesCheck = SalesVerifier.CheckAsync(all.ToList(), TimeSpan.FromDays(30), CancellationToken.None);
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Compares your recorded sales from the last 30 days with Universalis sale history (item, quality, quantity, buyer and time). Finds sales recorded more often than they happened, for example under two retainers. Sales Universalis does not know are left alone. Nothing is removed until you confirm.");
+        if (salesCheck is { IsCompleted: true } done)
+        {
+            salesCheckResult = done.IsCompletedSuccessfully ? done.Result : new SalesVerifier.Result([], 0, 0, done.Exception?.GetBaseException().Message);
+            salesCheck = null;
+        }
+        if (salesCheckResult is not { } result) return;
+        if (result.Error is { } error) ImGui.TextColored(new Vector4(1f, 0.4f, 0.35f, 1f), error);
+        if (result.Extras.Count == 0)
+        {
+            ImGui.TextDisabled($"Universalis check: {result.Confirmed:N0} of {result.Checked:N0} recorded sales confirmed; no duplicates found.");
+            return;
+        }
+        var extraGil = result.Extras.Sum(sale => (long)sale.NetGil);
+        ImGui.TextColored(new Vector4(1f, 0.82f, 0.25f, 1f),
+            $"Universalis check: {result.Extras.Count:N0} sale(s) recorded more often than Universalis shows ({extraGil:N0} gil). {result.Confirmed:N0} of {result.Checked:N0} recorded sales confirmed.");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(string.Join("\n", result.Extras.Take(30).Select(sale =>
+                $"{ItemName(sale.ItemId)} x{sale.Quantity} · {sale.NetGil:N0} gil · {sale.Buyer} · {sale.RetainerName} · {sale.SoldAt?.ToLocalTime():dd-MM HH:mm}")));
+        ImGui.SameLine();
+        if (ImGui.Button("Remove duplicates")) ImGui.OpenPopup("##confirmSalesDuplicates");
+        ImGui.SameLine();
+        if (ImGui.Button("Dismiss##salesCheck")) salesCheckResult = null;
+        if (ImGui.BeginPopup("##confirmSalesDuplicates"))
+        {
+            ImGui.TextUnformatted($"Remove {result.Extras.Count:N0} duplicate sale(s) worth {extraGil:N0} gil?");
+            if (ImGui.Button("Remove"))
+            {
+                foreach (var sale in result.Extras) controller.DeleteSale(sale);
+                salesCheckResult = null;
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel##salesDuplicates")) ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+    }
+
     private void DrawSales()
     {
         ImGui.TextWrapped("Sales are detected when a retainer is visited: a listing that is gone while the retainer's gil went up by at least its after-tax value counts as sold. Gil is after market tax. Sales between two visits share one detection time, and gil you withdraw from a retainer in between can hide sales.");
@@ -2311,6 +2363,7 @@ internal sealed class MainWindow : Window
                 if (ImGui.Selectable(name, name == salesRetainer)) salesRetainer = name;
             ImGui.EndCombo();
         }
+        DrawSalesVerification(all);
         var now = DateTimeOffset.Now;
         DateTimeOffset? from = salesPeriod switch
         {
