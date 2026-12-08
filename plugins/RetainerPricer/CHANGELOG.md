@@ -1,3 +1,7 @@
+## 0.5.4.65
+
+- New **Market** tab group: Price lookup, Listings dashboard, Existing listings, Sales and Universalis lookup. Optional tabs keep their show/hide settings.
+
 ## 0.5.4.64
 
 - The tabs are grouped: **Lists** (Don't market, Don't reprice, Strife), **Ventures & Subs** (Ventures, Submarines, Grand Company) and **Settings** (Settings, Profiles, Status, Help, Setup). Each tab keeps its own show/hide setting.

@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.64",
+  "AssemblyVersion": "0.5.4.65",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.64\n\n- The tabs are grouped: **Lists** (Don\u0027t market, Don\u0027t reprice, Strife), **Ventures \u0026 Subs** (Ventures, Submarines, Grand Company) and **Settings** (Settings, Profiles, Status, Help, Setup). Each tab keeps its own show/hide setting.\n- New users get a short setup: price source, pricing rule, minimum price and Strife retainers. Run it again from Settings \u003e Setup.\n- The status panel shows a progress bar and a **Stop** button for whatever is running, including multi-character runs and submarines. The Status tab shows the current step and the last failure.\n- Exceptions, Don\u0027t market and Don\u0027t reprice have a search box and sortable columns. Sales and the Listings dashboard sort by column, and the dashboard has a search box.\n- The window reopens on the last tab you used.",
+  "Changelog": "## 0.5.4.65\n\n- New **Market** tab group: Price lookup, Listings dashboard, Existing listings, Sales and Universalis lookup. Optional tabs keep their show/hide settings.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
