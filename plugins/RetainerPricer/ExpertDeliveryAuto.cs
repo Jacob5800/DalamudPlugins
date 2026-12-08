@@ -15,8 +15,12 @@ namespace RetainerPricer;
 /// A checkbox beside the officer's Expert Delivery list that hands in every eligible inventory item, one at a time.
 /// It always starts unticked, and stops on anything unexpected.
 /// </summary>
-internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge bridge, PluginConfig config, IPluginLog log)
+internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data, NativeMarketBridge bridge, PluginConfig config, IPluginLog log, Action save)
 {
+    // About 10 frames at 60 fps, like other turn-in tools; each step still waits for the game window to be ready.
+    private const int StepMs = 150;
+    private string[]? hqPrompts;
+    private DateTimeOffset yesnoAnsweredAt;
     private bool running;
     private string status = "";
     private DateTimeOffset next;
@@ -40,7 +44,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
                 if (shiftHeld) Stop("Stopped: Shift held.");
                 else if (now >= next)
                 {
-                    next = now.AddMilliseconds(600);
+                    next = now.AddMilliseconds(StepMs);
                     try { if (!HandleReward(now) && now > deadline) Stop("Stopped: the Expert Delivery list did not come back."); }
                     catch (Exception ex) { log.Warning(ex, "Expert delivery failed."); Stop("Stopped after an error."); }
                 }
@@ -65,6 +69,12 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
             ImGui.EndDisabled();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Delivers inventory gear one item at a time. Gear sets, Exceptions and Don't vendor items are kept. Hold Shift to stop. Deliveries cannot be undone.");
+            var confirmHq = config.ExpertDeliveryConfirmHq;
+            ImGui.BeginDisabled(running);
+            if (ImGui.Checkbox("Also confirm high-quality items", ref confirmHq)) { config.ExpertDeliveryConfirmHq = confirmHq; save(); }
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("When the game asks whether you really want to trade a high-quality item, answer Yes and keep going. Off: the run stops and you answer it yourself. Any other question always stops the run.");
             if (status.Length > 0) ImGui.TextUnformatted(status);
         }
         ImGui.End();
@@ -97,7 +107,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
     {
         var now = DateTimeOffset.UtcNow;
         if (now < next) return;
-        next = now.AddMilliseconds(600);
+        next = now.AddMilliseconds(StepMs);
 
         if (HandleReward(now)) return;
         if (addon->NumBlockingAddons != 0) return;
@@ -150,10 +160,14 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
                 pendingCopies = Copies(agent, id);
                 pendingSeals = (int)item.SealReward;
                 delivering = false;
-                rewardSeenAt = null;
                 deadline = now.AddSeconds(8);
                 status = $"Handing in {name}...";
-                list->DispatchItemEvent(row, AtkEventType.ListItemClick);
+                // Select the row through the list's own callback, as the game does when the row is clicked.
+                AtkValue* args = stackalloc AtkValue[3];
+                args[0] = new AtkValue { Type = AtkValueType.Int, Int = 1 };
+                args[1] = new AtkValue { Type = AtkValueType.Int, Int = row };
+                args[2] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
+                ((AtkUnitBase*)addon)->FireCallback(3, args, true);
                 return;
             }
             if (!found) skipped.Add($"{name}: no matching row in the list");
@@ -171,18 +185,36 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
     // Handles the game's own question and the Deliver confirmation. True while either is on screen.
     private bool HandleReward(DateTimeOffset now)
     {
-        // Melded or otherwise unusual items make the game ask first: that answer is the player's.
-        var question = (AtkUnitBase*)gui.GetAddonByName("SelectYesno").Address;
-        if (question != null && question->IsVisible) { Stop("Stopped: the game is asking for confirmation. Answer it yourself."); return true; }
+        var question = gui.GetAddonByName<AddonSelectYesno>("SelectYesno");
+        if (question != null && question->IsVisible)
+        {
+            if (!question->IsReady) return true;
+            // Only the game's high-quality trade question is answered, and only when the option is on; anything else is the player's.
+            if (config.ExpertDeliveryConfirmHq && pendingItem != 0 && IsHqPrompt(question))
+            {
+                if (now - yesnoAnsweredAt > TimeSpan.FromSeconds(1) && question->YesButton != null && question->YesButton->IsEnabled &&
+                    NativeUiButton.Click((AtkUnitBase*)question, question->YesButton))
+                {
+                    yesnoAnsweredAt = now;
+                    deadline = now.AddSeconds(8);
+                }
+                return true;
+            }
+            Stop("Stopped: the game is asking for confirmation. Answer it yourself.");
+            return true;
+        }
 
         var reward = gui.GetAddonByName<AddonGrandCompanySupplyReward>("GrandCompanySupplyReward");
         if (reward == null || !reward->IsVisible) return false;
         if (pendingItem == 0) { Stop("Stopped: a reward window was already open."); return true; }
         if (!delivering)
         {
-            // Give the window a moment to finish opening before pressing Deliver.
-            if (rewardSeenAt is null) { rewardSeenAt = now; return true; }
-            if (now - rewardSeenAt < TimeSpan.FromMilliseconds(400)) return true;
+            // Press Deliver as soon as the window has finished opening and the button is live.
+            if (!reward->IsReady || reward->DeliverButton == null || !reward->DeliverButton->IsEnabled)
+            {
+                if (now > deadline) Stop("Stopped: the Deliver button could not be used.");
+                return true;
+            }
             if (NativeUiButton.Click((AtkUnitBase*)reward, reward->DeliverButton))
             {
                 delivering = true;
@@ -194,7 +226,18 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, NativeMarketBridge
         return true;
     }
 
-    private DateTimeOffset? rewardSeenAt;
+    // Addon rows 102434 ("Do you really want to trade a high-quality item?") and 4605, the questions other turn-in tools accept.
+    private bool IsHqPrompt(AddonSelectYesno* question)
+    {
+        if (question->PromptText == null) return false;
+        hqPrompts ??= new uint[] { 102434, 4605 }
+            .Select(row => data.GetExcelSheet<Lumina.Excel.Sheets.Addon>().GetRowOrDefault(row)?.Text.ExtractText() ?? "")
+            .Where(text => text.Length > 0).Select(Clean).ToArray();
+        var prompt = Clean(question->PromptText->NodeText.ExtractText());
+        return hqPrompts.Any(text => text == prompt);
+    }
+
+    private static string Clean(string text) => new string(Plain(text).Where(c => !char.IsWhiteSpace(c)).ToArray());
 
     private static string Plain(string text) => new string(text.Where(c => !char.IsControl(c) && c is < '' or > '').ToArray()).Trim();
 

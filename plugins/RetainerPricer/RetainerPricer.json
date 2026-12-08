@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.78",
+  "AssemblyVersion": "0.5.4.79",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.78\n\n- Grand Company turn-ins: **Hand in all eligible items** now presses **Deliver** in the reward window instead of stopping when it opens.",
+  "Changelog": "## 0.5.4.79\n\n- Grand Company turn-ins are faster: items are selected straight from the list and **Deliver** is pressed as soon as it is ready.\n- New **Also confirm high-quality items** option beside **Hand in all eligible items** answers the game\u0027s high-quality trade question. Off by default; any other question still stops the run.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
