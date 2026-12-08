@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.80 published. Faster submarine redeploy menu transitions. Feed and downloaded ZIP verified. In-game verification pending.
 - Retainer Pricer 0.5.4.63 published: 1-gil vendor review. Stable feed and downloaded ZIP verified. Four focused checks passed; the full profile-check suite has pre-existing compile errors, and in-game verification is pending.
 - Retainer Pricer 0.5.4.62 published. Feed and downloaded ZIP verified. Final automation banner after repricing awaits an in-game check.
 - Retainer Pricer 0.5.4.61 published. Feed and downloaded ZIP verified. Expert Delivery and desynthesis window expansion await in-game verification.
