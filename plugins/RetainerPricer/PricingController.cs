@@ -1647,6 +1647,16 @@ internal sealed class PricingController : IDisposable
             var total = (long)sold.Price * sold.Quantity;
             var net = total - (long)Math.Floor(total * taxRate);
             if (net <= 0) continue;
+            // Already read from the Sale History window: mark that record as detected instead of adding a second one.
+            var read = SalesDuplicates.FindImported(config.SalesHistory, sold.ItemId, sold.IsHq, sold.Quantity,
+                retainer.RetainerId, net, previous.RefreshedAt, now);
+            if (read >= 0)
+            {
+                budget -= config.SalesHistory[read].NetGil;
+                config.SalesHistory[read] = config.SalesHistory[read] with { UnitPrice = sold.Price, DetectedAt = now,
+                    ListedSeenAt = previous.RefreshedAt };
+                continue;
+            }
             if (net > budget) { unpaid.Add(sold); continue; }
             budget -= net;
             config.SalesHistory.Add(new RetainerSaleRecord(retainer.RetainerId, retainer.Name, worldId, sold.ItemId, sold.IsHq,
@@ -1677,6 +1687,14 @@ internal sealed class PricingController : IDisposable
         var owner = owners.Count == 1 ? owners[0] : null;
         var listing = owner?.Listings.First(entry => entry.ItemId == item.ItemId && entry.IsHq == item.IsHQ && entry.Quantity == quantity);
         var now = DateTimeOffset.UtcNow;
+        var read = SalesDuplicates.FindImported(config.SalesHistory, item.ItemId, item.IsHQ, quantity,
+            owner?.RetainerId ?? 0, net, now.AddMinutes(-3), now);
+        if (read >= 0)
+        {
+            config.SalesHistory[read] = config.SalesHistory[read] with { FromGameMessage = true, DetectedAt = now };
+            saveConfiguration();
+            return true;
+        }
         config.SalesHistory.Add(new RetainerSaleRecord(owner?.RetainerId ?? 0, owner?.RetainerName ?? "Unknown retainer",
             owner?.WorldId ?? 0, item.ItemId, item.IsHQ, quantity, listing?.Price ?? (uint)Math.Round((double)net / quantity),
             net, now, owner?.RefreshedAt ?? now, FromGameMessage: true));

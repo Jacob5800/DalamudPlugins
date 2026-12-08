@@ -64,6 +64,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool RenewTinkersCalm { get; set; }
     public List<uint> DesynthesisItemIds { get; set; } = [];
     public int Version { get; set; } = 20;
+    // Sales recorded twice before 0.5.4.67 are removed once.
+    public bool SalesDuplicatesCleaned { get; set; }
     public bool AskBeforeSplittingLargeStacks { get; set; } = true;
     public bool AutoPriceNewListings { get; set; } = true;
     public bool OpenWithRetainer { get; set; } = true;

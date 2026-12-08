@@ -1,3 +1,8 @@
+## 0.5.4.67
+
+- Sales: fixed sales being counted twice after opening a retainer's Sale History window.
+- Sales: existing duplicate entries are removed once when this update loads (your settings are backed up first), so totals will be lower.
+
 ## 0.5.4.66
 
 - Setup wizard: explains how to keep items from being sold (right-click Add to exceptions, or the Exceptions tab).
