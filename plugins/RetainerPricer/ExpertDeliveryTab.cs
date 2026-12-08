@@ -42,7 +42,7 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
                 continue;
             uint id = item.ItemId;
             if (config.ExcludedItemIds.Contains(id) || config.DontVendorItemIds.Contains(id)) continue;
-            string name = item.ItemName.ToString();
+            string name = Dalamud.Utility.Utf8StringExtensions.ExtractText(item.ItemName).Trim();
             ImGui.PushID(i);
             ImGui.BeginDisabled(busy || addon->NumBlockingAddons != 0);
             if (ImGui.SmallButton("Review"))

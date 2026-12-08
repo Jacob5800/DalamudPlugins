@@ -1,3 +1,7 @@
+## 0.5.4.75
+
+- Expert Delivery: fixed the hand-in box reporting no eligible items while the list had some. If an item is skipped, the box now says why.
+
 ## 0.5.4.74
 
 - Retainer sell moved into the Lists tab group.
