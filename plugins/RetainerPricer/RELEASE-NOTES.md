@@ -1,3 +1,7 @@
+## 0.5.4.74
+
+- Retainer sell moved into the Lists tab group.
+
 ## 0.5.4.73
 
 - Grand Company turn-ins: removed the minimum seals setting; every eligible item is shown and handed in.

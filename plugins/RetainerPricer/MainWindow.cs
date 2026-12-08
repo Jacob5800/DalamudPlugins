@@ -645,13 +645,14 @@ internal sealed class MainWindow : Window
             { openSniperResultsTab = false; DrawTabContents(nameof(DrawSniperResults), DrawSniperResults); ImGui.EndTabItem(); }
             if (config.ShowSniper && BeginColoredTab("Buy list", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawBuyList), openBuyListTab))) { openBuyListTab = false; DrawTabContents(nameof(DrawBuyList), DrawBuyList); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Exceptions", RestoreFlag(nameof(DrawExceptions)))) { DrawTabContents(nameof(DrawExceptions), DrawExceptions); ImGui.EndTabItem(); }
-            if ((config.StrifeMatchPricing || config.ShowDontMarket || config.ShowDontReprice) &&
-                BeginGroupTab("Lists", nameof(DrawStrife), nameof(DrawDontMarket), nameof(DrawNoReprice)))
+            if ((config.StrifeMatchPricing || config.ShowDontMarket || config.ShowDontReprice || config.ShowRetainerSell) &&
+                BeginGroupTab("Lists", nameof(DrawStrife), nameof(DrawDontMarket), nameof(DrawNoReprice), nameof(DrawAutoVendor)))
             {
                 if (ImGui.BeginTabBar("##listsTabs"))
                 {
                     if (config.ShowDontMarket && ImGui.BeginTabItem("Don't market", RestoreFlag(nameof(DrawDontMarket)))) { DrawTabContents(nameof(DrawDontMarket), DrawDontMarket); ImGui.EndTabItem(); }
                     if (config.ShowDontReprice && ImGui.BeginTabItem("Don't reprice", RestoreFlag(nameof(DrawNoReprice)))) { DrawTabContents(nameof(DrawNoReprice), DrawNoReprice); ImGui.EndTabItem(); }
+                    if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell", RestoreFlag(nameof(DrawAutoVendor)))) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
                     if (config.StrifeMatchPricing)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
@@ -665,7 +666,6 @@ internal sealed class MainWindow : Window
             }
             if (config.ShowBatchSelling && ImGui.BeginTabItem("Batch selling", RestoreFlag(nameof(DrawBatchSelling)))) { DrawTabContents(nameof(DrawBatchSelling), DrawBatchSelling); ImGui.EndTabItem(); }
             if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1), RestoreFlag(nameof(DrawDesynthesis)))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
-            if (config.ShowRetainerSell && ImGui.BeginTabItem("Retainer sell", RestoreFlag(nameof(DrawAutoVendor)))) { DrawTabContents(nameof(DrawAutoVendor), DrawAutoVendor); ImGui.EndTabItem(); }
             if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1), RestoreFlag(nameof(DrawAutomation)))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
             var delivery = config.ShowExpertDelivery ? ExpertDelivery : null;
             if ((delivery is not null || config.ShowSubmarines || config.ShowVentures) &&
