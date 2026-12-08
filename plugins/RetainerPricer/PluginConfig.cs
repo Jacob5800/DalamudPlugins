@@ -36,6 +36,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool? AllowListingPriceIncreases { get; set; }
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
+    public string LastOpenTab { get; set; } = "";
     public bool ShowDesynthesisList { get; set; }
     public bool NotifyCompletedVentures { get; set; } = true;
     public bool NotifySubmarinesReady { get; set; } = true;
