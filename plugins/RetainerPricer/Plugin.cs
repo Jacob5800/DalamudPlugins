@@ -205,6 +205,9 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerVentureButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
+        expertDelivery = new ExpertDeliveryAuto(gameGui, bridge, config, log, Save);
+        this.keys = keyState;
+        pluginInterface.UiBuilder.Draw += DrawExpertDelivery;
         pluginInterface.UiBuilder.Draw += itemPriceTooltip.Draw;
         pluginInterface.UiBuilder.Draw += marketboardRoi.Draw;
         pluginInterface.UiBuilder.Draw += armouryMarkers.Draw;
@@ -652,6 +655,17 @@ public sealed class Plugin : IDalamudPlugin
         Dalamud.Bindings.ImGui.ImGui.PopStyleVar();
     }
 
+    private readonly ExpertDeliveryAuto expertDelivery;
+    private readonly IKeyState keys;
+
+    private void DrawExpertDelivery()
+    {
+        if (disposed || !config.ShowExpertDeliveryCheckbox) return;
+        var busy = controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
+            desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning;
+        expertDelivery.Draw(busy, keys[VirtualKey.SHIFT]);
+    }
+
     private void Toggle() { if (!disposed) window.Toggle(); }
     private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message) {
         if (disposed) return;
@@ -695,6 +709,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Venture button", () => pluginInterface.UiBuilder.Draw -= DrawRetainerVentureButton),
             ("Listing button", () => pluginInterface.UiBuilder.Draw -= DrawRetainerListingButton),
             ("Automation toggle", () => pluginInterface.UiBuilder.Draw -= DrawRetainerAutomationToggle),
+            ("Expert delivery", () => pluginInterface.UiBuilder.Draw -= DrawExpertDelivery),
             ("Tooltip drawing", () => pluginInterface.UiBuilder.Draw -= itemPriceTooltip.Draw),
             ("ROI drawing", () => pluginInterface.UiBuilder.Draw -= marketboardRoi.Draw),
             ("Armoury markers", () => pluginInterface.UiBuilder.Draw -= armouryMarkers.Draw),
