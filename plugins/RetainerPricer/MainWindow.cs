@@ -1389,6 +1389,7 @@ internal sealed class MainWindow : Window
             Feature("Show Batch selling", config.ShowBatchSelling, v => config.ShowBatchSelling = v);
             Feature("Show Retainer sell", config.ShowRetainerSell, v => config.ShowRetainerSell = v);
             Feature("Show Grand Company seal turn-ins", config.ShowExpertDelivery, v => config.ShowExpertDelivery = v);
+            Feature("Show the hand-in checkbox on the Expert Delivery window", config.ShowExpertDeliveryCheckbox, v => config.ShowExpertDeliveryCheckbox = v);
             Feature("Show Submarines", config.ShowSubmarines, v => config.ShowSubmarines = v);
             Feature("Show debug status", config.ShowDebugStatus, v => config.ShowDebugStatus = v);
             Feature("Show Desynthesis list", config.ShowDesynthesisList, v => config.ShowDesynthesisList = v);

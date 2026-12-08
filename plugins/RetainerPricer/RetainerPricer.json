@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.69",
+  "AssemblyVersion": "0.5.4.70",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.69\n\n- Fixed some sales being recorded twice after their Sale History was read; repeats are removed the next time that retainer's history is read.\n- A failed settings save no longer stops a run; it is retried a few seconds later.\n- The progress line shows when a retainer's sale history is being checked.",
+  "Changelog": "## 0.5.4.70\n\n- Grand Company: a checkbox on the Expert Delivery window hands in all eligible inventory gear one item at a time. Gear sets, Exceptions and Don't vendor items are kept; hold Shift to stop. It starts unticked, and can be hidden in Settings.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

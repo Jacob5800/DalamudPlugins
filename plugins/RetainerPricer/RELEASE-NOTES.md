@@ -1,3 +1,7 @@
+## 0.5.4.70
+
+- Grand Company: a checkbox on the Expert Delivery window hands in all eligible inventory gear one item at a time. Gear sets, Exceptions and Don't vendor items are kept; hold Shift to stop. It starts unticked, and can be hidden in Settings.
+
 ## 0.5.4.69
 
 - Fixed some sales being recorded twice after their Sale History was read; repeats are removed the next time that retainer's history is read.
