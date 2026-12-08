@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.68",
+  "AssemblyVersion": "0.5.4.69",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.68\n\n- Strife: automation, all-retainer runs and the submarine part buttons now read each retainer's Sale History first.\n- Sales are read from the data the game receives for Sale History (exact time to the second, buyer and gil received).\n- Strife: sales the plugin detected itself show as pending and are not counted until Sale History confirms them.",
+  "Changelog": "## 0.5.4.69\n\n- Fixed some sales being recorded twice after their Sale History was read; repeats are removed the next time that retainer's history is read.\n- A failed settings save no longer stops a run; it is retried a few seconds later.\n- The progress line shows when a retainer's sale history is being checked.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

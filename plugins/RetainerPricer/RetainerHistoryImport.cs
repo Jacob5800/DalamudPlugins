@@ -29,6 +29,9 @@ internal sealed unsafe class RetainerHistoryImport : IDisposable
     private const string ProcessHistorySignature = "40 53 56 57 41 57 48 83 EC 38 48 8B F1";
     private readonly Dalamud.Hooking.Hook<ProcessHistory>? hook;
 
+    private ulong exactRetainer;
+    private DateTimeOffset exactAt;
+
     private nint OnHistoryData(nint self, nint data)
     {
         var result = hook!.Original(self, data);
@@ -43,6 +46,7 @@ internal sealed unsafe class RetainerHistoryImport : IDisposable
             var retainer = controller.KnownRetainers().FirstOrDefault(known => known.Id == id);
             if (retainer.Id == 0) return result;
             var changed = controller.ImportExactSales(retainer.Id, retainer.Name, retainer.WorldId, sales);
+            (exactRetainer, exactAt) = (retainer.Id, DateTimeOffset.UtcNow);
             Status = $"Sale History of {retainer.Name}: {sales.Count} sale(s) received, {changed} added or confirmed.";
             log.Information(Status);
         }
@@ -127,6 +131,8 @@ internal sealed unsafe class RetainerHistoryImport : IDisposable
                 return;
             }
             var retainer = owner[0];
+            // The exact data for this window already arrived; reading its text as well would record sales twice.
+            if (retainer.Id == exactRetainer && now - exactAt < TimeSpan.FromMinutes(5)) return;
             var changed = controller.ImportRetainerHistory(retainer.Id, retainer.Name, retainer.WorldId, parsed, itemIdByName);
             Status = $"Sale History of {retainer.Name}: {parsed.Count} sale(s) read, {changed} added or completed.";
             log.Information(Status);
