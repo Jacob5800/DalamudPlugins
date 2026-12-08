@@ -618,11 +618,19 @@ internal sealed class MainWindow : Window
         }
         if (ImGui.BeginTabBar("##pricingTabs"))
         {
-            if (ImGui.BeginTabItem("Price lookup", RestoreFlag(nameof(DrawManualLookup), openPriceLookupTab))) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
-            if (config.ShowUndercuts && ImGui.BeginTabItem("Listings dashboard", RestoreFlag(nameof(DrawListingsDashboard)))) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
-            if (config.ShowSales && ImGui.BeginTabItem("Sales", RestoreFlag(nameof(DrawSales)))) { DrawTabContents(nameof(DrawSales), DrawSales); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Existing listings", RestoreFlag(nameof(DrawExisting)))) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Universalis lookup", RestoreFlag(nameof(DrawUniversalisLookup)))) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
+            if (BeginGroupTab("Market", openPriceLookupTab, nameof(DrawManualLookup), nameof(DrawListingsDashboard), nameof(DrawSales), nameof(DrawExisting), nameof(DrawUniversalisLookup)))
+            {
+                if (ImGui.BeginTabBar("##marketTabs"))
+                {
+                    if (ImGui.BeginTabItem("Price lookup", RestoreFlag(nameof(DrawManualLookup), openPriceLookupTab))) { openPriceLookupTab = false; DrawTabContents(nameof(DrawManualLookup), DrawManualLookup); ImGui.EndTabItem(); }
+                    if (config.ShowUndercuts && ImGui.BeginTabItem("Listings dashboard", RestoreFlag(nameof(DrawListingsDashboard)))) { DrawTabContents(nameof(DrawListingsDashboard), DrawListingsDashboard); ImGui.EndTabItem(); }
+                    if (ImGui.BeginTabItem("Existing listings", RestoreFlag(nameof(DrawExisting)))) { DrawTabContents(nameof(DrawExisting), DrawExisting); ImGui.EndTabItem(); }
+                    if (config.ShowSales && ImGui.BeginTabItem("Sales", RestoreFlag(nameof(DrawSales)))) { DrawTabContents(nameof(DrawSales), DrawSales); ImGui.EndTabItem(); }
+                    if (ImGui.BeginTabItem("Universalis lookup", RestoreFlag(nameof(DrawUniversalisLookup)))) { DrawTabContents(nameof(DrawUniversalisLookup), DrawUniversalisLookup); ImGui.EndTabItem(); }
+                    ImGui.EndTabBar();
+                }
+                ImGui.EndTabItem();
+            }
             if (config.ShowSniper && BeginColoredTab("Sniper", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawSniper)))) { DrawTabContents(nameof(DrawSniper), DrawSniper); ImGui.EndTabItem(); }
             if (config.ShowSniper && BeginColoredTab("Sniper results", new Vector4(.46f,.26f,.68f,1), RestoreFlag(nameof(DrawSniperResults), openSniperResultsTab)))
             { openSniperResultsTab = false; DrawTabContents(nameof(DrawSniperResults), DrawSniperResults); ImGui.EndTabItem(); }
@@ -815,8 +823,10 @@ internal sealed class MainWindow : Window
         }
     }
 
-    private bool BeginGroupTab(string label, params string[] ids) =>
-        ImGui.BeginTabItem(label, restoreLastTab && ids.Contains(config.LastOpenTab) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None);
+    private bool BeginGroupTab(string label, params string[] ids) => BeginGroupTab(label, false, ids);
+
+    private bool BeginGroupTab(string label, bool forced, params string[] ids) =>
+        ImGui.BeginTabItem(label, forced || (restoreLastTab && ids.Contains(config.LastOpenTab)) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None);
 
     private void DrawTabContents(string id, Action draw)
     {
