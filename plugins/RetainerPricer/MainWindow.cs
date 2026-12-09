@@ -572,9 +572,10 @@ internal sealed class MainWindow : Window
 
         var multiRunning = MultiCharacters?.IsRunning == true;
         var subsRunning = Submarines?.IsRunning == true;
-        var operation = multiRunning ? "Multi-character" : subsRunning ? "Submarines" : desynthesis.IsRunning ? "Desynthesis" : automation.IsRunning ? "Automation" : ventures.IsRunning ? "Ventures" : vendor.IsRunning ? "Retainer sales" : "Pricing";
-        var status = multiRunning ? MultiCharacters!.Status : subsRunning ? Submarines!.Status : desynthesis.IsRunning ? desynthesis.Status : automation.IsRunning ? automation.Status : ventures.IsRunning ? ventures.Status : vendor.IsRunning ? vendor.Status : controller.Status;
-        var anyRunning = multiRunning || subsRunning || desynthesis.IsRunning || automation.IsRunning || ventures.IsRunning || vendor.IsRunning || controller.Busy;
+        var gcRunning = GrandCompanyRunning?.Invoke() == true;
+        var operation = multiRunning ? "Multi-character" : subsRunning ? "Submarines" : desynthesis.IsRunning ? "Desynthesis" : automation.IsRunning ? "Automation" : ventures.IsRunning ? "Ventures" : vendor.IsRunning ? "Retainer sales" : gcRunning ? "Grand Company" : "Pricing";
+        var status = multiRunning ? MultiCharacters!.Status : subsRunning ? Submarines!.Status : desynthesis.IsRunning ? desynthesis.Status : automation.IsRunning ? automation.Status : ventures.IsRunning ? ventures.Status : vendor.IsRunning ? vendor.Status : gcRunning ? GrandCompanyStatus?.Invoke() ?? "" : controller.Status;
+        var anyRunning = multiRunning || subsRunning || desynthesis.IsRunning || automation.IsRunning || ventures.IsRunning || vendor.IsRunning || controller.Busy || gcRunning;
         currentOperationLabel = anyRunning ? operation : "Idle";
         currentOperationStatus = status;
         // When another operation ends, keep its result on screen instead of the older pricing status coming back.
@@ -732,7 +733,12 @@ internal sealed class MainWindow : Window
         if (vendor.IsRunning) vendor.Cancel(reason);
         if (desynthesis.IsRunning) desynthesis.Stop(reason);
         if (controller.Busy) controller.Cancel(reason);
+        if (GrandCompanyRunning?.Invoke() == true) StopGrandCompany?.Invoke();
     }
+
+    internal Func<bool>? GrandCompanyRunning { get; set; }
+    internal Func<string>? GrandCompanyStatus { get; set; }
+    internal Action? StopGrandCompany { get; set; }
 
     private string currentOperationLabel = "Idle";
     private string currentOperationStatus = "";

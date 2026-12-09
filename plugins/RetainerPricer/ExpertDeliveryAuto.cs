@@ -49,6 +49,20 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
 
     private DateTimeOffset lastMenuStep;
 
+    /// <summary>True while travelling, waiting for the Expert Delivery list, or handing items in.</summary>
+    public bool IsActive => running || armed || Travel?.IsRunning == true;
+
+    public string Status => running || status.Length > 0 && !armed ? status : Travel?.Status.Length > 0 ? Travel.Status : "Waiting for the Expert Delivery list...";
+
+    /// <summary>Stops the travel, the menu steps and any hand-in in progress.</summary>
+    public void StopAll(string reason = "Stopped.")
+    {
+        armed = false;
+        Travel?.Stop(reason);
+        if (running) Stop(reason);
+        else status = reason;
+    }
+
     // After the travel: talk to the officer and pick Supply and Provisioning Missions. The Expert Delivery tab stays the player's click.
     private void OpenMenus(Dalamud.Game.ClientState.Objects.Types.IGameObject? officer)
     {
@@ -118,7 +132,11 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
                 ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoFocusOnAppearing)) { ImGui.End(); return; }
         ImGui.TextUnformatted("Grand Company seals (Retainer Pricer)");
         ImGui.TextColored(new System.Numerics.Vector4(1f, .85f, .3f, 1f), step);
-        if (armed) ImGui.TextDisabled("Hand-in starts when the Expert Delivery list opens. Hold Shift to cancel.");
+        if (armed)
+        {
+            ImGui.TextDisabled("Hand-in starts when the Expert Delivery list opens. Hold Shift to cancel.");
+            if (ImGui.SmallButton("Stop##gcGuideStop")) { StopAll("Stopped."); ImGui.End(); return; }
+        }
         else
         {
             ImGui.BeginDisabled(busy);

@@ -194,6 +194,8 @@ public sealed class Plugin : IDalamudPlugin
         window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config) {
             Travel = companyTravel,
             TurnInSeals = () => expertDelivery!.TravelAndTurnIn(),
+            StopTurnIn = () => expertDelivery!.StopAll("Stopped."),
+            IsTurnInActive = () => expertDelivery?.IsActive == true,
             PluginLoaded = name => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
                 string.Equals(plugin.InternalName, name, StringComparison.OrdinalIgnoreCase)),
         };
@@ -220,6 +222,9 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
         expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save) { Travel = companyTravel };
+        window.GrandCompanyRunning = () => expertDelivery.IsActive;
+        window.GrandCompanyStatus = () => expertDelivery.Status;
+        window.StopGrandCompany = () => expertDelivery.StopAll("Stopped from the status bar.");
         this.keys = keyState;
         pluginInterface.UiBuilder.Draw += DrawExpertDelivery;
         pluginInterface.UiBuilder.Draw += itemPriceTooltip.Draw;

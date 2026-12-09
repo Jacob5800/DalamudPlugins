@@ -16,6 +16,8 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
     internal GrandCompanyTravel? Travel { get; init; }
     internal Func<string, bool>? PluginLoaded { get; init; }
     internal Action? TurnInSeals { get; init; }
+    internal Action? StopTurnIn { get; init; }
+    internal Func<bool>? IsTurnInActive { get; init; }
 
     // Same wording and colours as the requirement lines on the other tabs.
     private void DrawRequirement(string name)
@@ -58,7 +60,12 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
                 ImGui.EndDisabled();
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Needs Lifestream and vnavmesh. Costs the normal teleport fee.");
             }
-            if (TurnInSeals is { } turnIn && !travel.IsRunning)
+            if (StopTurnIn is { } stopTurnIn && IsTurnInActive?.Invoke() == true)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Stop##gcStop")) stopTurnIn();
+            }
+            else if (TurnInSeals is { } turnIn && !travel.IsRunning)
             {
                 ImGui.SameLine();
                 ImGui.BeginDisabled(busy);

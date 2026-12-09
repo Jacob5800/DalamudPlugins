@@ -117,3 +117,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - Retainer Pricer 0.5.4.85 adds a Profit section under Market > Sales (editable cost per unit, Strife sheet defaults). In-game verification is pending.
 - Retainer Pricer 0.5.4.86 adds Profit reset/total fixes and a Grand Company guide + travel-and-turn-in (cap + 300 overshoot). In-game verification is pending.
 - Retainer Pricer 0.5.4.87 automates officer talk, menu pick and Expert Delivery tab (callback 0,2 unverified). In-game verification is pending.
+- Retainer Pricer 0.5.4.88 adds Stop for the Grand Company turn-in (tab, guide, shared status bar). 0.5.4.87 automation was confirmed working by the user; Stop is unverified.
