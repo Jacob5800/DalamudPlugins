@@ -1,6 +1,7 @@
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
@@ -12,8 +13,10 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
 {
     private string status = "";
 
-    // Which Grand Company this character belongs to, and the seals it holds.
-    private static void DrawCompany()
+    internal GrandCompanyTravel? Travel { get; init; }
+
+    // Which Grand Company this character belongs to, the seals it holds, and where its officer stands.
+    private void DrawCompany(bool busy)
     {
         var player = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
         var inventory = InventoryManager.Instance();
@@ -22,12 +25,37 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
         var name = company switch { 1 => "Maelstrom", 2 => "Order of the Twin Adder", 3 => "Immortal Flames", _ => null };
         if (name is null) { ImGui.TextUnformatted("Grand Company: none joined"); return; }
         ImGui.TextUnformatted($"Grand Company: {name} · {inventory->GetCompanySeals(company):N0} / {inventory->GetMaxCompanySeals(company):N0} seals");
+        // Territory, map and map coordinates of each company's Personnel Officer, from the game's Level data.
+        var (territory, map, x, y) = company switch
+        {
+            1 => (128u, 11u, 13.2f, 12.7f),
+            2 => (132u, 2u, 9.9f, 11.1f),
+            _ => (130u, 13u, 8.4f, 9.1f),
+        };
+        if (ImGui.SmallButton("Flag Personnel Officer on map"))
+            gui.OpenMapWithMapLink(new MapLinkPayload(territory, map, x, y));
+        if (Travel is { } travel)
+        {
+            ImGui.SameLine();
+            if (travel.IsRunning)
+            {
+                if (ImGui.SmallButton("Stop travel")) travel.Stop("Travel stopped.");
+            }
+            else
+            {
+                ImGui.BeginDisabled(busy);
+                if (ImGui.SmallButton("Travel there")) travel.Start();
+                ImGui.EndDisabled();
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Needs Lifestream and vnavmesh. Costs the normal teleport fee.");
+            }
+            if (travel.Status.Length > 0) ImGui.TextWrapped(travel.Status);
+        }
         ImGui.Separator();
     }
 
     public void Draw(bool busy)
     {
-        DrawCompany();
+        DrawCompany(busy);
         var addon = gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList");
         if (addon == null || !addon->IsVisible || addon->SelectedTab != 2)
         {
