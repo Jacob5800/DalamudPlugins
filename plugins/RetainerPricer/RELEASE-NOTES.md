@@ -1,3 +1,7 @@
+## 0.5.4.90
+
+- Retainer greeting and farewell dialogue clicks wait 250 ms instead of 500 ms, so each retainer visit is a little faster.
+
 ## 0.5.4.89
 
 - The Grand Company turn-in ends with a summary of the items and seals handed in and your seal total against the cap.
