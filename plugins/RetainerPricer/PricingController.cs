@@ -2100,7 +2100,7 @@ internal sealed class PricingController : IDisposable
                         if (!bridge.TryAdvanceRetainerDialogue(currentRetainer, autoLastSelectedRetainerId, out error))
                         { Cancel($"{TraversalOperation} stopped while closing {currentRetainer.Name}'s dialogue: {error}"); return; }
                         autoRetainerDialogueClicks++;
-                        autoRetainerNextDialogueClick = now.AddMilliseconds(500);
+                        autoRetainerNextDialogueClick = now.AddMilliseconds(250);
                         Status = $"{TraversalOperation} · closing {currentRetainer.Name}'s dialogue ({autoRetainerDialogueClicks}/4)...";
                     }
                     else if (autoRetainerDialogueClicks >= 4 && now > deadline)
@@ -2153,7 +2153,7 @@ internal sealed class PricingController : IDisposable
                         if (!bridge.TryAdvanceRetainerDialogue(departing, autoLastSelectedRetainerId, out error))
                         { Cancel($"{TraversalOperation} stopped while closing {departing.Name}'s farewell dialogue: {error}"); return; }
                         autoRetainerDialogueClicks++;
-                        autoRetainerNextDialogueClick = now.AddMilliseconds(500);
+                        autoRetainerNextDialogueClick = now.AddMilliseconds(250);
                         Status = $"{TraversalOperation} · closing {departing.Name}'s farewell dialogue ({autoRetainerDialogueClicks}/4)...";
                     }
                     return;
@@ -2248,7 +2248,7 @@ internal sealed class PricingController : IDisposable
                         if (!bridge.TryAdvanceRetainerDialogue(expected, autoLastSelectedRetainerId, out error))
                         { Cancel($"{TraversalOperation} stopped while advancing {expected.Name}'s retainer dialogue: {error}"); return; }
                         autoRetainerDialogueClicks++;
-                        autoRetainerNextDialogueClick = now.AddMilliseconds(500);
+                        autoRetainerNextDialogueClick = now.AddMilliseconds(250);
                         Status = $"{TraversalOperation} · confirming {expected.Name}'s greeting ({autoRetainerDialogueClicks}/4)...";
                     }
                     else if (autoRetainerDialogueClicks >= 4 && now > deadline)
