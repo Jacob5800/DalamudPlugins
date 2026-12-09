@@ -37,6 +37,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
     private bool armed;
 
     internal GrandCompanyTravel? Travel { get; init; }
+    internal Action<string>? Report { get; init; }
 
     /// <summary>Travels to the Personnel Officer, then hands in items as soon as the Expert Delivery list is open.</summary>
     public void TravelAndTurnIn()
@@ -60,7 +61,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
         armed = false;
         Travel?.Stop(reason);
         if (running) Stop(reason);
-        else status = reason;
+        else { status = reason; Report?.Invoke(reason); }
     }
 
     // After the travel: talk to the officer and pick Supply and Provisioning Missions. The Expert Delivery tab stays the player's click.
@@ -217,8 +218,14 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
     private void Stop(string reason)
     {
         running = false;
-        status = delivered > 0 ? $"{reason} Delivered {delivered} item(s) for {seals:N0} seals." : reason;
+        var now = "";
+        var player = PlayerState.Instance();
+        var inventory = InventoryManager.Instance();
+        if (player != null && inventory != null && player->GrandCompany != 0)
+            now = $", now at {inventory->GetCompanySeals(player->GrandCompany):N0} / {inventory->GetMaxCompanySeals(player->GrandCompany):N0}";
+        status = delivered > 0 ? $"{reason} Handed in {delivered} item(s) for {seals:N0} seals{now}." : reason;
         log.Information($"Expert delivery: {status}");
+        Report?.Invoke(status);
     }
 
     private void Tick(AddonGrandCompanySupplyList* addon)

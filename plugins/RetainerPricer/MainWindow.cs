@@ -618,6 +618,7 @@ internal sealed class MainWindow : Window
         }
         ImGui.EndChild();
         ImGui.PopStyleColor();
+        DrawRecentResults();
         DrawRunSummary();
         DrawMarketboardPrompt();
         DrawPriceReviewPanel();
@@ -2348,7 +2349,23 @@ internal sealed class MainWindow : Window
     public DateTimeOffset SessionStartedAt { get; set; } = DateTimeOffset.Now;
     private string salesFilter = string.Empty;
     private string dashboardFilter = string.Empty;
-    private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time", "This session"];
+    private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time", "This session", "Custom range"];
+    private string salesRangeFrom = "", salesRangeTo = "";
+
+    // A header row whose cells can carry a tooltip, for the columns that need an explanation.
+    private static void HeaderRowWithTips(string[] names, string?[] tips)
+    {
+        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+        for (var column = 0; column < names.Length; column++)
+        {
+            ImGui.TableSetColumnIndex(column);
+            ImGui.TableHeader(names[column]);
+            if (tips[column] is { } tip && ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
+        }
+    }
+
+    private const string GilTip = "Gil you received after market tax.";
+    private const string AverageTip = "Average listed price per unit before market tax, so it is higher than Gil divided by Units.";
 
     private Task<SalesVerifier.Result>? salesCheck;
     private SalesVerifier.Result? salesCheckResult;
@@ -2438,7 +2455,8 @@ internal sealed class MainWindow : Window
         if (!ImGui.BeginTable("SalesProfit", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg)) return;
         ImGui.TableSetupColumn("Item"); ImGui.TableSetupColumn("Units"); ImGui.TableSetupColumn("Gil");
         ImGui.TableSetupColumn("Average per unit"); ImGui.TableSetupColumn("Cost per unit"); ImGui.TableSetupColumn("Total cost"); ImGui.TableSetupColumn("Profit");
-        ImGui.TableHeadersRow();
+        HeaderRowWithTips(["Item", "Units", "Gil", "Average per unit", "Cost per unit", "Total cost", "Profit"],
+            [null, null, GilTip, AverageTip, null, null, "Gil after tax minus total cost."]);
         long totalGil = 0, totalProfit = 0;
         foreach (var row in rows)
         {
@@ -2488,17 +2506,33 @@ internal sealed class MainWindow : Window
                 if (ImGui.Selectable(name, name == salesRetainer)) salesRetainer = name;
             ImGui.EndCombo();
         }
-        DrawSalesVerification(all);
         var now = DateTimeOffset.Now;
+        DateTimeOffset? to = null;
+        DateTimeOffset? customFrom = null;
+        if (salesPeriod == 5)
+        {
+            ImGui.SetNextItemWidth(110);
+            ImGui.InputTextWithHint("##salesFrom", "From yyyy-mm-dd", ref salesRangeFrom, 10);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(110);
+            ImGui.InputTextWithHint("##salesTo", "To yyyy-mm-dd", ref salesRangeTo, 10);
+            ImGui.SameLine();
+            ImGui.TextDisabled("Both days are included. Leave one empty for no limit.");
+            if (DateTime.TryParse(salesRangeFrom, out var fromDay)) customFrom = new DateTimeOffset(fromDay.Date, now.Offset);
+            if (DateTime.TryParse(salesRangeTo, out var toDay)) to = new DateTimeOffset(toDay.Date.AddDays(1), now.Offset);
+        }
+        DrawSalesVerification(all);
         DateTimeOffset? from = salesPeriod switch
         {
             0 => new DateTimeOffset(now.Date, now.Offset),
             1 => now.AddDays(-7),
             2 => now.AddDays(-30),
             4 => SessionStartedAt,
+            5 => customFrom,
             _ => null
         };
         var sales = all.Where(sale => (from is null || (sale.SoldAt ?? sale.DetectedAt) >= from) &&
+            (to is null || (sale.SoldAt ?? sale.DetectedAt) < to) &&
             (salesRetainer.Length == 0 || sale.RetainerName == salesRetainer)).ToList();
         // With Strife on, totals count what the game's Sale History confirmed; the plugin's own detections wait for it.
         bool Pending(RetainerSaleRecord sale) => config.StrifeMatchPricing && sale.SoldAt is null &&
@@ -2530,7 +2564,7 @@ internal sealed class MainWindow : Window
         {
             ImGui.TableSetupColumn("Item"); ImGui.TableSetupColumn("Units"); ImGui.TableSetupColumn("Gil");
             ImGui.TableSetupColumn("Average per unit"); ImGui.TableSetupColumn("Retainers"); ImGui.TableSetupColumn("");
-            ImGui.TableHeadersRow();
+            HeaderRowWithTips(["Item", "Units", "Gil", "Average per unit", "Retainers", ""], [null, null, GilTip, AverageTip, null, null]);
             foreach (var group in sales.GroupBy(sale => (sale.ItemId, sale.IsHq)).OrderByDescending(group => group.Sum(sale => (long)sale.NetGil)))
             {
                 var units = group.Sum(sale => (long)sale.Quantity);
@@ -2695,6 +2729,24 @@ internal sealed class MainWindow : Window
             ImGui.TableNextColumn(); ImGui.TextUnformatted(snapshot.RefreshedAt.ToLocalTime().ToString("g"));
         }
         ImGui.EndTable();
+    }
+
+    // The last few finished or failed operations, so a result stays readable after the run ends. The full list is on the history tab.
+    private void DrawRecentResults()
+    {
+        var recent = (OperationHistory?.Snapshot() ?? [])
+            .Where(entry => entry.Level != "Info" && !entry.Source.StartsWith("Listing", StringComparison.Ordinal) && entry.Source != "Universalis")
+            .TakeLast(5).Reverse().ToArray();
+        if (recent.Length == 0) return;
+        if (!ImGui.TreeNode($"Recent results · {recent.Length}##recentResults")) return;
+        foreach (var entry in recent)
+        {
+            var color = entry.Level == "Warning" ? new Vector4(1f, 0.4f, 0.35f, 1f) : new Vector4(0.4f, 0.9f, 0.55f, 1f);
+            ImGui.TextColored(color, $"{entry.Time:HH:mm} · {entry.Source}");
+            ImGui.SameLine();
+            ImGui.TextWrapped(entry.Message);
+        }
+        ImGui.TreePop();
     }
 
     private void DrawStatusHistory()

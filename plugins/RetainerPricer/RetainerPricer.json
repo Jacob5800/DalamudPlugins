@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.88",
+  "AssemblyVersion": "0.5.4.89",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.88\n\n- The Grand Company turn-in has a Stop button on its tab, beside the guide at your Personnel Officer and in the shared status bar.",
+  "Changelog": "## 0.5.4.89\n\n- The Grand Company turn-in ends with a summary of the items and seals handed in and your seal total against the cap.\n\n- The Sales tab has a Custom range period with From and To dates.\n\n- The Gil and Average per unit columns on the Sales tab have tooltips explaining after-tax and before-tax.\n\n- A Recent results list under the status box keeps the last few finished or failed operations visible.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
