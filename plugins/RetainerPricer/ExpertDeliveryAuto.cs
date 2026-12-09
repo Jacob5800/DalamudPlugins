@@ -47,15 +47,64 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
         travel.Start();
     }
 
+    private DateTimeOffset lastMenuStep;
+
+    // After the travel: talk to the officer and pick Supply and Provisioning Missions. The Expert Delivery tab stays the player's click.
+    private void OpenMenus(Dalamud.Game.ClientState.Objects.Types.IGameObject? officer)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (officer is null || now - lastMenuStep < TimeSpan.FromSeconds(1.5)) return;
+        var list = gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList");
+        if (list != null && list->IsVisible)
+        {
+            // Same callback the game's own tab buttons send: (0, tab); Expert Delivery is tab 2, the list click below uses (1, row, 0).
+            if (list->SelectedTab != 2 && ((AtkUnitBase*)list)->IsReady)
+            {
+                AtkValue* tab = stackalloc AtkValue[2];
+                tab[0] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
+                tab[1] = new AtkValue { Type = AtkValueType.Int, Int = 2 };
+                ((AtkUnitBase*)list)->FireCallback(2, tab, true);
+                lastMenuStep = now;
+            }
+            return;
+        }
+        var menu = (AddonSelectString*)gui.GetAddonByName("SelectString").Address;
+        if (menu != null && ((AtkUnitBase*)menu)->IsVisible && ((AtkUnitBase*)menu)->IsReady)
+        {
+            var popup = menu->PopupMenu.PopupMenu;
+            if (popup.EntryNames == null || popup.EntryCount is <= 0 or > 64) return;
+            var matches = new List<int>();
+            for (var i = 0; i < popup.EntryCount; i++)
+            {
+                var text = popup.EntryNames[i].Value == null ? "" : Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)popup.EntryNames[i].Value).TextValue;
+                if (text.Contains("Provisioning", StringComparison.OrdinalIgnoreCase)) matches.Add(i);
+            }
+            // Any other menu is left to the player.
+            if (matches.Count != 1) return;
+            var argument = new AtkValue { Type = AtkValueType.Int, Int = matches[0] };
+            ((AtkUnitBase*)menu)->FireCallback(1, &argument, true);
+            lastMenuStep = now;
+            return;
+        }
+        if (gui.GetAddonByName("Talk").Address != nint.Zero && ((AtkUnitBase*)gui.GetAddonByName("Talk").Address)->IsVisible) return;
+        if (!travel0().OfficerNearby(8f)) return;
+        FFXIVClientStructs.FFXIV.Client.Game.Control.TargetSystem.Instance()->InteractWithObject(
+            (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)officer.Address);
+        lastMenuStep = now;
+    }
+
+    private GrandCompanyTravel travel0() => Travel!;
+
     private void DrawGuide(bool busy, bool shiftHeld)
     {
         if (Travel is not { } travel) return;
         if (armed && (shiftHeld || (!travel.IsRunning && !travel.OfficerNearby()))) { armed = false; return; }
         var officer = travel.OfficerInSight;
         if (!armed && (officer is null || !travel.OfficerNearby())) return;
+        if (armed && !travel.IsRunning) OpenMenus(officer);
         string step;
         if (gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList") is var list && list != null && list->IsVisible)
-            step = "3. Select the Expert Delivery tab.";
+            step = armed ? "3. Opening the Expert Delivery tab..." : "3. Select the Expert Delivery tab.";
         else if (gui.GetAddonByName("SelectString") is var menu && menu.Address != nint.Zero && ((AtkUnitBase*)menu.Address)->IsVisible)
             step = "2. Choose Supply and Provisioning Missions.";
         else if (travel.IsRunning) step = "Travelling to your Personnel Officer...";

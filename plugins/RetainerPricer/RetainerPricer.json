@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.86",
+  "AssemblyVersion": "0.5.4.87",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.86\n\n- The Sales tab's Profit section has a Reset costs to defaults button, and its Total row now shows total units, cost and profit in the right columns.\n\n- The Grand Company tab and a guide box beside your Personnel Officer have a Travel and turn in seals button. It travels to the officer, guides you to Expert Delivery, then hands in items and stops at your seal cap (up to 300 over).",
+  "Changelog": "## 0.5.4.87\n\n- Travel and turn in seals now talks to your Personnel Officer, picks Supply and Provisioning Missions and opens the Expert Delivery tab for you, then hands in items until your seal cap.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
