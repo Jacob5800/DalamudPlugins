@@ -193,6 +193,7 @@ public sealed class Plugin : IDalamudPlugin
                 ttCards.IsRunning || jobPurchase.IsRunning || submarines.IsRunning || multiCharacters.IsRunning);
         window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config) {
             Travel = companyTravel,
+            TurnInSeals = () => expertDelivery!.TravelAndTurnIn(),
             PluginLoaded = name => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
                 string.Equals(plugin.InternalName, name, StringComparison.OrdinalIgnoreCase)),
         };
@@ -218,7 +219,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerVentureButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
-        expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save);
+        expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save) { Travel = companyTravel };
         this.keys = keyState;
         pluginInterface.UiBuilder.Draw += DrawExpertDelivery;
         pluginInterface.UiBuilder.Draw += itemPriceTooltip.Draw;
