@@ -170,6 +170,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public Dictionary<ulong, uint> RetainerVentureTaskOverrides { get; set; } = [];
     public int AutoVendorPriceThreshold { get; set; } = 1;
     public List<uint> DontVendorItemIds { get; set; } = [];
+    public Dictionary<uint, int> ItemCostPrices { get; set; } = [];
     public List<uint> RetainerSaleWhitelistItemIds { get; set; } = [];
     public bool DontShowEmptyExceptionsWarningAgain { get; set; }
     public int PriceDropUnder10KPercent { get; set; } = 50;
