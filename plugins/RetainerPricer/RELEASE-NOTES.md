@@ -1,3 +1,7 @@
+## 0.5.4.87
+
+- Travel and turn in seals now talks to your Personnel Officer, picks Supply and Provisioning Missions and opens the Expert Delivery tab for you, then hands in items until your seal cap.
+
 ## 0.5.4.86
 
 - The Sales tab's Profit section has a Reset costs to defaults button, and its Total row now shows total units, cost and profit in the right columns.
