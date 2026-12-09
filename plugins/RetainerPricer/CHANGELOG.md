@@ -1,3 +1,7 @@
+## 0.5.4.88
+
+- The Grand Company turn-in has a Stop button on its tab, beside the guide at your Personnel Officer and in the shared status bar.
+
 ## 0.5.4.87
 
 - Travel and turn in seals now talks to your Personnel Officer, picks Supply and Provisioning Missions and opens the Expert Delivery tab for you, then hands in items until your seal cap.
