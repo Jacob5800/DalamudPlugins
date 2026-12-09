@@ -120,3 +120,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - Retainer Pricer 0.5.4.88 adds Stop for the Grand Company turn-in (tab, guide, shared status bar). 0.5.4.87 automation was confirmed working by the user; Stop is unverified.
 - Retainer Pricer 0.5.4.89 adds the GC seal summary, Sales custom range and header tooltips, and a Recent results list. In-game verification is pending.
 - Retainer Pricer 0.5.4.90 halves the retainer dialogue click delay to 250 ms. Watch for runs stopping with 'dialogue did not advance'; revert to 500 ms if so.
+- Retainer Pricer 0.5.4.91 fixes the custom Sales range DST offset (bounds used today's UTC offset). Not verified in game.

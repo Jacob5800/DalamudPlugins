@@ -2518,8 +2518,8 @@ internal sealed class MainWindow : Window
             ImGui.InputTextWithHint("##salesTo", "To yyyy-mm-dd", ref salesRangeTo, 10);
             ImGui.SameLine();
             ImGui.TextDisabled("Both days are included. Leave one empty for no limit.");
-            if (DateTime.TryParse(salesRangeFrom, out var fromDay)) customFrom = new DateTimeOffset(fromDay.Date, now.Offset);
-            if (DateTime.TryParse(salesRangeTo, out var toDay)) to = new DateTimeOffset(toDay.Date.AddDays(1), now.Offset);
+            if (DateTime.TryParse(salesRangeFrom, out var fromDay)) customFrom = new DateTimeOffset(fromDay.Date, TimeZoneInfo.Local.GetUtcOffset(fromDay.Date));
+            if (DateTime.TryParse(salesRangeTo, out var toDay)) to = new DateTimeOffset(toDay.Date.AddDays(1), TimeZoneInfo.Local.GetUtcOffset(toDay.Date.AddDays(1)));
         }
         DrawSalesVerification(all);
         DateTimeOffset? from = salesPeriod switch

@@ -1,3 +1,7 @@
+## 0.5.4.91
+
+- The Sales custom range now uses the time zone offset of the chosen days, so around daylight-saving changes a sale just after midnight is counted on the right day.
+
 ## 0.5.4.90
 
 - Retainer greeting and farewell dialogue clicks wait 250 ms instead of 500 ms, so each retainer visit is a little faster.
