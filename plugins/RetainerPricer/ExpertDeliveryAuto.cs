@@ -32,9 +32,60 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
     private int delivered;
     private long seals;
 
+    // A seal turn-in is allowed to take the total a little past the cap; the run stops once the cap is reached.
+    private const int CapOvershoot = 300;
+    private bool armed;
+
+    internal GrandCompanyTravel? Travel { get; init; }
+
+    /// <summary>Travels to the Personnel Officer, then hands in items as soon as the Expert Delivery list is open.</summary>
+    public void TravelAndTurnIn()
+    {
+        if (Travel is not { } travel || running) return;
+        armed = true;
+        status = "";
+        travel.Start();
+    }
+
+    private void DrawGuide(bool busy, bool shiftHeld)
+    {
+        if (Travel is not { } travel) return;
+        if (armed && (shiftHeld || (!travel.IsRunning && !travel.OfficerNearby()))) { armed = false; return; }
+        var officer = travel.OfficerInSight;
+        if (!armed && (officer is null || !travel.OfficerNearby())) return;
+        string step;
+        if (gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList") is var list && list != null && list->IsVisible)
+            step = "3. Select the Expert Delivery tab.";
+        else if (gui.GetAddonByName("SelectString") is var menu && menu.Address != nint.Zero && ((AtkUnitBase*)menu.Address)->IsVisible)
+            step = "2. Choose Supply and Provisioning Missions.";
+        else if (travel.IsRunning) step = "Travelling to your Personnel Officer...";
+        else step = "1. Talk to the Personnel Officer.";
+
+        var position = ImGuiHelpers.MainViewport.Pos + ImGuiHelpers.MainViewport.Size * new System.Numerics.Vector2(.5f, .25f);
+        if (officer is not null && gui.WorldToScreen(officer.Position + new System.Numerics.Vector3(0, 2.6f, 0), out var screen))
+            position = screen;
+        ImGui.SetNextWindowPos(position, ImGuiCond.Always, new System.Numerics.Vector2(.5f, 1f));
+        if (!ImGui.Begin("GC seals guide##RetainerPricer", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize |
+                ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoFocusOnAppearing)) { ImGui.End(); return; }
+        ImGui.TextUnformatted("Grand Company seals (Retainer Pricer)");
+        ImGui.TextColored(new System.Numerics.Vector4(1f, .85f, .3f, 1f), step);
+        if (armed) ImGui.TextDisabled("Hand-in starts when the Expert Delivery list opens. Hold Shift to cancel.");
+        else
+        {
+            ImGui.BeginDisabled(busy);
+            if (ImGui.Button("Turn in seals until the cap")) TravelAndTurnIn();
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Gets ready to hand in every eligible item. Open the Expert Delivery list and it starts by itself. Stops at your seal cap (up to a few hundred over).");
+        }
+        if (travel.Status.Length > 0 && travel.IsRunning) ImGui.TextWrapped(travel.Status);
+        ImGui.End();
+    }
+
     public void Draw(bool busy, bool shiftHeld)
     {
         var addon = gui.GetAddonByName<AddonGrandCompanySupplyList>("GrandCompanySupplyList");
+        if (!running && (addon == null || !addon->IsVisible || addon->SelectedTab != 2)) DrawGuide(busy, shiftHeld);
+        else if (!running && armed && addon != null && !busy) { armed = false; Start(); }
         if (addon == null || !addon->IsVisible || addon->SelectedTab != 2)
         {
             // The game hides the list while the Deliver confirmation is open; keep going until the delivery finishes.
@@ -133,6 +184,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
         var carried = inventory->GetCompanySeals(player->GrandCompany);
         var cap = inventory->GetMaxCompanySeals(player->GrandCompany);
         var capReached = false;
+        if (carried >= cap) { Stop("Stopped: your seal cap is reached."); return; }
 
         var skipped = new List<string>();
         for (var i = 11; i < agent->NumItems; i++)
@@ -150,7 +202,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
                 : AnyOutsideBags(agent, id) ? "another copy is outside the bags"
                 : null;
             if (reason is not null) { skipped.Add($"{name}: {reason}"); continue; }
-            if (carried + item.SealReward > cap) { capReached = true; continue; }
+            if (carried + item.SealReward > cap + CapOvershoot) { capReached = true; continue; }
             var found = false;
             for (var row = 0; row < list->ListLength; row++)
             {
@@ -177,7 +229,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
             var rows = Enumerable.Range(0, Math.Min(list->ListLength, 12)).Select(row => string.Join(" / ", RowTexts(list, row)));
             log.Information($"Expert delivery skipped: {string.Join("; ", skipped.Take(40))}. Rows: {string.Join(" | ", rows)}");
         }
-        Stop(capReached ? "Stopped: more items would go over your seal cap."
+        Stop(capReached ? "Stopped: the remaining items would go too far over your seal cap."
             : delivered == 0 && skipped.Count > 0 ? $"Nothing handed in. First item skipped: {skipped[0]}."
             : "Done: no more eligible items in the list.");
     }

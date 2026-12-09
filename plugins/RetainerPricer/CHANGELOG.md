@@ -1,3 +1,8 @@
+## 0.5.4.86
+
+- The Sales tab's Profit section has a Reset costs to defaults button, and its Total row now shows total units, cost and profit in the right columns.
+- The Grand Company tab and a guide box beside your Personnel Officer have a Travel and turn in seals button. It travels to the officer, guides you to Expert Delivery, then hands in items and stops at your seal cap (up to 300 over).
+
 ## 0.5.4.85
 
 - The Sales tab has a collapsible Profit section: gil received minus an editable cost per unit (defaults from the Strife sheet) for each item sold.

@@ -97,6 +97,13 @@ internal sealed unsafe class GrandCompanyTravel(IDalamudPluginInterface pi, IObj
         catch (Dalamud.Plugin.Ipc.Exceptions.IpcNotReadyError) { Stop("Travel stopped: Lifestream or vnavmesh is no longer available."); }
     }
 
+    /// <summary>Your Personnel Officer when it is in sight, for drawing a guide beside it.</summary>
+    public IGameObject? OfficerInSight => Officer();
+
+    /// <summary>True when the officer is close enough to talk to.</summary>
+    public bool OfficerNearby(float yalms = 12f) =>
+        Officer() is { } officer && objects.LocalPlayer is { } me && System.Numerics.Vector3.Distance(officer.Position, me.Position) <= yalms;
+
     private IGameObject? Officer()
     {
         var player = PlayerState.Instance();

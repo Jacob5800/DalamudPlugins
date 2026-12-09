@@ -2413,6 +2413,10 @@ internal sealed class MainWindow : Window
         if (!ImGui.CollapsingHeader("Profit")) return;
         ImGui.TextWrapped("Profit = gil received after tax minus units sold times the cost per unit. Cost starts from the Strife sheet prices; edit it per item. Items without a cost are left out (set one to include them).");
         config.ItemCostPrices ??= new();
+        ImGui.BeginDisabled(config.ItemCostPrices.Count == 0);
+        if (ImGui.Button("Reset costs to defaults##profitReset")) { config.ItemCostPrices.Clear(); save(); }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Removes every cost you edited and goes back to the Strife sheet prices. Items without a sheet price are left out again.");
         var rows = sales.GroupBy(sale => sale.ItemId)
             .Select(group =>
             {
@@ -2453,9 +2457,12 @@ internal sealed class MainWindow : Window
         }
         ImGui.TableNextRow();
         ImGui.TableNextColumn(); ImGui.TextUnformatted("Total");
-        ImGui.TableNextColumn(); ImGui.TableNextColumn(); ImGui.TextUnformatted($"{totalGil:N0}");
-        ImGui.TableNextColumn(); ImGui.TableNextColumn(); ImGui.TableNextColumn();
-        ImGui.TextUnformatted($"{totalProfit:N0}");
+        ImGui.TableNextColumn(); ImGui.TextUnformatted($"{rows.Sum(row => row.Units):N0}");
+        ImGui.TableNextColumn(); ImGui.TextUnformatted($"{totalGil:N0}");
+        ImGui.TableNextColumn(); ImGui.TableNextColumn();
+        ImGui.TableNextColumn(); ImGui.TextUnformatted($"{totalGil - totalProfit:N0}");
+        ImGui.TableNextColumn();
+        ImGui.TextColored(totalProfit >= 0 ? new Vector4(0.15f, 0.9f, 0.25f, 1f) : new Vector4(1f, 0.35f, 0.3f, 1f), $"{totalProfit:N0}");
         ImGui.EndTable();
     }
 
