@@ -14,6 +14,15 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
     private string status = "";
 
     internal GrandCompanyTravel? Travel { get; init; }
+    internal Func<string, bool>? PluginLoaded { get; init; }
+
+    // Same wording and colours as the requirement lines on the other tabs.
+    private void DrawRequirement(string name)
+    {
+        var loaded = PluginLoaded?.Invoke(name) == true;
+        ImGui.TextColored(loaded ? new System.Numerics.Vector4(.3f, .85f, .4f, 1) : new System.Numerics.Vector4(1, .3f, .3f, 1),
+            $"Requires {name} - {(loaded ? "enabled" : "missing or disabled")}");
+    }
 
     // Which Grand Company this character belongs to, the seals it holds, and where its officer stands.
     private void DrawCompany(bool busy)
@@ -48,6 +57,9 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
                 ImGui.EndDisabled();
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Needs Lifestream and vnavmesh. Costs the normal teleport fee.");
             }
+            DrawRequirement("Lifestream");
+            ImGui.SameLine();
+            DrawRequirement("vnavmesh");
             if (travel.Status.Length > 0) ImGui.TextWrapped(travel.Status);
         }
         ImGui.Separator();

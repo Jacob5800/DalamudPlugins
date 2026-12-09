@@ -1,3 +1,7 @@
+## 0.5.4.84
+
+- The Grand Company tab shows whether Lifestream and vnavmesh are enabled.
+
 ## 0.5.4.83
 
 - The Grand Company tab can flag your Personnel Officer on the map, or travel there with Lifestream and vnavmesh.

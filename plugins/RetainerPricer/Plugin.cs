@@ -191,7 +191,11 @@ public sealed class Plugin : IDalamudPlugin
             new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => false),
             () => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning ||
                 ttCards.IsRunning || jobPurchase.IsRunning || submarines.IsRunning || multiCharacters.IsRunning);
-        window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config) { Travel = companyTravel };
+        window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config) {
+            Travel = companyTravel,
+            PluginLoaded = name => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
+                string.Equals(plugin.InternalName, name, StringComparison.OrdinalIgnoreCase)),
+        };
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
         if (offerSetup) window.IsOpen = true;
