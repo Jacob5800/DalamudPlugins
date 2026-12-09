@@ -14,6 +14,7 @@ internal sealed class StatusHistory(IPluginLog log)
     private readonly Dictionary<string, string> previous = [];
     private readonly string version = typeof(StatusHistory).Assembly.GetName().Version?.ToString() ?? "unknown";
     public static bool IsComplete(string message) => message.StartsWith("Auto update complete:", StringComparison.OrdinalIgnoreCase) ||
+        message.StartsWith("Done: no more eligible", StringComparison.OrdinalIgnoreCase) ||
         (TryGetSniperScanFailure(message, out var failed) && !failed);
     public static bool IsFailure(string message) => TryGetSniperScanFailure(message, out var failed) ? failed : !IsComplete(message) &&
         new[] { "failed", "error", "timed out", "timeout", "could not", "cannot", "try again", "stopped", "HTTP", "unavailable" }

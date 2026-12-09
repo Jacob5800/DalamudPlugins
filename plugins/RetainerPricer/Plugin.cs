@@ -221,7 +221,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerVentureButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
-        expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save) { Travel = companyTravel };
+        expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save) { Travel = companyTravel, Report = message => statusHistory.Add("Grand Company", message) };
         window.GrandCompanyRunning = () => expertDelivery.IsActive;
         window.GrandCompanyStatus = () => expertDelivery.Status;
         window.StopGrandCompany = () => expertDelivery.StopAll("Stopped from the status bar.");

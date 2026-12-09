@@ -1,3 +1,10 @@
+## 0.5.4.89
+
+- The Grand Company turn-in ends with a summary of the items and seals handed in and your seal total against the cap.
+- The Sales tab has a Custom range period with From and To dates.
+- The Gil and Average per unit columns on the Sales tab have tooltips explaining after-tax and before-tax.
+- A Recent results list under the status box keeps the last few finished or failed operations visible.
+
 ## 0.5.4.88
 
 - The Grand Company turn-in has a Stop button on its tab, beside the guide at your Personnel Officer and in the shared status bar.
