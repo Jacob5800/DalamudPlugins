@@ -35,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow window;
     private readonly DesynthesisController desynthesis;
     private readonly TtCardSaleController ttCards;
+    private readonly GrandCompanyTravel companyTravel;
     private readonly RetainerJobPurchaseController jobPurchase;
     private int observedFullSequences;
     private int observedVendorRuns;
@@ -186,7 +187,11 @@ public sealed class Plugin : IDalamudPlugin
             () => bridge.RetainerAvailabilityError, feedback, sniper, vendor,
             shown => serverInfoBarEntry.Shown = shown, ventures, automation, pluginInterface.IsTesting, dashboard,
             desynthesis, inventoryMenus.DesynthesizableItemIds, ttCards, jobPurchase);
-        window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config);
+        companyTravel = new GrandCompanyTravel(pluginInterface, objects, targets, condition, bridge,
+            new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => false),
+            () => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning ||
+                ttCards.IsRunning || jobPurchase.IsRunning || submarines.IsRunning || multiCharacters.IsRunning);
+        window.ExpertDelivery = new ExpertDeliveryTab(gameGui, bridge, config) { Travel = companyTravel };
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
         if (offerSetup) window.IsOpen = true;
@@ -318,6 +323,10 @@ public sealed class Plugin : IDalamudPlugin
             submarines.Update();
             if (submarines.MaterialsQuestion is not null) window.IsOpen = true;
             statusHistory.Observe("Submarines", submarines.Status);
+            if (companyTravel.IsRunning && config.ShiftStopsAutomation &&
+                (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]))
+                companyTravel.Stop("Travel stopped: Shift held.");
+            companyTravel.Update();
             ttCards.Update();
             statusHistory.Observe("TT card sales", ttCards.Status);
             if (IsAutoRetainerLoaded() && config.AutoRunVentures && ventures.IsRunning)
@@ -379,6 +388,7 @@ public sealed class Plugin : IDalamudPlugin
     // Only stop running trips, so an unrelated error does not overwrite an idle or completed status.
     private void StopTripsAfterError()
     {
+        companyTravel.Stop("Travel stopped after an unexpected error.");
         if (ttCards.IsRunning) ttCards.Stop("TT card selling stopped after an unexpected error.");
         if (submarines.IsRunning) submarines.Stop("Submarine redeploy stopped after an unexpected error.");
         if (jobPurchase.IsRunning) jobPurchase.Stop("Modern Vocation purchase stopped after an unexpected error. Check NPC dialogue and inventory.");
@@ -736,6 +746,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Server bar", () => { serverInfoBarEntry.OnClick = null; serverInfoBarEntry.Remove(); }),
             ("Multi-character run", () => multiCharacters.Stop()),
             ("Submarines", () => submarines.Stop()),
+            ("Grand Company travel", () => companyTravel.Stop("Plugin unloaded.")),
             ("TT cards", () => ttCards.Stop()),
             ("Modern Vocation", () => jobPurchase.Stop()),
             ("Desynthesis", () => desynthesis.Stop()),
