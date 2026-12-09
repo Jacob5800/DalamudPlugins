@@ -114,3 +114,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - Retainer Pricer 0.5.4.59 adds venture and dashboard visibility controls and removes the separate undercut notifier. In-game verification is pending.
 - Retainer Pricer 0.5.4.83 adds a Personnel Officer map flag and Lifestream/vnavmesh travel on the Grand Company tab. In-game verification is pending.
 - Retainer Pricer 0.5.4.84 adds Lifestream/vnavmesh status lines on the Grand Company tab. In-game verification is pending.
+- Retainer Pricer 0.5.4.85 adds a Profit section under Market > Sales (editable cost per unit, Strife sheet defaults). In-game verification is pending.

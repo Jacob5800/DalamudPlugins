@@ -2396,6 +2396,69 @@ internal sealed class MainWindow : Window
         }
     }
 
+    // What each submarine part costs to buy or make, per unit. Editable per item; defaults come from the Strife sheet.
+    private static readonly Dictionary<string, int> DefaultPartCosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Coelacanth-class Bridge"] = 775000,
+        ["Shark-class Bridge"] = 400000,
+        ["Shark-class Stern"] = 400000,
+        ["Shark-class Pressure Hull"] = 400000,
+        ["Shark-class Bow"] = 400000,
+        ["Whale-class Pressure Hull"] = 675000,
+        ["Unkiu-class Bow"] = 650000,
+    };
+
+    private void DrawSalesProfit(IReadOnlyList<RetainerSaleRecord> sales)
+    {
+        if (!ImGui.CollapsingHeader("Profit")) return;
+        ImGui.TextWrapped("Profit = gil received after tax minus units sold times the cost per unit. Cost starts from the Strife sheet prices; edit it per item. Items without a cost are left out (set one to include them).");
+        config.ItemCostPrices ??= new();
+        var rows = sales.GroupBy(sale => sale.ItemId)
+            .Select(group =>
+            {
+                var name = ItemName(group.Key);
+                var cost = config.ItemCostPrices.TryGetValue(group.Key, out var set) ? set : DefaultPartCosts.GetValueOrDefault(name);
+                return (Id: group.Key, Name: name, Units: group.Sum(sale => (long)sale.Quantity), Gil: group.Sum(sale => (long)sale.NetGil),
+                    Cost: cost, Retainers: string.Join(", ", group.Select(sale => sale.RetainerName).Distinct()));
+            })
+            .Where(row => row.Cost > 0)
+            .OrderByDescending(row => row.Gil - row.Units * row.Cost)
+            .ToList();
+        if (rows.Count == 0) { ImGui.TextDisabled("No sold items have a cost set."); return; }
+        if (!ImGui.BeginTable("SalesProfit", 7, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg)) return;
+        ImGui.TableSetupColumn("Item"); ImGui.TableSetupColumn("Units"); ImGui.TableSetupColumn("Gil");
+        ImGui.TableSetupColumn("Average per unit"); ImGui.TableSetupColumn("Cost per unit"); ImGui.TableSetupColumn("Total cost"); ImGui.TableSetupColumn("Profit");
+        ImGui.TableHeadersRow();
+        long totalGil = 0, totalProfit = 0;
+        foreach (var row in rows)
+        {
+            var profit = row.Gil - row.Units * row.Cost;
+            totalGil += row.Gil; totalProfit += profit;
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(row.Name);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{row.Units:N0}");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{row.Gil:N0}");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(row.Units == 0 ? "-" : $"{row.Gil / row.Units:N0}");
+            ImGui.TableNextColumn();
+            var edit = row.Cost;
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.InputInt($"##cost{row.Id}", ref edit, 0, 0))
+            {
+                config.ItemCostPrices[row.Id] = Math.Max(0, edit);
+                save();
+            }
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{row.Units * row.Cost:N0}");
+            ImGui.TableNextColumn();
+            ImGui.TextColored(profit >= 0 ? new Vector4(0.15f, 0.9f, 0.25f, 1f) : new Vector4(1f, 0.35f, 0.3f, 1f), $"{profit:N0}");
+        }
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn(); ImGui.TextUnformatted("Total");
+        ImGui.TableNextColumn(); ImGui.TableNextColumn(); ImGui.TextUnformatted($"{totalGil:N0}");
+        ImGui.TableNextColumn(); ImGui.TableNextColumn(); ImGui.TableNextColumn();
+        ImGui.TextUnformatted($"{totalProfit:N0}");
+        ImGui.EndTable();
+    }
+
     private void DrawSales()
     {
         ImGui.TextWrapped("Sales are detected when a retainer is visited: a listing that is gone while the retainer's gil went up by at least its after-tax value counts as sold. Gil is after market tax. Sales between two visits share one detection time, and gil you withdraw from a retainer in between can hide sales.");
@@ -2471,6 +2534,7 @@ internal sealed class MainWindow : Window
             }
             ImGui.EndTable();
         }
+        DrawSalesProfit(sales);
         if (openResetPopup) { ImGui.OpenPopup("Reset item sales"); openResetPopup = false; }
         if (ImGui.BeginPopupModal("Reset item sales", ImGuiWindowFlags.AlwaysAutoResize))
         {

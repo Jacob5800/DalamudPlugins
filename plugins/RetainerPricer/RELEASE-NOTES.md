@@ -1,3 +1,7 @@
+## 0.5.4.85
+
+- The Sales tab has a collapsible Profit section: gil received minus an editable cost per unit (defaults from the Strife sheet) for each item sold.
+
 ## 0.5.4.84
 
 - The Grand Company tab shows whether Lifestream and vnavmesh are enabled.
