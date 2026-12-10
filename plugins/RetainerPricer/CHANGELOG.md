@@ -1,3 +1,7 @@
+## 0.5.4.94
+
+- Venture cycles advance as soon as the clicked window closes instead of waiting 700 ms per step, and retainer dialogue is clicked through faster.
+
 ## 0.5.4.93
 
 - The melded-item materia warning while pricing now only applies to equipment, so listing materia or other stacks can no longer trigger it.

@@ -26,6 +26,17 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
 
     private static readonly TimeSpan ScreenTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ActionDelay = TimeSpan.FromMilliseconds(700);
+    // Steps wait for the next window themselves; the short delay only paces the checks.
+    private static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan DialogueDelay = TimeSpan.FromMilliseconds(350);
+    private Func<bool>? awaitClose;
+    private DateTimeOffset awaitUntil;
+
+    private void AwaitClose(Func<bool> stillOpen, DateTimeOffset now)
+    {
+        awaitClose = stillOpen;
+        awaitUntil = now + ActionDelay;
+    }
     private readonly NativeMarketBridge bridge = bridge;
     private readonly PluginConfig config = config;
     private readonly List<RetainerIdentity> retainers = [];
@@ -136,6 +147,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
         currentRetainer = null;
         previouslySelectedRetainerId = 0;
         step = Step.SelectRetainer;
+        awaitClose = null;
         nextActionAt = DateTimeOffset.UtcNow;
         Status = $"Venture cycle queued for {retainers.Count} retainer(s).";
     }
@@ -145,6 +157,12 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
         if (!IsRunning) return;
         var now = DateTimeOffset.UtcNow;
         if (now < nextActionAt) return;
+        // After a click, wait for the clicked window to close (at most the old fixed delay) so its stale contents are not read as the next screen.
+        if (awaitClose != null)
+        {
+            if (now < awaitUntil && awaitClose()) return;
+            awaitClose = null;
+        }
         if (bridge.IsClientStateUnavailable || bridge.IsCharacterOrWorldChanged(contentId, worldId))
         { Cancel("Venture cycle stopped because the character disconnected or changed world."); return; }
 
@@ -160,7 +178,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
                 if (!bridge.TryAdvanceRetainerDialogue(speaking, previouslySelectedRetainerId, out var dialogueError))
                 { Cancel($"Venture cycle stopped while advancing {speaking.Name}'s dialogue: {dialogueError}"); return; }
                 dialogueClicks++;
-                nextActionAt = now + ActionDelay;
+                nextActionAt = now + DialogueDelay;
                 Status = $"Advancing {speaking.Name}'s dialogue ({dialogueClicks}/4)...";
             }
             return;
@@ -290,6 +308,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
         currentRetainer = target;
         dialogueClicks = 0;
         SetStep(Step.WaitForRetainerMenu, now, $"Opening {target.Name}...");
+        AwaitClose(() => bridge.IsRetainerPickerVisible, now);
     }
 
     private void WaitForRetainerMenu(DateTimeOffset now)
@@ -331,6 +350,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
             if (mode is CycleMode.CollectOnly or CycleMode.CollectAndAssign) collectedTasks[expected.RetainerId] = ventureId;
             actionReassigns = (mode is CycleMode.Normal or CycleMode.CollectAndAssign) && config.RepeatCompletedVentures;
             SetStep(Step.WaitForResult, now, $"Opening {expected.Name}'s completed venture...");
+            AwaitClose(() => bridge.IsRetainerMenuVisible, now);
             return;
         }
 
@@ -354,6 +374,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
             if (!bridge.TrySelectRetainerMenuEntry(text => labels.AssignOptions.Contains(text, StringComparer.Ordinal), out _, out error))
             { Cancel($"Venture cycle stopped before assigning a venture to {expected.Name}: {error}"); return; }
             SetStep(Step.WaitForVentureSelectionMenu, now, $"Choosing a venture for {expected.Name}...");
+            AwaitClose(() => bridge.IsRetainerMenuVisible, now);
             return;
         }
 
@@ -390,6 +411,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
                 SetStep(Step.WaitForTaskAsk, now, $"Confirming Quick Exploration for {expected.Name}...");
             else
                 SetStep(Step.WaitForVentureTaskList, now, $"Selecting the configured venture for {expected.Name}...");
+            AwaitClose(() => bridge.IsRetainerMenuVisible, now);
             return;
         }
         if (bridge.IsVentureTaskAskVisible)
@@ -476,6 +498,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
         previouslySelectedRetainerId = expected.RetainerId;
         buybackRecallSubmitted = false;
         SetStep(Step.WaitForPicker, now, status);
+        AwaitClose(() => bridge.IsRetainerMenuVisible, now);
     }
 
     private bool VerifyCurrentRetainer(out string error)
@@ -490,7 +513,7 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
     {
         dialogueClicks = 0;
         step = next;
-        nextActionAt = now + ActionDelay;
+        nextActionAt = now + StepDelay;
         deadline = now + ScreenTimeout;
         Status = status;
     }
