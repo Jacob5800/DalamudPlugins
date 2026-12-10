@@ -122,3 +122,4 @@ Newest first. One line per release or open item: what changed, and anything left
 - Retainer Pricer 0.5.4.90 halves the retainer dialogue click delay to 250 ms. Watch for runs stopping with 'dialogue did not advance'; revert to 500 ms if so.
 - Retainer Pricer 0.5.4.91 fixes the custom Sales range DST offset (bounds used today's UTC offset). Not verified in game.
 - Retainer Pricer 0.5.4.92 makes the GC turn-in skip refused items and protects crafted gear-set items. Not verified in game.
+- Retainer Pricer 0.5.4.93 limits the melded-materia pricing warning to equipment (defensive guard, bug not reproduced). Not verified in game.

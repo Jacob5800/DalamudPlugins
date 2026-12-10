@@ -1,3 +1,7 @@
+## 0.5.4.93
+
+- The melded-item materia warning while pricing now only applies to equipment, so listing materia or other stacks can no longer trigger it.
+
 ## 0.5.4.92
 
 - The Grand Company seal turn-in skips an item the game will not take (it declines the game's question and moves on) instead of stopping, and saved gear-set items are recognised even when they are the crafted version.
