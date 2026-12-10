@@ -1,3 +1,7 @@
+## 0.5.4.92
+
+- The Grand Company seal turn-in skips an item the game will not take (it declines the game's question and moves on) instead of stopping, and saved gear-set items are recognised even when they are the crafted version.
+
 ## 0.5.4.91
 
 - The Sales custom range now uses the time zone offset of the chosen days, so around daylight-saving changes a sale just after midnight is counted on the right day.
