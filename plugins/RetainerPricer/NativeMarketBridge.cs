@@ -644,9 +644,11 @@ public sealed unsafe class NativeMarketBridge : IDisposable
             return false;
         }
         var itemId = stock->GetBaseItemId();
+        // Only equipment can be melded; materia and other stacks never trigger the melded-item warning.
+        var equipment = data.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault(itemId) is { EquipSlotCategory.RowId: not 0 };
         item = new SellItem(session, itemId, ItemName(itemId), stock->IsHighQuality(),
             (uint)quantity, (uint)price, (int)agentView->SellInventoryType,
-            agentView->SellInventorySlot, DialogGeneration, stock->GetMateriaCount());
+            agentView->SellInventorySlot, DialogGeneration, equipment ? stock->GetMateriaCount() : 0);
         error = string.Empty;
         return true;
     }
