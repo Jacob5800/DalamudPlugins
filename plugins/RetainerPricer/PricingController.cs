@@ -1139,7 +1139,7 @@ internal sealed class PricingController : IDisposable
         step = Step.Start;
         ResetRequest();
         deadline = now.AddSeconds(10);
-        nextTick = now.AddSeconds(1);
+        nextTick = now.AddMilliseconds(250);
         Status = $"Sold the approved {sold.Name} x {sold.Quantity} to the NPC. Continuing automation with refreshed listings.";
     }
 
@@ -3225,7 +3225,7 @@ internal sealed class PricingController : IDisposable
                     workingItem = null;
                     step = Step.Start;
                     ResetRequest();
-                    nextTick = now.AddSeconds(1);
+                    nextTick = now.AddMilliseconds(250);
                     Status = $"Listed {submitted.Name} × {submitted.Quantity:N0}. Continuing with the {remainingStack.Quantity:N0} item(s) remaining in carried inventory.";
                     return;
                 }
@@ -3243,7 +3243,7 @@ internal sealed class PricingController : IDisposable
                 step = Step.Start;
                 // The sale window is closed and the new listing is verified. Automation
                 // can continue on its next poll and resolve the next stack against live inventory.
-                if (!listingTraversal) nextTick = now.AddSeconds(1);
+                if (!listingTraversal) nextTick = now.AddMilliseconds(250);
                 Status = $"Listed {submitted.Name} at {listingSubmittedPrice:N0} gil each. Continuing with the next eligible item.";
                 return;
             }

@@ -1,3 +1,7 @@
+## 0.5.4.95
+
+- After listing an item or selling one to the NPC, automation continues after 250 ms instead of 1 second.
+
 ## 0.5.4.94
 
 - Venture cycles advance as soon as the clicked window closes instead of waiting 700 ms per step, and retainer dialogue is clicked through faster.
