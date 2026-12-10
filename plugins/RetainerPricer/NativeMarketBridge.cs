@@ -816,7 +816,11 @@ public sealed unsafe class NativeMarketBridge : IDisposable
             for (var slot = 0; slot < 14; slot++)
             {
                 var itemId = items[slot].ItemId;
-                if (itemId != 0) protectedIds.Add(itemId);
+                if (itemId == 0) continue;
+                protectedIds.Add(itemId);
+                // Crafted (HQ) and collectable items can carry a flag offset; protect the plain item as well.
+                if (itemId >= 1_000_000) protectedIds.Add(itemId % 1_000_000);
+                else if (itemId >= 500_000) protectedIds.Add(itemId - 500_000);
             }
         }
 

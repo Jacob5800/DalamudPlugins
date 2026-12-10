@@ -29,6 +29,8 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
     private int pendingCopies;
     private int pendingSeals;
     private bool delivering;
+    // Items the game would not take this run (a question we declined, no reward window); they are skipped, not retried.
+    private readonly HashSet<uint> refused = [];
     private int delivered;
     private long seals;
 
@@ -218,6 +220,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
     private void Stop(string reason)
     {
         running = false;
+        refused.Clear();
         var now = "";
         var player = PlayerState.Instance();
         var inventory = InventoryManager.Instance();
@@ -243,7 +246,11 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
 
         if (pendingItem != 0)
         {
-            if (!delivering) { if (now > deadline) Stop("Stopped: the reward window did not open."); return; }
+            if (!delivering)
+            {
+                if (now > deadline) { refused.Add(pendingItem); pendingItem = 0; }
+                return;
+            }
             if (Copies(agent, pendingItem) >= pendingCopies) { if (now > deadline) Stop("Stopped: the delivery was not confirmed."); return; }
             delivered++;
             seals += pendingSeals;
@@ -272,6 +279,7 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
                 : config.ExcludedItemIds.Contains(id) ? "on Exceptions"
                 : config.DontVendorItemIds.Contains(id) ? "on Don't vendor"
                 : protectedIds.Contains(id) ? "in a saved gear set"
+                : refused.Contains(id) ? "the game would not take it"
                 // The list shows names only, so a copy kept outside the bags makes the row ambiguous.
                 : AnyOutsideBags(agent, id) ? "another copy is outside the bags"
                 : null;
@@ -323,6 +331,18 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
                 {
                     yesnoAnsweredAt = now;
                     deadline = now.AddSeconds(8);
+                }
+                return true;
+            }
+            // Any other question about the item being handed in is declined and the item skipped; with no item pending it is the player's.
+            if (pendingItem != 0 && question->NoButton != null && question->NoButton->IsEnabled)
+            {
+                if (now - yesnoAnsweredAt > TimeSpan.FromSeconds(1) && NativeUiButton.Click((AtkUnitBase*)question, question->NoButton))
+                {
+                    yesnoAnsweredAt = now;
+                    refused.Add(pendingItem);
+                    pendingItem = 0;
+                    delivering = false;
                 }
                 return true;
             }
