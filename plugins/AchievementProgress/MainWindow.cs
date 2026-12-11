@@ -393,6 +393,21 @@ internal sealed class MainWindow : Window
             if (blocker is not null) { ImGui.SameLine(); ImGui.TextColored(Bad, blocker); }
         }
         ImGui.TextWrapped(hunter.Status);
+        ImGui.BeginDisabled(hunter.ApproachPosition() is null);
+        if (ImGui.Button("Copy approach position") && hunter.ApproachPosition() is { } position)
+            ImGui.SetClipboardText(position);
+        ImGui.EndDisabled();
+        if (ImGui.CollapsingHeader("Recent route stalls"))
+        {
+            if (hunter.RecentRouteStalls.Count == 0) ImGui.TextDisabled("No route stalls this session.");
+            else
+            {
+                if (ImGui.Button("Copy route stalls"))
+                    ImGui.SetClipboardText(string.Join(Environment.NewLine, hunter.RecentRouteStalls));
+                foreach (var stall in hunter.RecentRouteStalls.Reverse())
+                    ImGui.TextWrapped(stall);
+            }
+        }
 
         ImGui.BeginDisabled(hunter.Running);
         var source = Config.HuntSource;

@@ -66,3 +66,5 @@ If Oakwood travel times out, take the ferry from Upper La Noscea (25.9, 26.6), t
 Search the Dalamud log for [HuntingLog] to see navigation requests and travel timeouts.
 
 Hunting Log prioritizes nearby unfinished targets in the current rank.
+
+Use **Copy approach position** or **Recent route stalls** in Hunting Log to report routing issues. The /achprogress huntpos command prints your current territory and world coordinates.
