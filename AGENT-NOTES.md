@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Achievement Progress 0.1.0.10 published. Sandgate Javelinier route and rate-limited Hunting Log diagnostics. Feed and downloaded ZIP verified. In-game verification pending.
 - Achievement Progress 0.1.0.9 published. Oakwood flight detection and ferry directions on travel timeout. Feed and downloaded ZIP verified. In-game travel verification pending.
 - Achievement Progress 0.1.0.8 published: Hunting Log shows only the selected combat plugin's status and has a rank filter (other ranks shown as done/locked; the game only stores current-rank kills). Feed commit present; feed and ZIP show 0.1.0.8, changelog and positive LastUpdate. Workflow status not read (API rate limit); Discord post not checked. Unverified in game.
 - Achievement Progress 0.1.0.7 published: Wrath Combo combat option (lease IPC: RegisterForLease, SetAutoRotationState, SetCurrentJobAutoRotationReady, ReleaseControl) for the Hunting Log (mode 2) and battle leves (mode 3, after Manual). Workflows passed; feed and ZIP show 0.1.0.7, changelog and positive LastUpdate. Discord post not checked. IPC signatures written from memory, unverified in game.
