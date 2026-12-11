@@ -1,3 +1,8 @@
+## 0.1.0.12
+
+- Hunting Log retries stalled travel and can switch to a nearby available target in the same rank.
+- Copy your approach position and recent route stalls from the Hunting Log tab, or use /achprogress huntpos to print your position in chat.
+
 ## 0.1.0.11
 
 - Hunting Log prioritizes unfinished targets from the same rank in the area you are already hunting.

@@ -77,9 +77,15 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += windowSystem.Draw;
         pluginInterface.UiBuilder.OpenMainUi += ToggleWindow;
         pluginInterface.UiBuilder.OpenConfigUi += ToggleWindow;
-        commandManager.AddHandler(Command, new CommandInfo((_, _) => ToggleWindow())
+        commandManager.AddHandler(Command, new CommandInfo((_, args) =>
         {
-            HelpMessage = "Show the achievements you are closest to completing.",
+            if (args.Trim().Equals("huntpos", StringComparison.OrdinalIgnoreCase))
+                Hunter.PrintApproachPosition();
+            else
+                ToggleWindow();
+        })
+        {
+            HelpMessage = "Show achievement progress. Use /achprogress huntpos to report a Hunting Log approach position.",
         });
         framework.Update += OnUpdate;
         clientState.Logout += OnLogout;

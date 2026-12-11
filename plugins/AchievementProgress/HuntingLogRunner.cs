@@ -62,6 +62,34 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     private DateTime lastProgress;
     private bool teleportIssued;
     private bool walkIssued;
+    private readonly Queue<string> recentRouteStalls = new();
+    internal IReadOnlyCollection<string> RecentRouteStalls => recentRouteStalls;
+
+    internal string? ApproachPosition()
+    {
+        if (objects.LocalPlayer is not { } player) return null;
+        var pos = player.Position;
+        return FormattableString.Invariant($"Territory {clientState.TerritoryType} | World X={pos.X:F2}, Y={pos.Y:F2}, Z={pos.Z:F2}");
+    }
+
+    internal void PrintApproachPosition()
+    {
+        chat.Print(ApproachPosition() is { } position
+            ? $"[Hunting Log] {position}"
+            : "[Hunting Log] Enter the game to capture an approach position.");
+    }
+
+    private void RecordRouteStall(string reason, string outcome)
+    {
+        var goal = searchPoint;
+        if (recentRouteStalls.Count >= 12) recentRouteStalls.Dequeue();
+        recentRouteStalls.Enqueue(FormattableString.Invariant(
+            $"[{DateTime.Now:HH:mm:ss}] {target!.Name} | {target.LocationName} | {reason} | {outcome} | territory {target.Territory}, goal X={goal.X:F2}, Y={goal.Y:F2}, Z={goal.Z:F2} | {ApproachPosition()}"));
+    }
+
+    private bool retriedTravelRoute;
+    private Vector3 routeProgressPosition;
+    private DateTime routeProgressAt;
     private DateTime nextRouteDiagnostic;
     private bool combatOn;
     private int combatModeUsed;
@@ -177,6 +205,8 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         lastProgress = stepStarted;
         teleportIssued = false;
         nextRouteDiagnostic = DateTime.MinValue;
+        retriedTravelRoute = false;
+        routeProgressAt = DateTime.MinValue;
         walkIssued = false;
     }
 
@@ -266,6 +296,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         var t = target!;
         if (now - stepStarted > TravelTimeout)
         {
+            RecordRouteStall("travel timed out", "Stopped");
             log.Warning("[HuntingLog] Travel timeout for {Monster} at {Location}. Territory {Territory}/{DestinationTerritory}, player {Position}, goal {Goal}, teleport issued {TeleportIssued}, route requested {WalkIssued}.",
                 t.Name, t.LocationName, clientState.TerritoryType, t.Territory, player.Position, searchPoint, teleportIssued, walkIssued);
             Stop(t.Territory == 139 && t.LocationName.Equals("Oakwood", StringComparison.OrdinalIgnoreCase)
@@ -318,6 +349,8 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         {
             if (now - lastProgress > SearchTimeout) { Skip("none found nearby"); return; }
             if (condition[ConditionFlag.InCombat]) { CombatOn(); return; }
+            if (Throttle("nearby-hunt", TimeSpan.FromSeconds(1), now) && TrySwitchNearbyHunt(player))
+                return;
             // Wander around the area until one spawns or comes into view.
             if (Flat(player.Position, searchPoint) <= 5f || !walkIssued) searchPoint = Wander(t.Position!.Value);
             MoveTowards(player, searchPoint, now, $"Looking for {t.Name} ({kills}/{t.Needed}).");
@@ -355,9 +388,30 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         Enter(Step.Decide);
     }
 
-    private IBattleNpc? FindMonster(IPlayerCharacter player, float radius)
+    private bool TrySwitchNearbyHunt(IPlayerCharacter player)
     {
-        var nameId = target!.BNpcNameId;
+        foreach (var candidate in HuntingLogCatalog.Open(huntLog!))
+        {
+            if (candidate.Entry.Rank != entry!.Rank || candidate.Target.BNpcNameId == target!.BNpcNameId
+                || !SharesHuntingArea(target, candidate.Target) || Huntable(candidate.Target) is not null
+                || skipped.Contains((candidate.Entry.RowId, candidate.Target.BNpcNameId))
+                || FindMonster(player, SearchRadius, candidate.Target.BNpcNameId) is null)
+                continue;
+
+            log.Information("[HuntingLog] Switching from {Previous} to nearby {Next}.", target.Name, candidate.Target.Name);
+            StopWalking();
+            (entry, target, kills) = candidate;
+            searchPoint = target.Position!.Value;
+            Enter(Step.Hunt);
+            return true;
+        }
+
+        return false;
+    }
+
+    private IBattleNpc? FindMonster(IPlayerCharacter player, float radius, uint? targetNameId = null)
+    {
+        var nameId = targetNameId ?? target!.BNpcNameId;
         IBattleNpc? best = null;
         var bestScore = float.MaxValue;
         foreach (var o in objects)
@@ -394,7 +448,25 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
                 return;
             }
         }
-        if (walkIssued && (navPathRunning.InvokeFunc() || navPathfinding.InvokeFunc())) return;
+        if (walkIssued)
+        {
+            bool active = navPathRunning.InvokeFunc() || navPathfinding.InvokeFunc();
+            if (step == Step.Travel)
+            {
+                if (Vector3.DistanceSquared(player.Position, routeProgressPosition) >= 4f)
+                {
+                    routeProgressPosition = player.Position;
+                    routeProgressAt = now;
+                }
+                if (!active && now - routeProgressAt < TimeSpan.FromSeconds(2)) return;
+                if (!active || now - routeProgressAt >= TimeSpan.FromSeconds(18))
+                {
+                    RecoverTravelRoute(active ? "no movement for 18 seconds" : "route ended before arrival");
+                    return;
+                }
+            }
+            if (active) return;
+        }
         if (!Throttle("walk", TimeSpan.FromSeconds(1), now)) return;
         Status = status;
         // Map markers have no height: ask vnavmesh for the nearest walkable point.
@@ -413,7 +485,34 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             log.Information("[HuntingLog] {Status} Territory {Territory}, player {Position}, goal {Goal}, projected destination {Destination}, mounted {Mounted}, flight eligible {FlightEligible}, flight requested {Fly}, vnavmesh accepted {Accepted}.",
                 status, clientState.TerritoryType, player.Position, goal, dest, mounted, flyWhenMounted, fly, accepted);
         }
-        walkIssued = true;
+        walkIssued = accepted;
+        if (step != Step.Travel) return;
+        if (!accepted)
+        {
+            RecoverTravelRoute("vnavmesh rejected the route");
+            return;
+        }
+        routeProgressPosition = player.Position;
+        routeProgressAt = now;
+    }
+
+    private void RecoverTravelRoute(string reason)
+    {
+        StopWalking();
+        walkIssued = false;
+        RecordRouteStall(reason, retriedTravelRoute ? "Skipped" : "Retrying");
+        log.Warning("[HuntingLog] Route to {Monster} at {Location} ({Goal}) failed: {Reason}. Retrying: {Retry}.",
+            target!.Name, target.LocationName, searchPoint, reason, !retriedTravelRoute);
+        if (!retriedTravelRoute)
+        {
+            retriedTravelRoute = true;
+            Status = $"Retrying route to {target.LocationName}: {reason}.";
+            return;
+        }
+        string ferry = target.Territory == 139 && target.LocationName.Equals("Oakwood", StringComparison.OrdinalIgnoreCase)
+            ? " Take the Ferry Skipper at Upper La Noscea (25.9, 26.6) to reach Oakwood."
+            : "";
+        Skip($"route to {target.LocationName} failed after retry ({reason}).{ferry}".TrimEnd('.'));
     }
 
     private void StopWalking()
