@@ -1,4 +1,3 @@
-## 0.1.0.8
+## 0.1.0.9
 
-- Hunting Log tab: only vnavmesh and the combat plugin you selected are shown in the status line.
-- Hunting Log tab: a Show filter lets you view any rank's monsters, not only your current rank.
+- Hunting Log uses flight for Oakwood when mounted and flight is unlocked. If travel times out, it shows where to take the ferry.

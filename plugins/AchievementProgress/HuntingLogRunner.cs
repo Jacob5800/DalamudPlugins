@@ -249,7 +249,13 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     private void Travel(IPlayerCharacter player, DateTime now)
     {
         var t = target!;
-        if (now - stepStarted > TravelTimeout) { Stop($"Stopped: could not reach {t.LocationName}."); return; }
+        if (now - stepStarted > TravelTimeout)
+        {
+            Stop(t.Territory == 139 && t.LocationName.Equals("Oakwood", StringComparison.OrdinalIgnoreCase)
+                ? "Could not reach Oakwood. Take the Ferry Skipper at Upper La Noscea (25.9, 26.6) to Memeroon's Trading Post, then restart the hunt."
+                : $"Stopped: could not reach {t.LocationName}.");
+            return;
+        }
         if (clientState.TerritoryType != t.Territory)
         {
             if (teleportIssued || condition[ConditionFlag.Casting] || condition[ConditionFlag.InCombat]) return;
@@ -269,7 +275,10 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         // Monsters met on the way count too.
         if (FindMonster(player, SearchRadius) is not null) { Enter(Step.Hunt); return; }
         if (Flat(player.Position, searchPoint) <= AreaReached) { StopWalking(); Enter(Step.Hunt); return; }
-        MoveTowards(player, searchPoint, now, $"Moving to {t.LocationName}.");
+        bool oakwood = t.Territory == 139 && t.LocationName.Equals("Oakwood", StringComparison.OrdinalIgnoreCase);
+        bool flightUnlocked = oakwood && QuestManager.IsQuestComplete(66060);
+        MoveTowards(player, searchPoint, now, $"Moving to {t.LocationName}.",
+            flyWhenMounted: flightUnlocked);
     }
 
     private void Hunt(IPlayerCharacter player, DateTime now)
@@ -353,7 +362,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         catch { return guess; }
     }
 
-    private void MoveTowards(IPlayerCharacter player, Vector3 goal, DateTime now, string status)
+    private void MoveTowards(IPlayerCharacter player, Vector3 goal, DateTime now, string status, bool flyWhenMounted = false)
     {
         if (condition[ConditionFlag.Casting]) return;
         if (config.HuntUseMount && Flat(player.Position, goal) > MountDistance && !condition[ConditionFlag.Mounted]
@@ -375,7 +384,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             try { dest = navNearestPoint.InvokeFunc(goal with { Y = player.Position.Y }, 30f, 300f) ?? goal with { Y = player.Position.Y }; }
             catch { dest = goal with { Y = player.Position.Y }; }
         }
-        navMoveTo.InvokeFunc(dest, false);
+        navMoveTo.InvokeFunc(dest, flyWhenMounted && condition[ConditionFlag.Mounted]);
         walkIssued = true;
     }
 
