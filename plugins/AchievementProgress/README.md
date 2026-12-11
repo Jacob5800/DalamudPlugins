@@ -44,7 +44,7 @@ Dependencies for the farmer: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) 
 
 ## Hunting Log (optional, off by default)
 
-Enable the Hunting Log tab in Settings. It shows the current rank of your class/job or Grand Company hunting log with kills read from the game. Press Start to hunt the open entries: it teleports to each monster's zone, walks to the area the log names with vnavmesh, targets the monster and lets BossMod or RotationSolver Reborn fight. It stops when the rank is done, on death, a duty pop, a missing plugin or the Stop button, and switches the combat plugin off again. Monsters inside dungeons are skipped.
+Enable the Hunting Log tab in Settings. It shows the current rank of your class/job or Grand Company hunting log with kills read from the game. Press Start to hunt the open entries: it teleports to each monster's zone, walks to the area the log names with vnavmesh, targets the monster and lets BossMod, RotationSolver Reborn or Wrath Combo fight. It stops when the rank is done, on death, a duty pop, a missing plugin or the Stop button, and switches the combat plugin off again. Monsters inside dungeons are skipped.
 
 ## How it reads progress
 
