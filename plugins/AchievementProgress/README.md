@@ -64,3 +64,5 @@ The plugin build writes to `dist/dev`. Add `dist/dev/AchievementProgress.dll` in
 If Oakwood travel times out, take the ferry from Upper La Noscea (25.9, 26.6), then restart the hunt.
 
 Search the Dalamud log for [HuntingLog] to see navigation requests and travel timeouts.
+
+Hunting Log prioritizes nearby unfinished targets in the current rank.
