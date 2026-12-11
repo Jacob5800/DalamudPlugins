@@ -185,6 +185,8 @@ public sealed class PluginConfig : IPluginConfiguration
     public Dictionary<uint, uint> BatchSaleMaxQuantities { get; set; } = [];
     public Dictionary<ulong, RetainerListingCache> UniversalisRetainerListings { get; set; } = [];
     public List<RetainerSaleRecord> SalesHistory { get; set; } = [];
+    /// <summary>Which character ("Name @ World") owns each retainer, so sales can be split per character.</summary>
+    public Dictionary<ulong, string> RetainerOwners { get; set; } = [];
     public List<uint> UniversalisPendingItemIds { get; set; } = [];
     public Dictionary<uint, DateTimeOffset> UniversalisLastBoardSearchAt { get; set; } = [];
     public double SniperThresholdFraction { get; set; } = 0.910;

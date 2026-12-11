@@ -308,6 +308,7 @@ public sealed class Plugin : IDalamudPlugin
                 (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]))
                 controller.Cancel("Update existing listings stopped: Shift held. Already submitted price changes remain applied.");
             UpdateVentureNotice();
+            UpdateRetainerOwners();
             UpdateSubmarineNotice();
             desynthesis.Update();
             if (desynthesis.WaitingForBuff || desynthesis.WaitingForMateria) window.IsOpen = true;
@@ -406,6 +407,21 @@ public sealed class Plugin : IDalamudPlugin
 
     private bool IsAutoRetainerLoaded() => pluginInterface.InstalledPlugins.Any(plugin =>
         plugin.IsLoaded && string.Equals(plugin.InternalName, "AutoRetainer", StringComparison.OrdinalIgnoreCase));
+
+    private DateTimeOffset nextRetainerOwnerCheck;
+
+    // Remembers which character each retainer belongs to, for the Sales tab's per-character split.
+    private void UpdateRetainerOwners()
+    {
+        if (DateTimeOffset.UtcNow < nextRetainerOwnerCheck) return;
+        nextRetainerOwnerCheck = DateTimeOffset.UtcNow.AddSeconds(10);
+        if (!playerState.IsLoaded || playerState.CharacterName.Length == 0 || !bridge.TryGetOwnRetainerIds(out var ids)) return;
+        var owner = $"{playerState.CharacterName} @ {playerState.HomeWorld.Value.Name}";
+        var changed = false;
+        foreach (var id in ids)
+            if (!config.RetainerOwners.TryGetValue(id, out var known) || known != owner) { config.RetainerOwners[id] = owner; changed = true; }
+        if (changed) Save();
+    }
 
     private void UpdateVentureNotice()
     {
