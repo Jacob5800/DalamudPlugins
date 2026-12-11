@@ -70,3 +70,5 @@ Hunting Log prioritizes nearby unfinished targets in the current rank.
 Use **Copy approach position** or **Recent route stalls** in Hunting Log to report routing issues. The /achprogress huntpos command prints your current territory and world coordinates.
 
 Hunting Log waits for combat to clear before choosing the next target.
+
+The Ixali Fearcaller route uses its spawn area at X:31, Y:28 in Coerthas Central Highlands.

@@ -125,16 +125,21 @@ internal sealed class HuntingLogCatalog
 
     private Vector3? FindHuntPosition(TerritoryType territory, uint location, string monster)
     {
-        // The Sandgate area marker can route into terrain. Use the encampment spawn area.
-        if (territory.RowId == 145 && monster.Equals("Amalj'aa Javelinier", StringComparison.OrdinalIgnoreCase)
-            && territory.Map.ValueNullable is { SizeFactor: > 0 } map)
+        // Use the documented spawn area when the general area marker is too far away.
+        (float X, float Y)? spawn = (territory.RowId, monster.ToUpperInvariant()) switch
+        {
+            (145, "AMALJ'AA JAVELINIER") => (19f, 27f),
+            (155, "IXALI FEARCALLER") => (31f, 28f),
+            _ => null
+        };
+        if (spawn is { } point && territory.Map.ValueNullable is { SizeFactor: > 0 } map)
         {
             const float mapUnits = 2048f / 41f;
             float scale = map.SizeFactor / 100f;
             return new Vector3(
-                ((19f - 1f) * mapUnits - 1024f) / scale - map.OffsetX,
+                ((point.X - 1f) * mapUnits - 1024f) / scale - map.OffsetX,
                 0f,
-                ((27f - 1f) * mapUnits - 1024f) / scale - map.OffsetY);
+                ((point.Y - 1f) * mapUnits - 1024f) / scale - map.OffsetY);
         }
 
         return FindArea(territory, location);
