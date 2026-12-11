@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Achievement Progress 0.1.0.6 published: Hunting Log tab and hunter (class/job and Grand Company logs; MonsterNote row = key*10000 + rank*10 + entry, key = base ClassJob or 100*GC; areas via MapMarker PlaceNameSubtext). Release and validate workflows passed; feed and downloaded ZIP show 0.1.0.6, the changelog and positive LastUpdate. Discord post not checked. Unverified in game: MonsterNoteManager.RankData indexing/Rank meaning, map-marker walk targets, combat hand-off, dungeon-entrance entries.
 - Retainer Pricer 0.5.4.80 published. Faster submarine redeploy menu transitions. Feed and downloaded ZIP verified. In-game verification pending.
 - Retainer Pricer 0.5.4.63 published: 1-gil vendor review. Stable feed and downloaded ZIP verified. Four focused checks passed; the full profile-check suite has pre-existing compile errors, and in-game verification is pending.
 - Retainer Pricer 0.5.4.62 published. Feed and downloaded ZIP verified. Final automation banner after repricing awaits an in-game check.
