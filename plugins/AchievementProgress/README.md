@@ -42,6 +42,10 @@ Grand Company leves and miner/botanist leves are listed and tracked, but the far
 
 Dependencies for the farmer: [vnavmesh](https://github.com/awgil/ffxiv_navmesh) (walking) and [TextAdvance](https://github.com/NightmareXIV/TextAdvance) (dialogue). Both must be installed and loaded. Battle leves also need [BossMod](https://github.com/awgil/ffxiv_bossmod) or [RotationSolver Reborn](https://github.com/FFXIV-CombatReborn/RotationSolverReborn), unless combat is set to Manual. While the farmer runs it takes TextAdvance's external control, and gives it back when it stops. Any step that takes too long stops the farmer with a message in chat.
 
+## Hunting Log (optional, off by default)
+
+Enable the Hunting Log tab in Settings. It shows the current rank of your class/job or Grand Company hunting log with kills read from the game. Press Start to hunt the open entries: it teleports to each monster's zone, walks to the area the log names with vnavmesh, targets the monster and lets BossMod or RotationSolver Reborn fight. It stops when the rank is done, on death, a duty pop, a missing plugin or the Stop button, and switches the combat plugin off again. Monsters inside dungeons are skipped.
+
 ## How it reads progress
 
 The game client asks the server for one achievement's progress at a time (this is what happens when you click an achievement in the Achievements window). The plugin sends the same request, paced by the **Pause between requests** setting, and records each reply. It also loads the game's completion list and Near Completion list the same way the Achievements window does. Nothing is sent anywhere else.
@@ -55,4 +59,4 @@ dotnet build .\AchievementProgress.csproj
 dotnet run --project .\tests\AchievementProgressChecks.csproj
 ```
 
-The plugin build writes to `dist/dev`. Add `dist/dev/AchievementProgress.dll` in Dalamud Settings → Experimental → Dev Plugin Locations.
+The plugin build writes to `dist/dev`. Add `dist/dev/AchievementProgress.dll` in Dalamud Settings â†’ Experimental â†’ Dev Plugin Locations.
