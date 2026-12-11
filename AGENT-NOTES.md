@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Achievement Progress 0.1.0.14 published. Ixali Fearcaller destination corrected. Feed and downloaded ZIP verified. In-game travel verification pending.
 - Achievement Progress 0.1.0.13 published. Hunting Log handles active attackers before resuming the hunt. Feed and downloaded ZIP verified. Mounted and on-foot combat behavior await in-game verification.
 - Achievement Progress 0.1.0.12 published. Route recovery, nearby target switching, position capture and stall history. Feed and downloaded ZIP verified. In-game verification pending. Camp approach overrides await verified entrance positions.
 - Achievement Progress 0.1.0.11 published. Nearby Hunting Log target grouping. Feed and downloaded ZIP verified. In-game verification pending.
