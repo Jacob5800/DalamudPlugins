@@ -2490,6 +2490,11 @@ internal sealed class MainWindow : Window
         ImGui.EndTable();
     }
 
+    private string salesCharacter = string.Empty;
+
+    private string OwnerOf(RetainerSaleRecord sale) =>
+        config.RetainerOwners.TryGetValue(sale.RetainerId, out var owner) ? owner : "Unknown character";
+
     private void DrawSales()
     {
         ImGui.TextWrapped("Sales are detected when a retainer is visited: a listing that is gone while the retainer's gil went up by at least its after-tax value counts as sold. Gil is after market tax. Sales between two visits share one detection time, and gil you withdraw from a retainer in between can hide sales.");
@@ -2497,12 +2502,28 @@ internal sealed class MainWindow : Window
         if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. Each retainer's first visit only records its listings and gil; sales show up from the next visit once something has sold."); return; }
         ImGui.SetNextItemWidth(160);
         ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length);
+        // Only offered once retainers of more than one character are known.
+        var characters = all.Select(OwnerOf).Distinct().Order().ToList();
+        if (characters.Count > 1)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("Character##salesCharacter", salesCharacter.Length == 0 ? "All characters" : salesCharacter))
+            {
+                if (ImGui.Selectable("All characters", salesCharacter.Length == 0)) { salesCharacter = string.Empty; salesRetainer = string.Empty; }
+                foreach (var name in characters)
+                    if (ImGui.Selectable(name, name == salesCharacter)) { salesCharacter = name; salesRetainer = string.Empty; }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("A retainer is linked to its character when that character is logged in. Sales of retainers not seen since then show as 'Unknown character'.");
+        }
+        else salesCharacter = string.Empty;
         ImGui.SameLine();
         ImGui.SetNextItemWidth(180);
         if (ImGui.BeginCombo("Retainer##salesRetainer", salesRetainer.Length == 0 ? "All retainers" : salesRetainer))
         {
             if (ImGui.Selectable("All retainers", salesRetainer.Length == 0)) salesRetainer = string.Empty;
-            foreach (var name in all.Select(sale => sale.RetainerName).Distinct().Order())
+            foreach (var name in all.Where(sale => salesCharacter.Length == 0 || OwnerOf(sale) == salesCharacter).Select(sale => sale.RetainerName).Distinct().Order())
                 if (ImGui.Selectable(name, name == salesRetainer)) salesRetainer = name;
             ImGui.EndCombo();
         }
@@ -2533,6 +2554,7 @@ internal sealed class MainWindow : Window
         };
         var sales = all.Where(sale => (from is null || (sale.SoldAt ?? sale.DetectedAt) >= from) &&
             (to is null || (sale.SoldAt ?? sale.DetectedAt) < to) &&
+            (salesCharacter.Length == 0 || OwnerOf(sale) == salesCharacter) &&
             (salesRetainer.Length == 0 || sale.RetainerName == salesRetainer)).ToList();
         // With Strife on, totals count what the game's Sale History confirmed; the plugin's own detections wait for it.
         bool Pending(RetainerSaleRecord sale) => config.StrifeMatchPricing && sale.SoldAt is null &&
@@ -2543,6 +2565,22 @@ internal sealed class MainWindow : Window
         ImGui.TextUnformatted($"{sales.Count:N0} sale(s), {sales.Sum(sale => (long)sale.NetGil):N0} gil after tax.");
         if (waiting.Count > 0)
             ImGui.TextDisabled($"Not counted yet: {waiting.Count:N0} sale(s), {waiting.Sum(sale => (long)sale.NetGil):N0} gil, waiting for the retainer's Sale History to confirm them.");
+
+        if (characters.Count > 1 && salesCharacter.Length == 0 &&
+            ImGui.CollapsingHeader("Per character", ImGuiTreeNodeFlags.DefaultOpen) &&
+            ImGui.BeginTable("SalesByCharacter", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+        {
+            ImGui.TableSetupColumn("Character"); ImGui.TableSetupColumn("Sales"); ImGui.TableSetupColumn("Gil");
+            ImGui.TableHeadersRow();
+            foreach (var group in sales.GroupBy(OwnerOf).OrderByDescending(group => group.Sum(sale => (long)sale.NetGil)))
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(group.Key);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{group.Count():N0}");
+                ImGui.TableNextColumn(); ImGui.TextUnformatted($"{group.Sum(sale => (long)sale.NetGil):N0}");
+            }
+            ImGui.EndTable();
+        }
 
         if (ImGui.CollapsingHeader("Per retainer", ImGuiTreeNodeFlags.DefaultOpen) &&
             ImGui.BeginTable("SalesByRetainer", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
