@@ -35,7 +35,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>How long a dialog must be open before the farmer answers it.</summary>
     public int LeveSettleMs { get; set; } = 300;
     public bool LeveUseMount { get; set; } = true;
-    /// <summary>Battle leves: 0 = BossMod, 1 = RotationSolver, 2 = Manual (you or your own setup attack).</summary>
+    /// <summary>Battle leves: 0 = BossMod, 1 = RotationSolver, 2 = Manual (you or your own setup attack), 3 = Wrath Combo.</summary>
     public int LeveCombatMode { get; set; }
     public string LeveBossModPreset { get; set; } = "VBM Default";
     /// <summary>Manual combat: still move to and target the leve's monsters.</summary>
@@ -50,7 +50,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool HuntingLogEnabled { get; set; }
     /// <summary>0 = current class/job's log, 1 = Grand Company log.</summary>
     public int HuntSource { get; set; }
-    /// <summary>0 = BossMod, 1 = RotationSolver.</summary>
+    /// <summary>0 = BossMod, 1 = RotationSolver, 2 = Wrath Combo.</summary>
     public int HuntCombatMode { get; set; }
     public string HuntBossModPreset { get; set; } = "VBM Default";
     public bool HuntUseMount { get; set; } = true;
@@ -58,14 +58,14 @@ public sealed class Configuration : IPluginConfiguration
     public void Normalize()
     {
         HuntSource = Math.Clamp(HuntSource, 0, 1);
-        HuntCombatMode = Math.Clamp(HuntCombatMode, 0, 1);
+        HuntCombatMode = Math.Clamp(HuntCombatMode, 0, 2);
         HuntBossModPreset ??= "VBM Default";
         LeveQueue ??= [];
         LeveQueue.RemoveAll(q => q is null);
         KeepAllowances = Math.Clamp(KeepAllowances, 0, 100);
         LeveSettleMs = Math.Clamp(LeveSettleMs, 100, 2000);
         LeveBrowserKind = Math.Clamp(LeveBrowserKind, 0, 2);
-        LeveCombatMode = Math.Clamp(LeveCombatMode, 0, 2);
+        LeveCombatMode = Math.Clamp(LeveCombatMode, 0, 3);
         LeveBossModPreset ??= "VBM Default";
         MinPercent = Math.Clamp(MinPercent, 0, 99.9f);
         MaxRows = Math.Max(0, MaxRows);

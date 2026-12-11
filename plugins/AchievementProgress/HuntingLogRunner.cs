@@ -52,6 +52,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     private readonly ICallGateSubscriber<bool> bmClearActive;
     private readonly ICallGateSubscriber<RsrState, object> rsrMode;
     private readonly Dictionary<string, DateTime> throttles = [];
+    private readonly WrathCombo wrath;
     private readonly HashSet<(uint, uint)> skipped = [];
     private readonly Random random = new();
 
@@ -88,6 +89,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         bmSetActive = pi.GetIpcSubscriber<string, bool>("BossMod.Presets.SetActive");
         bmClearActive = pi.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive");
         rsrMode = pi.GetIpcSubscriber<RsrState, object>("RotationSolverReborn.ChangeOperatingMode");
+        wrath = new WrathCombo(pi, log);
     }
 
     internal bool Running => step != Step.Idle;
@@ -102,6 +104,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     internal bool HasVnavmesh => HasPlugin("vnavmesh");
     internal bool HasBossMod => HasPlugin("BossMod") || HasPlugin("BossModReborn");
     internal bool HasRotationSolver => HasPlugin("RotationSolver");
+    internal bool HasWrath => wrath.Loaded;
 
     /// <summary>The log selected in the settings for the logged-in character, or null.</summary>
     internal HuntLog? SelectedLog(Configuration cfg)
@@ -123,6 +126,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         if (!HasVnavmesh) return "vnavmesh is not loaded.";
         if (cfg.HuntCombatMode == 0 && !HasBossMod) return "Combat is set to BossMod, but BossMod is not loaded.";
         if (cfg.HuntCombatMode == 1 && !HasRotationSolver) return "Combat is set to RotationSolver, but it is not loaded.";
+        if (cfg.HuntCombatMode == 2 && !HasWrath) return "Combat is set to Wrath Combo, but it is not loaded.";
         if (objects.LocalPlayer is null) return "Log in first.";
         if (condition[ConditionFlag.BoundByDuty]) return "Leave the duty first.";
         if (SelectedLog(cfg) is null)
@@ -187,6 +191,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         if (!HasVnavmesh) { Stop("Stopped: vnavmesh was unloaded."); return; }
         if (config.HuntCombatMode == 0 && !HasBossMod) { Stop("Stopped: BossMod was unloaded."); return; }
         if (config.HuntCombatMode == 1 && !HasRotationSolver) { Stop("Stopped: RotationSolver was unloaded."); return; }
+        if (config.HuntCombatMode == 2 && !HasWrath) { Stop("Stopped: Wrath Combo was unloaded."); return; }
         if (huntLog is not null && SelectedLog(config)?.NoteIndex != huntLog.NoteIndex) { Stop("Stopped: your class or Grand Company changed."); return; }
 
         var now = DateTime.UtcNow;
@@ -391,6 +396,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             {
                 case 0: bmSetActive.InvokeFunc(string.IsNullOrWhiteSpace(config.HuntBossModPreset) ? "VBM Default" : config.HuntBossModPreset); break;
                 case 1: rsrMode.InvokeAction(RsrState.Henched); break;
+                case 2: wrath.On("Achievement Progress Hunting Log"); break;
             }
         }
         catch (Exception ex) { log.Warning(ex, "[HuntingLog] Could not switch the combat plugin on."); }
@@ -406,6 +412,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             {
                 case 0: bmClearActive.InvokeFunc(); break;
                 case 1: rsrMode.InvokeAction(RsrState.Off); break;
+                case 2: wrath.Off(); break;
             }
         }
         catch (Exception ex) { log.Debug(ex, "Combat plugin release failed."); }
