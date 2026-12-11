@@ -103,7 +103,7 @@ internal sealed class HuntingLogCatalog
             var territory = FindTerritory(zone, out var inDuty);
             if (territory is not { } tt) continue;
             return new HuntTarget(t.BNpcName.RowId, name, count, slot, tt.RowId, zoneName, locationName,
-                inDuty ? null : FindArea(tt, location), inDuty);
+                inDuty ? null : FindHuntPosition(tt, location, name), inDuty);
         }
         var firstZone = t.PlaceNameZone.Count > 0 ? t.PlaceNameZone[0].ValueNullable?.Name.ExtractText() ?? string.Empty : string.Empty;
         return new HuntTarget(t.BNpcName.RowId, name, count, slot, 0, firstZone, string.Empty, null, false);
@@ -121,6 +121,23 @@ internal sealed class HuntingLogCatalog
         }
         inDuty = duty is not null;
         return duty;
+    }
+
+    private Vector3? FindHuntPosition(TerritoryType territory, uint location, string monster)
+    {
+        // The Sandgate area marker can route into terrain. Use the encampment spawn area.
+        if (territory.RowId == 145 && monster.Equals("Amalj'aa Javelinier", StringComparison.OrdinalIgnoreCase)
+            && territory.Map.ValueNullable is { SizeFactor: > 0 } map)
+        {
+            const float mapUnits = 2048f / 41f;
+            float scale = map.SizeFactor / 100f;
+            return new Vector3(
+                ((19f - 1f) * mapUnits - 1024f) / scale - map.OffsetX,
+                0f,
+                ((27f - 1f) * mapUnits - 1024f) / scale - map.OffsetY);
+        }
+
+        return FindArea(territory, location);
     }
 
     /// <summary>The world position of a named area on the zone's map, from its map marker.</summary>

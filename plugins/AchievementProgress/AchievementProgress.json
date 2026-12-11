@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Achievement Progress",
   "InternalName": "AchievementProgress",
-  "AssemblyVersion": "0.1.0.9",
+  "AssemblyVersion": "0.1.0.10",
   "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
   "ApplicableVersion": "any",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
@@ -20,5 +20,5 @@
   "LoadPriority": 0,
   "Punchline": "See which achievements you are closest to finishing.",
   "AcceptsFeedback": true,
-  "Changelog": "## 0.1.0.9\n\n- Hunting Log uses flight for Oakwood when mounted and flight is unlocked. If travel times out, it shows where to take the ferry."
+  "Changelog": "## 0.1.0.10\n\n- Hunting Log routes Amalj'aa Javelinier to the Sandgate encampment and records rate-limited travel diagnostics."
 }

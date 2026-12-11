@@ -62,6 +62,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     private DateTime lastProgress;
     private bool teleportIssued;
     private bool walkIssued;
+    private DateTime nextRouteDiagnostic;
     private bool combatOn;
     private int combatModeUsed;
     private HuntLog? huntLog;
@@ -175,6 +176,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         stepStarted = DateTime.UtcNow;
         lastProgress = stepStarted;
         teleportIssued = false;
+        nextRouteDiagnostic = DateTime.MinValue;
         walkIssued = false;
     }
 
@@ -251,6 +253,8 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         var t = target!;
         if (now - stepStarted > TravelTimeout)
         {
+            log.Warning("[HuntingLog] Travel timeout for {Monster} at {Location}. Territory {Territory}/{DestinationTerritory}, player {Position}, goal {Goal}, teleport issued {TeleportIssued}, route requested {WalkIssued}.",
+                t.Name, t.LocationName, clientState.TerritoryType, t.Territory, player.Position, searchPoint, teleportIssued, walkIssued);
             Stop(t.Territory == 139 && t.LocationName.Equals("Oakwood", StringComparison.OrdinalIgnoreCase)
                 ? "Could not reach Oakwood. Take the Ferry Skipper at Upper La Noscea (25.9, 26.6) to Memeroon's Trading Post, then restart the hunt."
                 : $"Stopped: could not reach {t.LocationName}.");
@@ -268,6 +272,8 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             StopWalking();
             Status = $"Teleporting to {aetheryte.Name}.";
             teleportIssued = Telepo.Instance()->Teleport(aetheryte.AetheryteId, 0);
+            log.Information("[HuntingLog] Teleport {Aetheryte} ({AetheryteId}) from territory {Territory} to {DestinationTerritory}, accepted {Accepted}.",
+                aetheryte.Name, aetheryte.AetheryteId, clientState.TerritoryType, t.Territory, teleportIssued);
             if (!teleportIssued) Skip($"cannot teleport to {aetheryte.Name}");
             return;
         }
@@ -384,7 +390,15 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             try { dest = navNearestPoint.InvokeFunc(goal with { Y = player.Position.Y }, 30f, 300f) ?? goal with { Y = player.Position.Y }; }
             catch { dest = goal with { Y = player.Position.Y }; }
         }
-        navMoveTo.InvokeFunc(dest, flyWhenMounted && condition[ConditionFlag.Mounted]);
+        bool mounted = condition[ConditionFlag.Mounted];
+        bool fly = flyWhenMounted && mounted;
+        bool accepted = navMoveTo.InvokeFunc(dest, fly);
+        if (now >= nextRouteDiagnostic)
+        {
+            nextRouteDiagnostic = now.AddSeconds(15);
+            log.Information("[HuntingLog] {Status} Territory {Territory}, player {Position}, goal {Goal}, projected destination {Destination}, mounted {Mounted}, flight eligible {FlightEligible}, flight requested {Fly}, vnavmesh accepted {Accepted}.",
+                status, clientState.TerritoryType, player.Position, goal, dest, mounted, flyWhenMounted, fly, accepted);
+        }
         walkIssued = true;
     }
 
