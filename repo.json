@@ -246,7 +246,7 @@
     "Author": "Jacob5800",
     "Name": "Achievement Progress",
     "InternalName": "AchievementProgress",
-    "AssemblyVersion": "0.1.0.10",
+    "AssemblyVersion": "0.1.0.11",
     "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
@@ -263,13 +263,13 @@
     "CanUnloadAsync": false,
     "LoadPriority": 0,
     "Punchline": "See which achievements you are closest to finishing.",
-    "Changelog": "## 0.1.0.10\n\n- Hunting Log routes Amalj'aa Javelinier to the Sandgate encampment and records rate-limited travel diagnostics.",
+    "Changelog": "## 0.1.0.11\n\n- Hunting Log prioritizes unfinished targets from the same rank in the area you are already hunting.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.10/AchievementProgress.zip",
-    "DownloadLinkUpdate": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.10/AchievementProgress.zip",
+    "DownloadLinkInstall": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.11/AchievementProgress.zip",
+    "DownloadLinkUpdate": "https://github.com/Jacob5800/DalamudPlugins/releases/download/AchievementProgress-v0.1.0.11/AchievementProgress.zip",
     "DownloadLinkTesting": null,
     "TestingAssemblyVersion": null,
-    "LastUpdate": 1797014280,
+    "LastUpdate": 1797014851,
     "TestingDalamudApiLevel": null
   }
 ]
