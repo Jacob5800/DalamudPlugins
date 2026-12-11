@@ -62,3 +62,5 @@ dotnet run --project .\tests\AchievementProgressChecks.csproj
 The plugin build writes to `dist/dev`. Add `dist/dev/AchievementProgress.dll` in Dalamud Settings â†’ Experimental â†’ Dev Plugin Locations.
 
 If Oakwood travel times out, take the ferry from Upper La Noscea (25.9, 26.6), then restart the hunt.
+
+Search the Dalamud log for [HuntingLog] to see navigation requests and travel timeouts.
