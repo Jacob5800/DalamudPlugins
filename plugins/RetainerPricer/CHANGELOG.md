@@ -1,3 +1,7 @@
+## 0.5.4.96
+
+- Fixed: the venture cycle could stop with "The venture Assign button is not enabled" when the confirmation window opened before its button was ready; it now waits for the button.
+
 ## 0.5.4.95
 
 - After listing an item or selling one to the NPC, automation continues after 250 ms instead of 1 second.

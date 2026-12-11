@@ -207,7 +207,11 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
                         return;
                     }
                     if (!bridge.TryClickVentureResult(actionReassigns, out var error))
-                    { Cancel($"Venture cycle stopped for {currentRetainer?.Name}: {error}"); return; }
+                    {
+                        // The window can open before its buttons are enabled; keep checking until the deadline.
+                        if (NotYetEnabled(error) && now <= deadline) return;
+                        Cancel($"Venture cycle stopped for {currentRetainer?.Name}: {error}"); return;
+                    }
                     processed++;
                     if (actionReassigns)
                         SetStep(Step.WaitForTaskAsk, now, $"Repeating {currentRetainer?.Name}'s completed venture...");
@@ -226,7 +230,10 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
                         return;
                     }
                     if (!bridge.TryClickVentureAssign(out var error))
-                    { Cancel($"Venture cycle stopped for {currentRetainer?.Name}: {error}"); return; }
+                    {
+                        if (NotYetEnabled(error) && now <= deadline) return;
+                        Cancel($"Venture cycle stopped for {currentRetainer?.Name}: {error}"); return;
+                    }
                     processed++;
                     SetStep(Step.WaitForPostAction, now, $"Assigning the selected venture to {currentRetainer?.Name}...");
                 }
@@ -500,6 +507,9 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
         SetStep(Step.WaitForPicker, now, status);
         AwaitClose(() => bridge.IsRetainerMenuVisible, now);
     }
+
+    private static bool NotYetEnabled(string error) =>
+        error.Contains("not enabled", StringComparison.Ordinal) || error.Contains("not ready", StringComparison.Ordinal);
 
     private bool VerifyCurrentRetainer(out string error)
     {
