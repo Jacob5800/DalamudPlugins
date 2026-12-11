@@ -223,6 +223,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         var next = open
             .Where(o => !skipped.Contains((o.Entry.RowId, o.Target.BNpcNameId)))
             .OrderBy(o => o.Target.Territory == here ? 0 : 1)
+            .ThenBy(o => entry?.Rank == o.Entry.Rank && SharesHuntingArea(target, o.Target) ? 0 : 1)
             .ThenBy(o => o.Target.Territory)
             .Select(o => ((HuntEntry, HuntTarget, int)?)o)
             .FirstOrDefault(o => Huntable(o!.Value.Item2) is null);
@@ -233,10 +234,22 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
             return;
         }
 
+        if (target is { } previous && entry?.Rank == pick.Item1.Rank && SharesHuntingArea(previous, pick.Item2))
+            this.log.Information("[HuntingLog] Staying in {Area} for {NextMonster} after {PreviousMonster}.",
+                pick.Item2.LocationName, pick.Item2.Name, previous.Name);
+
         (entry, target, kills) = pick;
         searchPoint = target.Position!.Value;
         Status = $"Going to {target.Name} ({kills}/{target.Needed}) in {target.LocationName}, {target.ZoneName}.";
         Enter(Step.Travel);
+    }
+
+    private static bool SharesHuntingArea(HuntTarget? previous, HuntTarget next)
+    {
+        if (previous is null || previous.Territory != next.Territory) return false;
+        if (!string.IsNullOrWhiteSpace(previous.LocationName) && previous.LocationName == next.LocationName)
+            return true;
+        return previous.Position is { } from && next.Position is { } to && Flat(from, to) <= SearchRadius;
     }
 
     /// <summary>Why the hunter cannot do this target, or null.</summary>
@@ -295,6 +308,7 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         if (kills >= t.Needed || HuntingLogCatalog.CurrentRank(huntLog.NoteIndex) != entry.Rank)
         {
             log.Information($"[HuntingLog] Done {t.Name}");
+            StopWalking();
             Enter(Step.Decide);
             return;
         }
