@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Achievement Progress",
   "InternalName": "AchievementProgress",
-  "AssemblyVersion": "0.1.0.12",
+  "AssemblyVersion": "0.1.0.13",
   "Description": "Lists your incomplete achievements that are nearly done, with current/needed counts read from the game, sortable by percent complete, with category filtering and search.\n\nUse /achprogress to open it.",
   "ApplicableVersion": "any",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
@@ -20,5 +20,5 @@
   "LoadPriority": 0,
   "Punchline": "See which achievements you are closest to finishing.",
   "AcceptsFeedback": true,
-  "Changelog": "## 0.1.0.12\n\n- Hunting Log retries stalled travel and can switch to a nearby available target in the same rank.\n- Copy your approach position and recent route stalls from the Hunting Log tab, or use /achprogress huntpos to print your position in chat."
+  "Changelog": "## 0.1.0.13\n\n- Hunting Log handles current attackers before choosing another target, with a brief window for mounted travel aggro to clear."
 }
