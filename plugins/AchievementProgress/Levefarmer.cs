@@ -89,6 +89,8 @@ internal sealed unsafe class Levefarmer : IDisposable
     private ICallGateSubscriber<bool>? bmClearActive;
     private ICallGateSubscriber<RsrState, object>? rsrMode;
     private bool combatOn;
+    private int combatModeUsed;
+    private readonly WrathCombo wrath;
 
     private readonly IDalamudPluginInterface pi;
     private readonly IDataManager data;
@@ -165,6 +167,7 @@ internal sealed unsafe class Levefarmer : IDisposable
         bmSetActive = pi.GetIpcSubscriber<string, bool>("BossMod.Presets.SetActive");
         bmClearActive = pi.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive");
         rsrMode = pi.GetIpcSubscriber<RsrState, object>("RotationSolverReborn.ChangeOperatingMode");
+        wrath = new WrathCombo(pi, log);
         taEnable = pi.GetIpcSubscriber<string, TextAdvanceControl, bool>("TextAdvance.EnableExternalControl");
         taDisable = pi.GetIpcSubscriber<string, bool>("TextAdvance.DisableExternalControl");
         taEnabled = pi.GetIpcSubscriber<bool>("TextAdvance.IsEnabled");
@@ -206,7 +209,7 @@ internal sealed unsafe class Levefarmer : IDisposable
         return null;
     }
 
-    internal static readonly string[] CombatModeNames = ["BossMod", "RotationSolver", "Manual"];
+    internal static readonly string[] CombatModeNames = ["BossMod", "RotationSolver", "Manual", "Wrath Combo"];
 
     internal string? StartBlocker(Configuration cfg)
     {
@@ -216,6 +219,7 @@ internal sealed unsafe class Levefarmer : IDisposable
         var hasBattle = cfg.LeveQueue.Any(q => catalog().ById.TryGetValue(q.LeveId, out var l) && l.IsBattle);
         if (hasBattle && cfg.LeveCombatMode == 0 && !HasPlugin("BossMod") && !HasPlugin("BossModReborn")) return "Combat is set to BossMod, but BossMod is not loaded.";
         if (hasBattle && cfg.LeveCombatMode == 1 && !HasPlugin("RotationSolver")) return "Combat is set to RotationSolver, but it is not loaded.";
+        if (hasBattle && cfg.LeveCombatMode == 3 && !wrath.Loaded) return "Combat is set to Wrath Combo, but it is not loaded.";
         return null;
     }
 
@@ -819,12 +823,14 @@ internal sealed unsafe class Levefarmer : IDisposable
     {
         if (combatOn) return;
         combatOn = true;
+        combatModeUsed = config.LeveCombatMode;
         try
         {
-            switch (config.LeveCombatMode)
+            switch (combatModeUsed)
             {
                 case 0: bmSetActive?.InvokeFunc(string.IsNullOrWhiteSpace(config.LeveBossModPreset) ? "VBM Default" : config.LeveBossModPreset); break;
                 case 1: rsrMode?.InvokeAction(RsrState.Henched); break;
+                case 3: wrath.On("Achievement Progress Levefarmer"); break;
             }
         }
         catch (Exception ex) { log.Warning(ex, "[Levefarmer] Could not switch the combat plugin on."); }
@@ -836,10 +842,11 @@ internal sealed unsafe class Levefarmer : IDisposable
         combatOn = false;
         try
         {
-            switch (config.LeveCombatMode)
+            switch (combatModeUsed)
             {
                 case 0: bmClearActive?.InvokeFunc(); break;
                 case 1: rsrMode?.InvokeAction(RsrState.Off); break;
+                case 3: wrath.Off(); break;
             }
         }
         catch (Exception ex) { log.Debug(ex, "Combat plugin release failed."); }

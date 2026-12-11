@@ -363,7 +363,7 @@ internal sealed class MainWindow : Window
     private IOrderedEnumerable<LeveInfo> Order<TKey>(IEnumerable<LeveInfo> rows, Func<LeveInfo, TKey> key) =>
         leveSortDescending ? rows.OrderByDescending(key) : rows.OrderBy(key);
 
-    private static readonly string[] HuntCombatNames = ["BossMod", "RotationSolver"];
+    private static readonly string[] HuntCombatNames = ["BossMod", "RotationSolver", "Wrath Combo"];
 
     private void DrawHuntingLog()
     {
@@ -373,8 +373,10 @@ internal sealed class MainWindow : Window
         ImGui.TextColored(hunter.HasBossMod ? Good : Bad, $"BossMod: {(hunter.HasBossMod ? "loaded" : "missing")}");
         ImGui.SameLine();
         ImGui.TextColored(hunter.HasRotationSolver ? Good : Bad, $"RotationSolver: {(hunter.HasRotationSolver ? "loaded" : "missing")}");
+        ImGui.SameLine();
+        ImGui.TextColored(hunter.HasWrath ? Good : Bad, $"Wrath Combo: {(hunter.HasWrath ? "loaded" : "missing")}");
         ImGui.TextWrapped("The hunter teleports to each open entry's zone, walks to the area the log names, targets the monster and " +
-                          "lets the chosen combat plugin fight. Kills are read from the game's own hunting log. It stops when the " +
+                          "lets the chosen combat plugin (BossMod, RotationSolver Reborn or Wrath Combo) fight. Kills are read from the game's own hunting log. It stops when the " +
                           "rank is done, on death, a duty pop, or when you press Stop. Entries inside dungeons are skipped.");
 
         if (hunter.Running)
@@ -628,6 +630,7 @@ internal sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("BossMod: activates a BossMod autorotation preset during the leve.\n" +
                              "RotationSolver: runs RotationSolver Reborn while the farmer picks targets.\n" +
+                             "Wrath Combo: turns on Wrath Combo Auto-Rotation for your job while the farmer picks targets.\n" +
                              "Manual: the farmer does not attack; you or your own setup fight.");
         ImGui.SameLine();
         if (Config.LeveCombatMode == 0)
