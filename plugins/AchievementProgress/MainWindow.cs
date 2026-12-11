@@ -370,11 +370,10 @@ internal sealed class MainWindow : Window
         var hunter = plugin.Hunter;
         ImGui.TextColored(hunter.HasVnavmesh ? Good : Bad, $"vnavmesh: {(hunter.HasVnavmesh ? "loaded" : "missing (required)")}");
         ImGui.SameLine();
-        ImGui.TextColored(hunter.HasBossMod ? Good : Bad, $"BossMod: {(hunter.HasBossMod ? "loaded" : "missing")}");
-        ImGui.SameLine();
-        ImGui.TextColored(hunter.HasRotationSolver ? Good : Bad, $"RotationSolver: {(hunter.HasRotationSolver ? "loaded" : "missing")}");
-        ImGui.SameLine();
-        ImGui.TextColored(hunter.HasWrath ? Good : Bad, $"Wrath Combo: {(hunter.HasWrath ? "loaded" : "missing")}");
+        // Only the combat plugin chosen below matters, so only its status is shown.
+        var combatLoaded = Config.HuntCombatMode switch { 0 => hunter.HasBossMod, 1 => hunter.HasRotationSolver, _ => hunter.HasWrath };
+        var combatName = HuntCombatNames[Math.Clamp(Config.HuntCombatMode, 0, HuntCombatNames.Length - 1)];
+        ImGui.TextColored(combatLoaded ? Good : Bad, $"{combatName}: {(combatLoaded ? "loaded" : "missing (required)")}");
         ImGui.TextWrapped("The hunter teleports to each open entry's zone, walks to the area the log names, targets the monster and " +
                           "lets the chosen combat plugin (BossMod, RotationSolver Reborn or Wrath Combo) fight. Kills are read from the game's own hunting log. It stops when the " +
                           "rank is done, on death, a duty pop, or when you press Stop. Entries inside dungeons are skipped.");
