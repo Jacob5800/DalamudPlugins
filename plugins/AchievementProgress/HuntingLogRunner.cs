@@ -59,6 +59,8 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     private Configuration config = null!;
     private Step step = Step.Idle;
     private DateTime stepStarted;
+    private DateTime? combatPausedAt;
+    private bool combatMovementStopped;
     private DateTime lastProgress;
     private bool teleportIssued;
     private bool walkIssued;
@@ -201,6 +203,8 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
     private void Enter(Step next)
     {
         step = next;
+        combatPausedAt = null;
+        combatMovementStopped = false;
         stepStarted = DateTime.UtcNow;
         lastProgress = stepStarted;
         teleportIssued = false;
@@ -227,6 +231,67 @@ internal sealed unsafe class HuntingLogRunner : IDisposable
         if (huntLog is not null && SelectedLog(config)?.NoteIndex != huntLog.NoteIndex) { Stop("Stopped: your class or Grand Company changed."); return; }
 
         var now = DateTime.UtcNow;
+        if (condition[ConditionFlag.InCombat])
+        {
+            combatPausedAt ??= now;
+            bool mounted = condition[ConditionFlag.Mounted];
+            bool ridingThrough = step == Step.Travel && walkIssued && mounted
+                && now - combatPausedAt.Value < TimeSpan.FromSeconds(6)
+                && (navPathRunning.InvokeFunc() || navPathfinding.InvokeFunc());
+            if (condition[ConditionFlag.InFlight] || ridingThrough)
+            {
+                Status = "Waiting for mounted aggro to clear before choosing another target.";
+                return;
+            }
+            if (!combatMovementStopped)
+            {
+                StopWalking();
+                walkIssued = false;
+                combatMovementStopped = true;
+                Status = "Finishing combat before continuing the hunt.";
+            }
+            if (!mounted) CombatOn();
+            var current = TargetSystem.Instance()->Target;
+            IBattleNpc? attacker = null;
+            var nearest = float.MaxValue;
+            foreach (var obj in objects)
+            {
+                if (obj is not IBattleNpc npc || npc.IsDead || !npc.IsTargetable
+                    || npc.BattleNpcKind != BattleNpcSubKind.Combatant || npc.TargetObjectId != player.GameObjectId)
+                    continue;
+                if ((GameObjectStruct*)npc.Address == current)
+                {
+                    attacker = npc;
+                    break;
+                }
+                var distance = Vector3.DistanceSquared(player.Position, npc.Position);
+                if (distance >= nearest) continue;
+                attacker = npc;
+                nearest = distance;
+            }
+            if (attacker is not null)
+            {
+                if (mounted)
+                {
+                    if (Throttle("dismount", TimeSpan.FromSeconds(2), now))
+                        ActionManager.Instance()->UseAction(ActionType.GeneralAction, 23);
+                }
+                else
+                    TargetSystem.Instance()->Target = (GameObjectStruct*)attacker.Address;
+            }
+            return;
+        }
+        if (combatPausedAt is { } pausedAt)
+        {
+            var pausedFor = now - pausedAt;
+            stepStarted += pausedFor;
+            lastProgress += pausedFor;
+            combatPausedAt = null;
+            combatMovementStopped = false;
+            if (walkIssued) routeProgressAt += pausedFor;
+            CombatOff();
+        }
+
         switch (step)
         {
             case Step.Decide: Decide(); break;

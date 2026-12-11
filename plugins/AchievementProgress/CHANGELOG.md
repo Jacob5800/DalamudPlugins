@@ -1,3 +1,7 @@
+## 0.1.0.13
+
+- Hunting Log handles current attackers before choosing another target, with a brief window for mounted travel aggro to clear.
+
 ## 0.1.0.12
 
 - Hunting Log retries stalled travel and can switch to a nearby available target in the same rank.

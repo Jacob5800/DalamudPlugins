@@ -68,3 +68,5 @@ Search the Dalamud log for [HuntingLog] to see navigation requests and travel ti
 Hunting Log prioritizes nearby unfinished targets in the current rank.
 
 Use **Copy approach position** or **Recent route stalls** in Hunting Log to report routing issues. The /achprogress huntpos command prints your current territory and world coordinates.
+
+Hunting Log waits for combat to clear before choosing the next target.
