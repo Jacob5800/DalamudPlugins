@@ -363,6 +363,8 @@ internal sealed class MainWindow : Window
     private IOrderedEnumerable<LeveInfo> Order<TKey>(IEnumerable<LeveInfo> rows, Func<LeveInfo, TKey> key) =>
         leveSortDescending ? rows.OrderByDescending(key) : rows.OrderBy(key);
 
+    private int huntRankView;
+
     private static readonly string[] HuntCombatNames = ["BossMod", "RotationSolver", "Wrath Combo"];
 
     private void DrawHuntingLog()
@@ -416,16 +418,24 @@ internal sealed class MainWindow : Window
         var rank = HuntingLogCatalog.CurrentRank(log.NoteIndex);
         ImGui.Separator();
         ImGui.TextUnformatted($"{log.Name} hunting log, rank {rank + 1}/{log.Ranks}");
+        ImGui.SameLine();
+        var rankNames = new[] { "Current rank" }.Concat(Enumerable.Range(1, log.Ranks).Select(r => $"Rank {r}")).ToArray();
+        ImGui.SetNextItemWidth(130);
+        ImGui.Combo("Show##huntRank", ref huntRankView, rankNames, rankNames.Length);
+        huntRankView = Math.Clamp(huntRankView, 0, rankNames.Length - 1);
+        var shown = huntRankView == 0 ? rank : huntRankView - 1;
+        if (shown != rank)
+            ImGui.TextDisabled(shown < rank ? "An earlier rank: all done." : "A later rank: kills are counted once you reach it; the hunter only works on your current rank.");
         if (!ImGui.BeginTable("##hunt", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.ScrollY)) return;
         ImGui.TableSetupColumn("Monster", ImGuiTableColumnFlags.WidthStretch, 2);
         ImGui.TableSetupColumn("Kills", ImGuiTableColumnFlags.WidthFixed, 60);
         ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 3);
         ImGui.TableSetupColumn("State", ImGuiTableColumnFlags.WidthStretch, 1.5f);
         ImGui.TableHeadersRow();
-        foreach (var e in log.Entries.Where(e => e.Rank == rank))
+        foreach (var e in log.Entries.Where(e => e.Rank == shown))
             foreach (var t in e.Targets)
             {
-                var kills = HuntingLogCatalog.Kills(log.NoteIndex, e.Index, t.Slot);
+                var kills = shown < rank ? t.Needed : shown > rank ? 0 : HuntingLogCatalog.Kills(log.NoteIndex, e.Index, t.Slot);
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(t.Name);
@@ -436,6 +446,7 @@ internal sealed class MainWindow : Window
                 ImGui.TableNextColumn();
                 var why = HuntingLogRunner.Huntable(t);
                 if (kills >= t.Needed) ImGui.TextColored(Good, "done");
+                else if (shown > rank) ImGui.TextDisabled("locked");
                 else if (hunter.Running && hunter.Target == t && hunter.Entry == e) ImGui.TextUnformatted("hunting");
                 else if (why is not null) ImGui.TextColored(Bad, why);
             }
