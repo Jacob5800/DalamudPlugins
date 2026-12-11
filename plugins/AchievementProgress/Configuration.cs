@@ -46,8 +46,20 @@ public sealed class Configuration : IPluginConfiguration
     public uint LeveBrowserPlace { get; set; }
     public bool LeveHideCompleted { get; set; }
 
+    /// <summary>Shows the Hunting Log tab and allows the hunter to run. Off by default.</summary>
+    public bool HuntingLogEnabled { get; set; }
+    /// <summary>0 = current class/job's log, 1 = Grand Company log.</summary>
+    public int HuntSource { get; set; }
+    /// <summary>0 = BossMod, 1 = RotationSolver.</summary>
+    public int HuntCombatMode { get; set; }
+    public string HuntBossModPreset { get; set; } = "VBM Default";
+    public bool HuntUseMount { get; set; } = true;
+
     public void Normalize()
     {
+        HuntSource = Math.Clamp(HuntSource, 0, 1);
+        HuntCombatMode = Math.Clamp(HuntCombatMode, 0, 1);
+        HuntBossModPreset ??= "VBM Default";
         LeveQueue ??= [];
         LeveQueue.RemoveAll(q => q is null);
         KeepAllowances = Math.Clamp(KeepAllowances, 0, 100);

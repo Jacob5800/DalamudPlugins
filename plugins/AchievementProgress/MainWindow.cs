@@ -49,6 +49,7 @@ internal sealed class MainWindow : Window
         if (ImGui.BeginTabItem("Almost done")) { DrawList(); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem("Categories")) { DrawCategories(); ImGui.EndTabItem(); }
         if (Config.LevefarmerEnabled && ImGui.BeginTabItem("Leves")) { DrawLeves(); ImGui.EndTabItem(); }
+        if (Config.HuntingLogEnabled && ImGui.BeginTabItem("Hunting Log")) { DrawHuntingLog(); ImGui.EndTabItem(); }
         if (ImGui.BeginTabItem("Settings")) { DrawSettings(); ImGui.EndTabItem(); }
         ImGui.EndTabBar();
     }
@@ -315,6 +316,15 @@ internal sealed class MainWindow : Window
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Lists every leve with what you have completed, and farms queued crafting and fisher leves. The farmer needs vnavmesh and TextAdvance.");
 
+        var hunt = Config.HuntingLogEnabled;
+        if (ImGui.Checkbox("Enable Hunting Log tab and hunter", ref hunt))
+        {
+            Config.HuntingLogEnabled = hunt;
+            if (!hunt) plugin.Hunter.Stop("Hunting log switched off.");
+            plugin.SaveSoon();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Shows your class or Grand Company hunting log and hunts its open entries. Needs vnavmesh, and BossMod or RotationSolver Reborn.");
+
         ImGui.Spacing();
         if (ImGui.Button("Forget saved counts for this character"))
         {
@@ -352,6 +362,84 @@ internal sealed class MainWindow : Window
 
     private IOrderedEnumerable<LeveInfo> Order<TKey>(IEnumerable<LeveInfo> rows, Func<LeveInfo, TKey> key) =>
         leveSortDescending ? rows.OrderByDescending(key) : rows.OrderBy(key);
+
+    private static readonly string[] HuntCombatNames = ["BossMod", "RotationSolver"];
+
+    private void DrawHuntingLog()
+    {
+        var hunter = plugin.Hunter;
+        ImGui.TextColored(hunter.HasVnavmesh ? Good : Bad, $"vnavmesh: {(hunter.HasVnavmesh ? "loaded" : "missing (required)")}");
+        ImGui.SameLine();
+        ImGui.TextColored(hunter.HasBossMod ? Good : Bad, $"BossMod: {(hunter.HasBossMod ? "loaded" : "missing")}");
+        ImGui.SameLine();
+        ImGui.TextColored(hunter.HasRotationSolver ? Good : Bad, $"RotationSolver: {(hunter.HasRotationSolver ? "loaded" : "missing")}");
+        ImGui.TextWrapped("The hunter teleports to each open entry's zone, walks to the area the log names, targets the monster and " +
+                          "lets the chosen combat plugin fight. Kills are read from the game's own hunting log. It stops when the " +
+                          "rank is done, on death, a duty pop, or when you press Stop. Entries inside dungeons are skipped.");
+
+        if (hunter.Running)
+        {
+            if (ImGui.Button("Stop")) hunter.Stop("Stopped.");
+        }
+        else
+        {
+            var blocker = hunter.StartBlocker(Config);
+            ImGui.BeginDisabled(blocker is not null);
+            if (ImGui.Button("Start")) hunter.Start(Config);
+            ImGui.EndDisabled();
+            if (blocker is not null) { ImGui.SameLine(); ImGui.TextColored(Bad, blocker); }
+        }
+        ImGui.TextWrapped(hunter.Status);
+
+        ImGui.BeginDisabled(hunter.Running);
+        var source = Config.HuntSource;
+        ImGui.SetNextItemWidth(180);
+        if (ImGui.Combo("Log", ref source, HuntingLogRunner.SourceNames, HuntingLogRunner.SourceNames.Length)) { Config.HuntSource = source; plugin.SaveSoon(); }
+        ImGui.SameLine();
+        var combat = Config.HuntCombatMode;
+        ImGui.SetNextItemWidth(140);
+        if (ImGui.Combo("Combat", ref combat, HuntCombatNames, HuntCombatNames.Length)) { Config.HuntCombatMode = combat; plugin.SaveSoon(); }
+        if (Config.HuntCombatMode == 0)
+        {
+            ImGui.SameLine();
+            var preset = Config.HuntBossModPreset;
+            ImGui.SetNextItemWidth(140);
+            if (ImGui.InputText("BossMod preset##hunt", ref preset, 64)) { Config.HuntBossModPreset = preset; plugin.SaveSoon(); }
+        }
+        ImGui.SameLine();
+        var mount = Config.HuntUseMount;
+        if (ImGui.Checkbox("Mount for long walks##hunt", ref mount)) { Config.HuntUseMount = mount; plugin.SaveSoon(); }
+        ImGui.EndDisabled();
+
+        if (hunter.SelectedLog(Config) is not { } log) return;
+        var rank = HuntingLogCatalog.CurrentRank(log.NoteIndex);
+        ImGui.Separator();
+        ImGui.TextUnformatted($"{log.Name} hunting log, rank {rank + 1}/{log.Ranks}");
+        if (!ImGui.BeginTable("##hunt", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.ScrollY)) return;
+        ImGui.TableSetupColumn("Monster", ImGuiTableColumnFlags.WidthStretch, 2);
+        ImGui.TableSetupColumn("Kills", ImGuiTableColumnFlags.WidthFixed, 60);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 3);
+        ImGui.TableSetupColumn("State", ImGuiTableColumnFlags.WidthStretch, 1.5f);
+        ImGui.TableHeadersRow();
+        foreach (var e in log.Entries.Where(e => e.Rank == rank))
+            foreach (var t in e.Targets)
+            {
+                var kills = HuntingLogCatalog.Kills(log.NoteIndex, e.Index, t.Slot);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(t.Name);
+                ImGui.TableNextColumn();
+                ImGui.TextColored(kills >= t.Needed ? Good : new Vector4(1, 1, 1, 1), $"{Math.Min(kills, t.Needed)}/{t.Needed}");
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(string.IsNullOrEmpty(t.LocationName) ? t.ZoneName : $"{t.LocationName}, {t.ZoneName}");
+                ImGui.TableNextColumn();
+                var why = HuntingLogRunner.Huntable(t);
+                if (kills >= t.Needed) ImGui.TextColored(Good, "done");
+                else if (hunter.Running && hunter.Target == t && hunter.Entry == e) ImGui.TextUnformatted("hunting");
+                else if (why is not null) ImGui.TextColored(Bad, why);
+            }
+        ImGui.EndTable();
+    }
 
     private void DrawLeves()
     {

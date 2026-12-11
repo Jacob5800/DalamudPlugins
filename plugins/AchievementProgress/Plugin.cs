@@ -38,6 +38,9 @@ public sealed class Plugin : IDalamudPlugin
     internal Levefarmer Levefarmer { get; }
     internal LeveCatalog Leves => leveCatalog.Value;
     private readonly Lazy<LeveCatalog> leveCatalog;
+    internal HuntingLogRunner Hunter { get; }
+    internal HuntingLogCatalog HuntLogs => huntCatalog.Value;
+    private readonly Lazy<HuntingLogCatalog> huntCatalog;
     internal ProgressRequestQueue Queue => queue;
     internal bool ScanPending => scanPending;
     internal bool LoggedIn => clientState.IsLoggedIn && playerState.ContentId != 0;
@@ -62,6 +65,8 @@ public sealed class Plugin : IDalamudPlugin
         game = new GameAchievements(interop, log);
         leveCatalog = new Lazy<LeveCatalog>(() => new LeveCatalog(data));
         Levefarmer = new Levefarmer(pluginInterface, data, objects, clientState, condition, chat, log, () => leveCatalog.Value);
+        huntCatalog = new Lazy<HuntingLogCatalog>(() => new HuntingLogCatalog(data));
+        Hunter = new HuntingLogRunner(pluginInterface, objects, clientState, condition, chat, log, () => huntCatalog.Value, () => leveCatalog.Value);
 
         mainWindow = new MainWindow(this);
         windowSystem.AddWindow(mainWindow);
@@ -86,6 +91,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Framework listener", () => { framework.Update -= OnUpdate; }),
             ("Logout listener", () => { clientState.Logout -= OnLogout; }),
             ("Levefarmer", () => { Levefarmer.Dispose(); }),
+            ("Hunting log", () => { Hunter.Dispose(); }),
             ("Progress hook", () => { game.Dispose(); }),
             ("Draw listener", () => { pluginInterface.UiBuilder.Draw -= windowSystem.Draw; }),
             ("Main UI listener", () => { pluginInterface.UiBuilder.OpenMainUi -= ToggleWindow; }),
@@ -160,6 +166,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnLogout(int type, int code)
     {
         Levefarmer.Stop("Stopped at logout.");
+        Hunter.Stop("Stopped at logout.");
         queue.Clear();
         scanPending = false;
         activeCharacter = 0;
@@ -180,6 +187,8 @@ public sealed class Plugin : IDalamudPlugin
             }
 
             Levefarmer.Update(Config);
+            if (Levefarmer.Running && Hunter.Running) Hunter.Stop("Stopped: the Levefarmer is running.");
+            Hunter.Update(Config);
             foreach (var reply in game.DrainReplies()) Record(reply, now);
 
             if (scanPending && ((game.CompletedLoaded && game.NearLoaded) || now - scanRequestedAt > ListWait))
