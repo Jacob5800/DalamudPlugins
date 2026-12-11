@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Achievement Progress 0.1.0.12 published. Route recovery, nearby target switching, position capture and stall history. Feed and downloaded ZIP verified. In-game verification pending. Camp approach overrides await verified entrance positions.
 - Achievement Progress 0.1.0.11 published. Nearby Hunting Log target grouping. Feed and downloaded ZIP verified. In-game verification pending.
 - Achievement Progress 0.1.0.10 published. Sandgate Javelinier route and rate-limited Hunting Log diagnostics. Feed and downloaded ZIP verified. In-game verification pending.
 - Achievement Progress 0.1.0.9 published. Oakwood flight detection and ferry directions on travel timeout. Feed and downloaded ZIP verified. In-game travel verification pending.
