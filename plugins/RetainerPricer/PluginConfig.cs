@@ -36,6 +36,7 @@ public sealed class PluginConfig : IPluginConfiguration
     public bool? AllowListingPriceIncreases { get; set; }
     public bool ShowSniper { get; set; }
     public bool ShowDebugStatus { get; set; } = true;
+    public SalesPeriodPreference SalesRange { get; set; } = new();
     public string LastOpenTab { get; set; } = "";
     public bool SetupWizardDone { get; set; }
     // The setup is offered once to everyone, existing users included, so they can see the settings.

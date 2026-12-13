@@ -134,6 +134,15 @@ public sealed record StaleListing(ulong RetainerId, string RetainerName, uint It
 public sealed record RetainerListingCacheEntry(uint ItemId, bool IsHq, uint Quantity, uint Price);
 
 // A listing that disappeared between two visits while the retainer's gil rose by at least its after-tax value.
+public sealed class SalesPeriodPreference
+{
+    public int Period { get; set; } = 1;
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+
+    internal int Selected(int optionCount) => Period >= 0 && Period < optionCount ? Period : 1;
+}
+
 internal static class SalesFilters
 {
     internal static void ValidateOwner(List<string> owners, ref string character, ref string retainer)

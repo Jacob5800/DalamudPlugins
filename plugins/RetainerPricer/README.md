@@ -116,6 +116,10 @@ New listings with materia require a Proceed or Skip decision before plugin prici
 
 Enable **Show home prices in item tooltips** in Settings to append prices inside the native item tooltip. It shows home-world NQ/HQ asking prices and latest purchases with separate ages, plus Universalis cached four-day daily sale velocity. Tooltip data comes from batched aggregate requests (up to 50 items), is cached for 90 minutes, and is prefetched from loaded inventory, saddlebag and retainer inventory before hovering. Unavailable values show a dash.
 
+### Sales period
+
+Sales remembers your selected period and custom dates across character switches and plugin restarts.
+
 ### Submarine parts in Sales
 
 With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.

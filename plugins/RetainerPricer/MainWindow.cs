@@ -2343,14 +2343,12 @@ internal sealed class MainWindow : Window
 
     internal string ItemName(uint id) => itemChoices.FirstOrDefault(item => item.ItemId == id)?.Name ?? $"Item #{id}";
 
-    private int salesPeriod = 1;
     private string salesRetainer = string.Empty; // empty = all retainers
     // Last login, or when the plugin loaded if you were already logged in.
     public DateTimeOffset SessionStartedAt { get; set; } = DateTimeOffset.Now;
     private string salesFilter = string.Empty;
     private string dashboardFilter = string.Empty;
     private static readonly string[] SalesPeriods = ["Today", "Last 7 days", "Last 30 days", "All time", "This session", "Custom range"];
-    private string salesRangeFrom = "", salesRangeTo = "";
 
     // A header row whose cells can carry a tooltip, for the columns that need an explanation.
     private static void HeaderRowWithTips(string[] names, string?[] tips)
@@ -2588,7 +2586,13 @@ internal sealed class MainWindow : Window
         var all = controller.SalesHistory;
         if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. Each retainer's first visit only records its listings and gil; sales show up from the next visit once something has sold."); return; }
         ImGui.SetNextItemWidth(160);
-        ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length);
+        var range = config.SalesRange ??= new();
+        var salesPeriod = range.Selected(SalesPeriods.Length);
+        if (ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length))
+        {
+            range.Period = salesPeriod;
+            save();
+        }
         // Only offered once retainers of more than one character are known.
         var characters = all.Select(OwnerOf).Distinct().Order().ToList();
         SalesFilters.ValidateOwner(characters, ref salesCharacter, ref salesRetainer);
@@ -2620,10 +2624,16 @@ internal sealed class MainWindow : Window
         if (salesPeriod == 5)
         {
             ImGui.SetNextItemWidth(110);
-            ImGui.InputTextWithHint("##salesFrom", "From yyyy-mm-dd", ref salesRangeFrom, 10);
+            var salesRangeFrom = range.From ?? "";
+            if (ImGui.InputTextWithHint("##salesFrom", "From yyyy-mm-dd", ref salesRangeFrom, 11))
+                range.From = salesRangeFrom;
+            if (ImGui.IsItemDeactivatedAfterEdit()) save();
             ImGui.SameLine();
             ImGui.SetNextItemWidth(110);
-            ImGui.InputTextWithHint("##salesTo", "To yyyy-mm-dd", ref salesRangeTo, 10);
+            var salesRangeTo = range.To ?? "";
+            if (ImGui.InputTextWithHint("##salesTo", "To yyyy-mm-dd", ref salesRangeTo, 11))
+                range.To = salesRangeTo;
+            if (ImGui.IsItemDeactivatedAfterEdit()) save();
             ImGui.SameLine();
             ImGui.TextDisabled("Both days are included. Leave one empty for no limit.");
             if (DateTime.TryParse(salesRangeFrom, out var fromDay)) customFrom = new DateTimeOffset(fromDay.Date, TimeZoneInfo.Local.GetUtcOffset(fromDay.Date));
@@ -2918,6 +2928,7 @@ internal sealed class MainWindow : Window
     {
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
+        ImGui.TextWrapped("Sales remembers your selected period and custom dates across character switches and plugin restarts.");
         ImGui.TextWrapped("With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");

@@ -34,6 +34,14 @@ filterOwner = "Alice";
 filterRetainer = "Retainer";
 SalesFilters.ValidateOwner(["Alice", "Bob"], ref filterOwner, ref filterRetainer);
 Assert(filterOwner == "Alice" && filterRetainer == "Retainer", "valid sales filters remain selected");
+Assert(new SalesPeriodPreference().Selected(6) == 1, "initial Sales period is seven days");
+foreach (var index in Enumerable.Range(0, 6))
+{
+    var periodChoice = new SalesPeriodPreference { Period = index, From = "2026-12-01", To = "2026-12-12" };
+    var loadedChoice = System.Text.Json.JsonSerializer.Deserialize<SalesPeriodPreference>(System.Text.Json.JsonSerializer.Serialize(periodChoice))!;
+    Assert(loadedChoice.Selected(6) == index && loadedChoice.From == periodChoice.From && loadedChoice.To == periodChoice.To, "Sales period and custom dates survive reload");
+}
+Assert(new SalesPeriodPreference { Period = 99 }.Selected(6) == 1, "unknown Sales period falls back safely");
 var shutdown = new ShutdownSequence();
 var cleanupOrder = new List<string>();
 var failure = new InvalidOperationException("simulated cancellation failure");
