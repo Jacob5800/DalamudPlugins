@@ -29,7 +29,8 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         return addon != null && addon->IsVisible && addon->IsReady;
     }
 
-    private bool owned;
+    private volatile bool owned;
+    public bool RemoteOpen => owned;
     private long closeDeadline;
     private bool sentResults, sentSearch, sentHide;
     private long fallbackAt;

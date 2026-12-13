@@ -69,7 +69,10 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
-## 0.5.4.105
+## 0.5.4.106
+
+- Search the Dalamud log for [BoardPurchase] to compare /rpm purchases with other market board purchases. Entries include item ID, quantity, quality, unit price, tax and response timing.
+- If no unique confirmation arrives within 15 seconds, the log reports an unknown outcome. No purchase is retried.
 
 - Use /rpm close to dismiss search results and the market board, including a window stuck before updating. Use /retainerpricer board-close if /rpm is taken.
 - Closing the remote board also cleans up leftover search results.

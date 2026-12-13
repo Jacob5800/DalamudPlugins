@@ -2,6 +2,22 @@ using System.Text.Json;
 using RetainerPricer;
 
 var checks = 0;
+{
+    var trace = new PurchaseTrace();
+    var lines = new List<string>();
+    Check(trace.Request(42, 2, true, 0).Contains("source=rpm"), "remote request");
+    Check(trace.Response(42, 1, 200).Contains("unmatched"), "wrong quantity");
+    Check(trace.Response(42, 2, 300).Contains("elapsedMs=300"), "matching response");
+    Check(trace.Request(45, 1, false, 500).Contains("source=other"), "non-rpm request");
+    trace.Expire(15499, lines.Add);
+    Check(lines.Count == 0, "no early timeout");
+    trace.Expire(15500, lines.Add);
+    trace.Expire(16000, lines.Add);
+    Check(lines.Count == 1 && lines[0].Contains("outcome unknown"), "one timeout");
+    trace.Request(46, 1, false, 17000);
+    trace.Request(46, 1, true, 17100);
+    Check(trace.Response(46, 1, 17200).Contains("ambiguous"), "duplicate requests");
+}
 void Check(bool ok, string name) { if (!ok) throw new Exception(name); checks++; }
 void Reject(Action action, string name) { try { action(); } catch (InvalidOperationException) { checks++; return; } throw new Exception(name); }
 {
