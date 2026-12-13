@@ -1,4 +1,3 @@
-## 0.5.4.110
+## 0.5.4.111
 
-- Buying now works on the remote market board (/rpm): pressing Yes in the purchase confirmation buys the item.
-- `/rpm buytest` no longer has a 10 gil limit; it buys the cheapest listing without a confirmation.
+- Fixed remote market board buying (/rpm): pressing Yes now buys the listing you selected instead of failing with "Unable to complete market transaction".

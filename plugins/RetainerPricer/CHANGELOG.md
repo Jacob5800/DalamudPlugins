@@ -1,3 +1,7 @@
+## 0.5.4.111
+
+- Fixed remote market board buying (/rpm): pressing Yes now buys the listing you selected instead of failing with "Unable to complete market transaction".
+
 ## 0.5.4.110
 
 - Buying now works on the remote market board (/rpm): pressing Yes in the purchase confirmation buys the item.

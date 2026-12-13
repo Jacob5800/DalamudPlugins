@@ -84,10 +84,27 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     {
         var info = InfoModule.Instance();
         var proxy = info == null ? null : (InfoProxyItemSearch*)info->GetInfoProxyById(InfoProxyId.ItemSearch);
-        if (proxy == null || !proxy->LastPurchasedMarketboardItem.Present)
+        var agent = AgentItemSearch.Instance();
+        // The game does not stage the clicked row on a remote board; take it from the agent's selected result.
+        var index = agent == null ? uint.MaxValue : agent->ResultSelectedIndex;
+        if (proxy == null || agent == null || index >= Math.Min(proxy->ListingCount, 100u))
         {
-            diagnostic?.Warning("[BoardPurchase] Remote buy skipped: no staged listing.");
-            chat.Print("Remote buy: no listing was staged. Use /rpm close and retry.");
+            diagnostic?.Warning("[BoardPurchase] Remote buy skipped: selected index {Index} out of range.", index);
+            chat.Print("Remote buy: could not find the selected listing. Nothing was bought.");
+            return;
+        }
+        ref var row = ref proxy->Listings[(int)index];
+        var searched = agent->ResultItemId % 1000000;
+        if (row.ListingId == 0 || row.ItemId % 1000000 != searched)
+        {
+            diagnostic?.Warning("[BoardPurchase] Remote buy skipped: row item {Row} != searched {Searched} (index {Index}).",
+                row.ItemId, searched, index);
+            chat.Print("Remote buy: the selected listing did not match the item. Nothing was bought.");
+            return;
+        }
+        if (!proxy->SetLastPurchasedItem((MarketBoardListing*)Unsafe.AsPointer(ref row)))
+        {
+            chat.Print("Remote buy: the game rejected the listing. Nothing was bought.");
             return;
         }
         ref var staged = ref proxy->LastPurchasedMarketboardItem;
