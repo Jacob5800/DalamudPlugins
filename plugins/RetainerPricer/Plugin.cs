@@ -63,6 +63,8 @@ public sealed class Plugin : IDalamudPlugin
     private volatile bool disposed;
     private readonly ShutdownSequence shutdown = new();
     private readonly bool rpAliasRegistered;
+    private readonly bool rpmRegistered;
+    private readonly BoardProbe boardProbe;
 
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
         IGameGui gameGui, IDataManager data, IPlayerState player, IClientState clientState,
@@ -239,12 +241,26 @@ public sealed class Plugin : IDalamudPlugin
         chat.ChatMessage += OnChatMessage;
         this.clientState = clientState;
         clientState.Login += OnLogin;
-        commands.AddHandler("/retainerpricer", new CommandInfo((_, _) => Toggle())
+        boardProbe = new BoardProbe(gameGui, marketBoard, chat, clientState, objects, condition,
+            () => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
+                desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || submarines.IsRunning ||
+                multiCharacters.IsRunning || expertDelivery.IsActive);
+        commands.AddHandler("/retainerpricer", new CommandInfo((command, args) =>
+        {
+            if (args.Trim() == "board-test")
+                _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Start(); });
+            else Toggle();
+        })
         { HelpMessage = "Open Retainer Pricer: automatically price new listings and review existing listing updates." });
         commands.AddHandler("/retainer", new CommandInfo((_, _) => Toggle())
         { HelpMessage = "Open Retainer Pricer." });
         rpAliasRegistered = commands.AddHandler("/rp", new CommandInfo((_, _) => Toggle())
         { HelpMessage = "Open Retainer Pricer." });
+        rpmRegistered = commands.AddHandler("/rpm", new CommandInfo((command, args) =>
+        {
+            _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Start(); });
+        }) { HelpMessage = "Experimental remote market board. Manually search for an item. May be unavailable." });
+        if (!rpmRegistered) log.Warning("/rpm is in use. Use /retainerpricer board-test.");
         if (!rpAliasRegistered) log.Warning("The /rp command is already registered by another plugin. Use /retainerpricer or /retainer.");
     }
 
@@ -288,6 +304,7 @@ public sealed class Plugin : IDalamudPlugin
         if (disposed) return;
         try
         {
+            boardProbe.Tick();
             if (saveRetryAt is { } retryAt && DateTimeOffset.UtcNow >= retryAt) Save();
             // A multi-character run spans logins and loading screens, so Shift stops it anywhere.
             if (multiCharacters.IsRunning && config.ShiftStopsAutomation &&
@@ -763,7 +780,7 @@ public sealed class Plugin : IDalamudPlugin
         disposed = true;
         if (saveRetryAt is not null) Save();
         var failures = shutdown.Run(
-            ("Framework update", () => framework.Update -= Update),
+            ("Board test", () => boardProbe.Stop()), ("Framework update", () => framework.Update -= Update),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("Login listener", () => clientState.Login -= OnLogin),
             ("Sale history", () => marketBoard.HistoryReceived -= OnSaleHistory),
@@ -781,6 +798,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Inventory menus", inventoryMenus.Dispose),
             ("Main command", () => commands.RemoveHandler("/retainerpricer")),
             ("Retainer command", () => commands.RemoveHandler("/retainer")),
+            ("RPM command", () => { if (rpmRegistered) commands.RemoveHandler("/rpm"); }),
             ("RP command", () => { if (rpAliasRegistered) commands.RemoveHandler("/rp"); }),
             ("Server bar", () => { serverInfoBarEntry.OnClick = null; serverInfoBarEntry.Remove(); }),
             ("Multi-character run", () => multiCharacters.Stop()),

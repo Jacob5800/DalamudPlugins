@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../BoardEvidence.cs" />
     <Compile Include="../ShutdownSequence.cs" Link="ShutdownSequence.cs" />
     <Compile Include="../PricingModels.cs" Link="PricingModels.cs" />
     <Compile Include="../PriceCalculator.cs" Link="PriceCalculator.cs" />

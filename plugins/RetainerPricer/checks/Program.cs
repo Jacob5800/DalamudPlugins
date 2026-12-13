@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 using RetainerPricer;
 
 var checks = 0;
+Assert(BoardEvidence.Matches(1, 2, 2, 500), "Fresh board response");
+Assert(!BoardEvidence.Matches(1, 1, 1, 500) && !BoardEvidence.Matches(1, 2, 3, 500)
+    && !BoardEvidence.Matches(1, 2, 2, 60000) && !BoardEvidence.Matches(1, 0, 0, 500), "Reject stale or unrelated board response");
 var stockSample = new RetainerListingCache
 {
     StoredParts = new() { [42] = 3 },

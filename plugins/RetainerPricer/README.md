@@ -67,6 +67,13 @@ Pricing rules include Match lowest, Undercut by 1 gil, Custom gil amount (1–10
 
 Inventory Add options are filtered per action: market options require a tradable, searchable, unbound, non-collectible item; vendor options require an NPC sell value. Exceptions can protect either category. Batch, repricing, and sale-whitelist additions also respect existing Exceptions and saved gear sets; Don't vendor takes priority over the sale whitelist. Saved entries always retain their Remove option even if the current stack is ineligible.
 
+Experimental remote board command
+
+## 0.5.4.104
+
+- Try /rpm while idle to request the native market board and search manually. If the command is taken, use /retainerpricer board-test. This experimental feature may be unstable.
+- Chat reports whether fresh listings arrive for a different item within 60 seconds. Pricing defaults are unchanged.
+
 Open the plugin with /retainerpricer, /retainer, or /rp. If another plugin already owns /rp, the original commands remain available.
 
 Start listing items and Start batch selling only save the active retainer's full listing snapshot after each confirmed listing, reusing the existing confirmation read without additional market requests. The Listings dashboard uses this saved stock. Other retainers still require their own snapshot refresh.

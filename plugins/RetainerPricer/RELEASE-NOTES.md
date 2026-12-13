@@ -1,4 +1,4 @@
-## 0.5.4.103
+## 0.5.4.104
 
-- Choose All characters, Current character or a named character separately for each list. Existing lists remain shared by default.
-- Copy missing entries, override shared rules or keep an independent list. Automation follows the logged-in character even while you edit another character.
+- Try /rpm while idle to request the native market board and search manually. If the command is taken, use /retainerpricer board-test. This experimental feature may be unstable.
+- Chat reports whether fresh listings arrive for a different item within 60 seconds. Pricing defaults are unchanged.
