@@ -1582,6 +1582,28 @@ internal sealed class PricingController : IDisposable
         foreach (var listing in listings) staleDismissedThisSession.Add($"{listing.RetainerId}|{listing.Key}");
     }
 
+    private Dictionary<uint, long>? ReadPartCounts(bool storage)
+    {
+        var items = bridge.ReadCarriedInventory(marketableItemIds, new HashSet<uint>(), out _, out _, out var error,
+            includeUnmarketable: true, includeBound: true, retainerPartsOnly: storage);
+        if (error.Length != 0) return null;
+        return items.Where(item => storage || bridge.IsSubmarinePartItem(item.ItemId))
+            .GroupBy(item => item.ItemId).ToDictionary(group => group.Key, group => group.Sum(item => (long)item.Quantity));
+    }
+
+    internal bool IsPart(uint id) => bridge.IsSubmarinePartItem(id);
+
+    internal (Dictionary<uint, long>? Bags, List<RetainerListingCache> Snapshots, int RosterSize) ReadStrifeStock()
+    {
+        var bags = ReadPartCounts(false);
+        if (!bridge.TryGetOwnRetainers(out var roster)) return (bags, [], 0);
+        var snapshots = new List<RetainerListingCache>();
+        foreach (var retainer in roster)
+            if (config.UniversalisRetainerListings.TryGetValue(retainer.RetainerId, out var snapshot))
+                snapshots.Add(snapshot);
+        return (bags, snapshots, roster.Count);
+    }
+
     private void RefreshRetainerListingCache(RetainerIdentity retainer, MarketSession session,
         IReadOnlyList<SellItem> listings)
     {
@@ -1613,6 +1635,9 @@ internal sealed class PricingController : IDisposable
             RefreshedAt = DateTimeOffset.UtcNow,
             VentureId = ventureId,
             VentureCompletesAt = ventureCompletesAt,
+            StoredParts = config.StrifeMatchPricing && bridge.TryGetSession(out var open, out _) &&
+                open.RetainerId == retainer.RetainerId && open.ContentId == session.ContentId
+                ? ReadPartCounts(true) : null,
             Listings = current,
             ListedSince = BuildListedSince(previous, current),
             // Keep the old baseline while gone listings wait for their gil, so the later rise is measured from it.

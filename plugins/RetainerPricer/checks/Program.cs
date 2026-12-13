@@ -5,6 +5,16 @@ using System.Text.Json.Nodes;
 using RetainerPricer;
 
 var checks = 0;
+var stockSample = new RetainerListingCache
+{
+    StoredParts = new() { [42] = 3 },
+    Listings = [new(42, false, 2, 100), new(42, true, 1, 200), new(43, false, 7, 100)],
+    PendingSold = [new(42, false, 5, 100)]
+};
+var stock = PartStock.Count(42, new() { [42] = 4 }, [stockSample, new() { StoredParts = new() { [42] = 2 } }]);
+Assert(stock == new PartStock(4, 5, 3) && stock.Total == 12, "part stock sums bags, storage and active listings only");
+Assert(PartStock.Count(42, null, [new() { Listings = stockSample.Listings }]).Total == 3, "missing bags and storage keep known listings");
+Assert(PartStock.Count(44, new(), [stockSample]).Total == 0, "out-of-stock parts have zero units");
 var shutdown = new ShutdownSequence();
 var cleanupOrder = new List<string>();
 var failure = new InvalidOperationException("simulated cancellation failure");

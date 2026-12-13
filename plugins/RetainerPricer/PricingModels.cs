@@ -62,6 +62,23 @@ public sealed record MarketListing(
 
 public sealed record MarketSale(bool IsHq, uint PricePerUnit, uint WorldId, string? WorldName, DateTimeOffset SoldAt);
 
+internal sealed record PartStock(long Bags, long Storage, long Listed)
+{
+    internal long Total => Bags + Storage + Listed;
+
+    internal static PartStock Count(uint itemId, Dictionary<uint, long>? bags, IReadOnlyList<RetainerListingCache> retainers)
+    {
+        long stored = 0, listed = 0;
+        foreach (var retainer in retainers)
+        {
+            if (retainer.StoredParts?.TryGetValue(itemId, out var units) == true) stored += units;
+            foreach (var listing in retainer.Listings)
+                if (listing.ItemId == itemId) listed += listing.Quantity;
+        }
+        return new(bags != null && bags.TryGetValue(itemId, out var carried) ? carried : 0, stored, listed);
+    }
+}
+
 public sealed class RetainerListingCache
 {
     public uint WorldId { get; set; }
@@ -70,6 +87,8 @@ public sealed class RetainerListingCache
     public DateTimeOffset RefreshedAt { get; set; }
     public ushort? VentureId { get; set; }
     public DateTimeOffset? VentureCompletesAt { get; set; }
+    // Null means the storage pages were unavailable at the listing snapshot.
+    public Dictionary<uint, long>? StoredParts { get; set; }
     public List<RetainerListingCacheEntry> Listings { get; set; } = [];
     // Retainer gil when the listings were read; used to tell sales apart from listings you took down.
     public uint? Gil { get; set; }

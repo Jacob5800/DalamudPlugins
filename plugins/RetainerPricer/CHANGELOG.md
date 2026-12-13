@@ -1,3 +1,7 @@
+## 0.5.4.98
+
+- With Strife enabled, expand Items left in Sales to see submarine parts in your bags, retainer storage and market listings for the current character. Refresh at a summoning bell to update retainer counts.
+
 ## 0.5.4.97
 
 - Sales tab: with retainers on more than one character, a Character filter and a Per character table split sales by character. Each retainer is linked to its character when that character is logged in.

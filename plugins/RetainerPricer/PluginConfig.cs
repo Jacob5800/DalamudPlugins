@@ -269,6 +269,7 @@ public sealed class PluginConfig : IPluginConfiguration
                 RefreshedAt = pair.Value.RefreshedAt,
                 VentureId = pair.Value.VentureId,
                 VentureCompletesAt = pair.Value.VentureCompletesAt,
+                StoredParts = pair.Value.StoredParts,
                 Listings = (pair.Value.Listings ?? []).Where(item => item.ItemId != 0 && item.Quantity != 0).ToList(),
                 Gil = pair.Value.Gil
             });

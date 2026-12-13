@@ -116,6 +116,10 @@ New listings with materia require a Proceed or Skip decision before plugin prici
 
 Enable **Show home prices in item tooltips** in Settings to append prices inside the native item tooltip. It shows home-world NQ/HQ asking prices and latest purchases with separate ages, plus Universalis cached four-day daily sale velocity. Tooltip data comes from batched aggregate requests (up to 50 items), is cached for 90 minutes, and is prefetched from loaded inventory, saddlebag and retainer inventory before hovering. Unavailable values show a dash.
 
+### Submarine parts in Sales
+
+With Strife enabled, expand Items left in Sales to see submarine parts in your bags, retainer storage and market listings for the current character. Refresh at a summoning bell to update retainer counts.
+
 ### Marketboard ROI
 
 Enable **Show ROI beside marketboard search results** in Settings. A column beside the result window follows visible offers and estimates resale at the cheapest matching HQ/NQ home-world listing minus 1 gil, using Sniper purchase fee and resale tax assumptions. Prices are cached for five minutes. Missing home prices show a dash; melds are not matched.
