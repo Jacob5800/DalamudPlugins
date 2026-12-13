@@ -35,7 +35,7 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
         { Status = "Unload AutoRetainer before starting Retainer Pricer automation."; return; }
         if ((collectEnabled || assignEnabled) && !config.RunVentures)
         { Status = "Enable Run ventures in Ventures before starting the full sequence."; return; }
-        if (listEnabled && !allowEmptyExceptions && config.ExcludedItemIds.Count == 0 && !config.DontShowEmptyExceptionsWarningAgain)
+        if (listEnabled && !allowEmptyExceptions && config.Active(RuleList.Exceptions).Items.Count == 0 && !config.DontShowEmptyExceptionsWarningAgain)
         { Status = "Review the empty Exceptions warning with Start listing items before running automation."; return; }
         if (!bridge.IsRetainerPickerVisible || bridge.IsRetainerMenuVisible || bridge.IsRetainerSellListVisible ||
             bridge.IsRetainerDialogueVisible || bridge.IsSellWindowVisible || bridge.IsComparisonVisible ||

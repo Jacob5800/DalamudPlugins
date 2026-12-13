@@ -36,7 +36,7 @@ internal sealed unsafe class ArmouryGearsetMarkers(IGameGui gui, NativeMarketBri
             bool saved = config.MarkArmouryGearsetItems && ids != null && ids.Contains(raw);
             bool marketable = config.MarkMarketableArmouryItems && marketableIds.Contains(item->GetBaseItemId())
                 && item->GetSpiritbondOrCollectability() == 0 && !item->IsCollectable();
-            bool desynthesis = config.MarkDesynthesisItems && config.DesynthesisItemIds.Contains(item->GetBaseItemId());
+            bool desynthesis = config.MarkDesynthesisItems && config.Active(RuleList.Desynthesis).Items.Contains(item->GetBaseItemId());
             if (!saved && !marketable && !desynthesis) continue;
             var node = component->OwnerNode;
             var pos = new Vector2(node->ScreenX, node->ScreenY);

@@ -4,6 +4,46 @@ using RetainerPricer;
 var checks = 0;
 void Check(bool ok, string name) { if (!ok) throw new Exception(name); checks++; }
 void Reject(Action action, string name) { try { action(); } catch (InvalidOperationException) { checks++; return; } throw new Exception(name); }
+{
+    ulong login = 1;
+    var rules = new PluginConfig { LoggedIn = () => login, ExcludedItemIds = [100], DesynthesisItemIds = [200] };
+    Check(Enum.GetValues<RuleList>().All(k => rules.EditorId(k) == 0), "all lists default to shared");
+    rules.ListEditors[RuleList.Desynthesis] = PluginConfig.FollowLogin;
+    rules.Edit(RuleList.Desynthesis).Items.Add(201);
+    rules.Edit(RuleList.Exceptions).Items.Add(101);
+    rules.Normalize();
+    Check(rules.DesynthesisItemIds.SequenceEqual([200u]) && rules.Active(RuleList.Desynthesis).Items.Contains(201), "shared data stays separate");
+    login = 2;
+    Check(rules.Active(RuleList.Exceptions).Items.Contains(101) && !rules.Active(RuleList.Desynthesis).Items.Contains(201), "mixed scopes follow login");
+    rules.ListEditors[RuleList.Desynthesis] = 1;
+    rules.Edit(RuleList.Desynthesis).Items.Remove(200);
+    rules.CommitLists();
+    Check(rules.Active(RuleList.Desynthesis).Items.SequenceEqual([200u]), "editing offline owner cannot redirect automation");
+    rules.Shortcut(RuleList.Desynthesis).Items.Add(202);
+    rules.CommitLists();
+    Check(rules.Edit(RuleList.Desynthesis).Items.SequenceEqual([201u]), "right click uses logged-in owner");
+    rules.ListEditors[RuleList.Batch] = 1;
+    rules.Edit(RuleList.Batch).Amounts[9] = 5;
+    rules.Edit(RuleList.Batch).Maximums[9] = 20;
+    rules.ListEditors[RuleList.Prices] = 1;
+    rules.Edit(RuleList.Prices).Prices[9] = 2;
+    rules.CommitLists();
+    var restoredRules = JsonSerializer.Deserialize<PluginConfig>(JsonSerializer.Serialize(rules))!;
+    restoredRules.LoggedIn = () => 1;
+    Check(restoredRules.Active(RuleList.Batch).Maximums[9] == 20 && restoredRules.PriceScopeFor(9) == 2, "batch and price overrides reload");
+    Check(restoredRules.Active(RuleList.Desynthesis).Items.SequenceEqual([201u]), "hidden shared entry survives reload");
+    Check(!SettingsBackup.Export(rules)["Settings"]!.AsObject().ContainsKey("CharacterLists"), "personal lists stay out of portable backups");
+    SettingsProfiles.Initialize(rules);
+    SettingsProfiles.Create(rules, "Separate");
+    rules.EnsureChanges(RuleList.Exceptions, 2).Independent = true;
+    rules.CommitLists();
+    Check(rules.Active(RuleList.Exceptions).Items.Count == 0, "independent list ignores shared items");
+    rules.EnsureChanges(RuleList.Exceptions, 2).CopyMissing(rules.Shared(RuleList.Exceptions).Read(), rules.ForOwner(RuleList.Exceptions, 1).Read());
+    rules.CommitLists();
+    Check(rules.Active(RuleList.Exceptions).Items.Count == 2, "copy missing entries");
+    SettingsProfiles.Switch(rules, "Default");
+    Check(rules.Changes(RuleList.Exceptions, 2) == null && rules.Active(RuleList.Desynthesis).Items.Contains(202), "local overrides follow profile without leaking");
+}
 var c = new PluginConfig { AutoRunFullSequence = true, ExcludedItemIds = [42], BatchSaleQuantities = new() { [42] = 3 } };
 c.UniversalisPendingItemIds.Add(99);
 Check(SettingsProfiles.Initialize(c) && c.ActiveSettingsProfile == "Default", "existing setup becomes Default");
@@ -442,6 +482,10 @@ Console.WriteLine($"PASS: {checks} profile/persistence/Shift/listing checks");
 
 sealed class FakeHost : RetainerPricer.IMultiCharacterHost
 {
+    public bool SubmarinesRunning => false;
+    public string SubmarineStatus => "";
+    public string? StartSubmarines() => null;
+    public void StopSubmarines(string reason) { }
     public ulong ContentId { get; set; }
     public ulong? LoginAs;
     public ulong NoBell;

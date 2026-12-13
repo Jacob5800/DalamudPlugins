@@ -116,6 +116,16 @@ New listings with materia require a Proceed or Skip decision before plugin prici
 
 Enable **Show home prices in item tooltips** in Settings to append prices inside the native item tooltip. It shows home-world NQ/HQ asking prices and latest purchases with separate ages, plus Universalis cached four-day daily sale velocity. Tooltip data comes from batched aggregate requests (up to 50 items), is cached for 90 minutes, and is prefetched from loaded inventory, saddlebag and retainer inventory before hovering. Unavailable values show a dash.
 
+### Character lists
+
+Every list starts on **All characters**. Existing entries stay shared. Select **Current character** to follow login, or a name to edit a saved character. Each list remembers its own selection. Automation always uses the logged-in character.
+
+- Add and remove entries in a character view to override the shared list. **Independent list** ignores all shared entries for that list, including any protections. **Revert to shared list** removes the overrides.
+- **Copy missing entries** adds entries without overwriting existing rules or restoring hidden items. Open **Entry sources and overrides** to reset one override or promote an entry to the shared list.
+- Inventory shortcuts marked **this character** apply to the logged-in character. Other shortcuts edit shared lists.
+- Vendor-only items use both **Don't market** and the **Retainer sale whitelist**. Set their scopes separately.
+- Character overrides are saved locally with the active settings profile. Portable settings backups contain shared lists only.
+
 ### Sales period
 
 Sales remembers your selected period and custom dates across character switches and plugin restarts.

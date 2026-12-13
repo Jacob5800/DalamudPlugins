@@ -45,39 +45,44 @@ internal sealed class InventoryListMenu : IDisposable
         var vendorable = capabilities.Vendorable && !item.IsCollectable;
         var protectionsAvailable = ItemProtection.TryGetExcludedItemIds(bridge, config, out var protectedIds, out _, out _);
         var eligibleForSale = protectionsAvailable && !protectedIds.Contains(id);
-        AddList(args, id, "desynthesis list", config.DesynthesisItemIds, DesynthesizableItemIds.Contains(id) && !item.IsCollectable);
-        AddList(args, id, "exceptions", config.ExcludedItemIds, marketable || vendorable);
-        AddList(args, id, "don't market", config.DontMarketItemIds, capabilities.Marketable);
-        AddList(args, id, "don't reprice", config.NoRepriceItemIds, marketable && eligibleForSale);
-        var removeBatch = config.BatchSaleQuantities.ContainsKey(id);
+        AddList(args, id, "desynthesis list", RuleList.Desynthesis, DesynthesizableItemIds.Contains(id) && !item.IsCollectable);
+        AddList(args, id, "exceptions", RuleList.Exceptions, marketable || vendorable);
+        AddList(args, id, "don't market", RuleList.DontMarket, capabilities.Marketable);
+        AddList(args, id, "don't reprice", RuleList.NoReprice, marketable && eligibleForSale);
+        var batchOwner = config.LoggedIn();
+        var removeBatch = config.Shortcut(RuleList.Batch).Amounts.ContainsKey(id);
         if (removeBatch || (marketable && eligibleForSale)) args.AddMenuItem(new MenuItem
         {
-            Name = ColoredName(removeBatch, "batch selling"),
+            Name = ColoredName(removeBatch, "batch selling", config.PersonalShortcut(RuleList.Batch)),
             OnClicked = _ =>
             {
+                if (batchOwner == 0 || batchOwner != config.LoggedIn()) return;
                 if (removeBatch)
                 {
-                    config.BatchSaleQuantities.Remove(id);
-                    config.BatchSaleMaxQuantities.Remove(id);
+                    config.Shortcut(RuleList.Batch).Amounts.Remove(id);
+                    config.Shortcut(RuleList.Batch).Maximums.Remove(id);
                 }
-                else config.BatchSaleQuantities.TryAdd(id, 10);
+                else config.Shortcut(RuleList.Batch).Amounts.TryAdd(id, 10);
                 save();
             }
         });
-        AddList(args, id, "retainer sale whitelist", config.RetainerSaleWhitelistItemIds,
-            vendorable && eligibleForSale && !config.DontVendorItemIds.Contains(id));
-        AddList(args, id, "don't vendor", config.DontVendorItemIds, vendorable);
+        AddList(args, id, "retainer sale whitelist", RuleList.Sell,
+            vendorable && eligibleForSale && !config.Active(RuleList.DontVendor).Items.Contains(id));
+        AddList(args, id, "don't vendor", RuleList.DontVendor, vendorable);
     }
 
-    private void AddList(IMenuOpenedArgs args, uint id, string name, List<uint> list, bool canAdd)
+    private void AddList(IMenuOpenedArgs args, uint id, string name, RuleList kind, bool canAdd)
     {
-        var remove = list.Contains(id);
+        var owner = config.LoggedIn();
+        var remove = config.Shortcut(kind).Items.Contains(id);
         if (!remove && !canAdd) return;
         args.AddMenuItem(new MenuItem
         {
-            Name = ColoredName(remove, name),
+            Name = ColoredName(remove, name, config.PersonalShortcut(kind)),
             OnClicked = _ =>
             {
+                if (owner == 0 || owner != config.LoggedIn()) return;
+                var list = config.Shortcut(kind).Items;
                 if (remove) list.RemoveAll(value => value == id);
                 else if (!list.Contains(id)) list.Add(id);
                 save();
@@ -85,9 +90,9 @@ internal sealed class InventoryListMenu : IDisposable
         });
     }
 
-    private static SeString ColoredName(bool remove, string list) => new SeStringBuilder()
+    private static SeString ColoredName(bool remove, string list, bool personal) => new SeStringBuilder()
         .AddUiForeground((ushort)(remove ? 17 : list == "desynthesis list" ? 37 : list is "retainer sale whitelist" or "don't vendor" ? 31 : 45))
-        .AddText($"{(remove ? "Remove from" : "Add to")} {list}")
+        .AddText($"{(remove ? "Remove from" : "Add to")} {list}{(personal ? " (this character)" : "")}")
         .AddUiForegroundOff().Build();
 
     public void Dispose() => menus.OnMenuOpened -= OnMenuOpened;

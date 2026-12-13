@@ -60,7 +60,7 @@ internal sealed unsafe class TtCardSaleController(IDalamudPluginInterface pi, IG
             for(int i=0;i<bag->Size;i++)
             {
                 var slot=bag->GetInventorySlot(i); if(slot==null || slot->IsEmpty()) continue;
-                uint id=slot->GetBaseItemId(); if(config.ExcludedItemIds.Contains(id)) continue;
+                uint id=slot->GetBaseItemId(); if(config.Active(RuleList.Exceptions).Items.Contains(id)) continue;
                 var row=data.GetExcelSheet<Item>().GetRowOrDefault(id);
                 if(row is not {} item || item.ItemUICategory.RowId!=86 || item.AdditionalData.RowId is 0 or > ushort.MaxValue) continue;
                 ushort card=(ushort)item.AdditionalData.RowId;

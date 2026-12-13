@@ -14,7 +14,7 @@ public sealed class MultiCharacter
     internal string Label => $"{Name}@{World}";
 }
 
-public sealed class PluginConfig : IPluginConfiguration
+public sealed partial class PluginConfig : IPluginConfiguration
 {
     // Kept outside settings profiles and backups: it identifies the player's own characters.
     public bool MultiCharacterEnabled { get; set; }
@@ -211,6 +211,10 @@ public sealed class PluginConfig : IPluginConfiguration
 
     public void Normalize()
     {
+        CommitLists();
+        ListCharacters ??= [];
+        CharacterLists ??= [];
+        ListEditors ??= [];
         MultiCharacters = (MultiCharacters ?? []).Where(character => character is { ContentId: not 0 })
             .DistinctBy(character => character.ContentId).ToList();
         DesynthesisItemIds = (DesynthesisItemIds ?? []).Where(id => id != 0).Distinct().ToList();
@@ -296,7 +300,7 @@ public sealed class PluginConfig : IPluginConfiguration
 
     /// <summary>Most units of an item that may be listed across all retainers; 0 means no cap.</summary>
     public uint ListingCapFor(uint itemId) =>
-        ItemListingCaps.TryGetValue(itemId, out var cap) ? cap : 0;
+        Active(RuleList.Caps).Amounts.TryGetValue(itemId, out var cap) ? cap : 0;
 
     public int CrystalKeepFor(uint itemId) =>
         CrystalKeepOverrides.TryGetValue(itemId, out var keep) ? keep : CrystalKeepAmount;
@@ -305,7 +309,7 @@ public sealed class PluginConfig : IPluginConfiguration
 
     /// <summary>Effective price scope for an item: its override when set, otherwise the global scope (0 World, 1 Data Center, 2 Region).</summary>
     public int PriceScopeFor(uint itemId) =>
-        ItemPriceScopeOverrides.TryGetValue(itemId, out var scope) && scope is >= 0 and <= 2 ? scope : GlobalPriceScope;
+        Active(RuleList.Prices).Prices.TryGetValue(itemId, out var scope) && scope is >= 0 and <= 2 ? scope : GlobalPriceScope;
 
     public int PriceDropReviewPercentFor(uint currentPrice) => currentPrice < 10_000
         ? PriceDropUnder10KPercent

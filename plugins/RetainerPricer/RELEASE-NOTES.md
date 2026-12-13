@@ -1,3 +1,4 @@
-## 0.5.4.102
+## 0.5.4.103
 
-- In Sales, the collapsible Items left section now sits directly above Profit and remains available without sales history.
+- Choose All characters, Current character or a named character separately for each list. Existing lists remain shared by default.
+- Copy missing entries, override shared rules or keep an independent list. Automation follows the logged-in character even while you edit another character.

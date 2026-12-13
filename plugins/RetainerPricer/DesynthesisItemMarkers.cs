@@ -12,11 +12,11 @@ internal sealed unsafe class DesynthesisItemMarkers(IGameGui gui, PluginConfig c
 {
     internal void Draw()
     {
-        if (!config.MarkDesynthesisItems || config.DesynthesisItemIds.Count == 0) return;
+        if (!config.MarkDesynthesisItems || config.Active(RuleList.Desynthesis).Items.Count == 0) return;
         var order = ItemOrderModule.Instance();
         var inventory = InventoryManager.Instance();
         if (order == null || inventory == null) return;
-        var listed = config.DesynthesisItemIds.ToHashSet();
+        var listed = config.Active(RuleList.Desynthesis).Items.ToHashSet();
         var expanded = gui.GetAddonByName<AddonInventoryExpansion>("InventoryExpansion");
         var large = gui.GetAddonByName<AddonInventoryLarge>("InventoryLarge");
         var normal = gui.GetAddonByName<AddonInventory>("Inventory");

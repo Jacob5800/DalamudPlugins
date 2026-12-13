@@ -93,7 +93,7 @@ internal sealed class PricingController : IDisposable
     {
         List<string> reasons = [];
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
-        if (!config.DontVendorItemIds.Contains(item.ItemId) && BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue))
+        if (!config.Active(RuleList.DontVendor).Items.Contains(item.ItemId) && BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue))
             reasons.Add($"Lowest market offer is 1 gil. Selling to an NPC pays {vendorValue:N0} gil each");
         if (proposal.Rejection is PriceRejection.InsufficientHistory or PriceRejection.UnusualHistoryPrice or PriceRejection.FarAboveSales)
             reasons.Add(proposal.Error ?? "Sale-history approval required");
@@ -117,7 +117,7 @@ internal sealed class PricingController : IDisposable
     {
         var entry = new PriceReviewEntry(item, proposal, reason, candidate);
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
-        entry.CanVendor = !config.DontVendorItemIds.Contains(item.ItemId) &&
+        entry.CanVendor = !config.Active(RuleList.DontVendor).Items.Contains(item.ItemId) &&
             (BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue) || (proposal.CanApply &&
                 BelowVendorPolicy.RequiresReview(item.IsExisting, item.CurrentPrice, proposal.SuggestedPrice, vendorValue)));
         priceReviews.Add(entry);
@@ -316,7 +316,7 @@ internal sealed class PricingController : IDisposable
         if (largeStackPlans.TryGetValue((item.ItemId, item.IsHq), out var plan)) plan.Confirm(quantity);
         if (session is { } listedSession)
             strifeRunListed[(listedSession.RetainerId, item.ItemId)] = strifeRunListed.GetValueOrDefault((listedSession.RetainerId, item.ItemId)) + (int)Math.Clamp(quantity, 1u, 999_999u);
-        if (batchSellingOnly && config.BatchSaleMaxQuantities.GetValueOrDefault(item.ItemId) > 0)
+        if (batchSellingOnly && config.Active(RuleList.Batch).Maximums.GetValueOrDefault(item.ItemId) > 0)
             batchSoldQuantitiesByItemId[item.ItemId] = batchSoldQuantitiesByItemId.GetValueOrDefault(item.ItemId) + quantity;
     }
     private int listingSucceeded;
@@ -688,7 +688,7 @@ internal sealed class PricingController : IDisposable
             Status = protectionError;
             return;
         }
-        excludedItemIds.UnionWith(config.DontMarketItemIds);
+        excludedItemIds.UnionWith(config.Active(RuleList.DontMarket).Items);
         var items = bridge.ReadCarriedInventory(marketableItemIds, excludedItemIds,
             out var exceptionSkipped, out var unmarketableSkipped, out var error, includeCrystals: config.ListCrystals);
         InventoryCandidates.AddRange(ApplyCrystalRules(items));
@@ -786,7 +786,7 @@ internal sealed class PricingController : IDisposable
         if (InventorySnapshotError is { } snapshotError) { Status = snapshotError; return; }
         if (!submarinePartsOnly && InventoryCandidates.Count == 0) { Status = "No eligible items in carried inventory. Excluded and unmarketable items are skipped."; return; }
         var candidates = batchOnly
-            ? InventoryCandidates.Where(item => config.BatchSaleQuantities.ContainsKey(item.ItemId)).ToList()
+            ? InventoryCandidates.Where(item => config.Active(RuleList.Batch).Amounts.ContainsKey(item.ItemId)).ToList()
             : InventoryCandidates.ToList();
         if (submarinePartsOnly)
         {
@@ -795,7 +795,7 @@ internal sealed class PricingController : IDisposable
             {
                 if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error))
                 { Status = error; return; }
-                excluded.UnionWith(config.DontMarketItemIds);
+                excluded.UnionWith(config.Active(RuleList.DontMarket).Items);
                 candidates = bridge.ReadCarriedInventory(marketableItemIds, excluded, out _, out _, out error,
                     retainerPartsOnly: true).ToList();
                 if (error.Length != 0) { Status = error; return; }
@@ -921,7 +921,7 @@ internal sealed class PricingController : IDisposable
         { Status = protectionError; return; }
         if (excludedItemIds.Contains(target.ItemId))
         { Status = $"{target.Name}: {ItemProtection.Reason(target.ItemId, config, savedGearsetItemIds)}"; return; }
-        if (!target.IsExisting && config.DontMarketItemIds.Contains(target.ItemId))
+        if (!target.IsExisting && config.Active(RuleList.DontMarket).Items.Contains(target.ItemId))
         { CurrentSnapshot = null; CurrentProposal = null; Status = $"{target.Name} is on Don't market; no new market listing will be created."; return; }
         if (target.IsExisting && IsNoReprice(target.ItemId))
         { CurrentSnapshot = null; CurrentProposal = null; Status = $"{target.Name} is protected by Don't reprice. The plugin will not change its existing price."; return; }
@@ -988,7 +988,7 @@ internal sealed class PricingController : IDisposable
     public void VendorReviewedListing()
     {
         if (BelowVendorItem is not { } item) return;
-        if (config.DontVendorItemIds.Contains(item.ItemId)) { Status = "Item is protected by Don't vendor; choose Approve or Skip."; return; }
+        if (config.Active(RuleList.DontVendor).Items.Contains(item.ItemId)) { Status = "Item is protected by Don't vendor; choose Approve or Skip."; return; }
         if (!bridge.TryReadSellItem(out var current, out _) || !SameDialog(item, current))
         { Cancel("Listing changed before vendor approval."); return; }
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error)) { Status = error; return; }
@@ -1031,7 +1031,7 @@ internal sealed class PricingController : IDisposable
             return;
         }
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out var error)) { Cancel(error); return; }
-        if (excluded.Contains(item.ItemId) || (!withdrawOnly && config.DontVendorItemIds.Contains(item.ItemId))) { Cancel("Item protection changed; vendor operation stopped."); return; }
+        if (excluded.Contains(item.ItemId) || (!withdrawOnly && config.Active(RuleList.DontVendor).Items.Contains(item.ItemId))) { Cancel("Item protection changed; vendor operation stopped."); return; }
         if (vendorStage == 5)
         {
             if (bridge.IsSellWindowVisible || bridge.IsComparisonVisible) return;
@@ -1237,7 +1237,7 @@ internal sealed class PricingController : IDisposable
     public void FillCurrent()
     {
         if (Busy || workingItem is null || CurrentSnapshot is null) return;
-        if (!workingItem.IsExisting && config.DontMarketItemIds.Contains(workingItem.ItemId))
+        if (!workingItem.IsExisting && config.Active(RuleList.DontMarket).Items.Contains(workingItem.ItemId))
         { Status = $"{workingItem.Name} is on Don't market; no price was filled."; return; }
         if (workingItem.IsExisting && IsNoReprice(workingItem.ItemId))
         { Status = $"{workingItem.Name} is protected by Don't reprice. The plugin will not change its existing price."; return; }
@@ -1294,7 +1294,7 @@ internal sealed class PricingController : IDisposable
         // Refresh all retainers' listings first when counts matter: Strife stock warnings or per-item listing caps.
         // Only when carried inventory actually holds a Strife submarine part or a capped item; otherwise the
         // snapshot pass would open every retainer for nothing.
-        if ((config.StrifeMatchPricing || config.ItemListingCaps.Count > 0) && !skipStrifeSnapshot && CarriesLimitedItem())
+        if ((config.StrifeMatchPricing || config.Active(RuleList.Caps).Amounts.Count > 0) && !skipStrifeSnapshot && CarriesLimitedItem())
         {
             SnapshotAllRetainerListings();
             if (work == Work.SnapshotAllRetainers) { strifeListAfterSnapshot = true; return; }
@@ -2551,7 +2551,7 @@ internal sealed class PricingController : IDisposable
             () => Cancel("Skipped below-vendor new listing; no market sale submitted."))) return;
 
         listingSubmittedPrice = CurrentProposal.SuggestedPrice;
-        if (config.DontMarketItemIds.Contains(workingItem.ItemId))
+        if (config.Active(RuleList.DontMarket).Items.Contains(workingItem.ItemId))
         { Cancel("Item added to Don't market; no new listing confirmed."); return; }
         if (!bridge.TryConfirmNewListing(workingItem, listingSubmittedPrice, out var confirmError))
         { Cancel($"Automatic listing stopped before confirming {workingItem.Name}: {confirmError}"); return; }
@@ -2917,10 +2917,10 @@ internal sealed class PricingController : IDisposable
 
             if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var currentExcludedItemIds, out var currentSavedGearsetItemIds, out var protectionError))
             { Cancel(protectionError); return; }
-            currentExcludedItemIds.UnionWith(config.DontMarketItemIds);
+            currentExcludedItemIds.UnionWith(config.Active(RuleList.DontMarket).Items);
             if (!marketableItemIds.Contains(candidate.ItemId) || currentExcludedItemIds.Contains(candidate.ItemId))
             {
-                var reason = config.DontMarketItemIds.Contains(candidate.ItemId) ? "Skipped because this item is on Don't market."
+                var reason = config.Active(RuleList.DontMarket).Items.Contains(candidate.ItemId) ? "Skipped because this item is on Don't market."
                     : currentExcludedItemIds.Contains(candidate.ItemId)
                     ? ItemProtection.Reason(candidate.ItemId, config, currentSavedGearsetItemIds)
                     : "The item is not marketable.";
@@ -2943,7 +2943,7 @@ internal sealed class PricingController : IDisposable
             candidate = currentCandidate;
             batchCandidates[index] = candidate;
 
-            var maxTotal = batchSellingOnly ? config.BatchSaleMaxQuantities.GetValueOrDefault(candidate.ItemId) : 0;
+            var maxTotal = batchSellingOnly ? config.Active(RuleList.Batch).Maximums.GetValueOrDefault(candidate.ItemId) : 0;
             var alreadySold = batchSoldQuantitiesByItemId.GetValueOrDefault(candidate.ItemId);
             if (maxTotal > 0 && alreadySold >= maxTotal)
             {
@@ -2995,7 +2995,7 @@ internal sealed class PricingController : IDisposable
             { RunSummary?.Skip("Approved quantity reached", candidate.Name); index++; Status = $"Approved quantity reached for {candidate.Name}; remaining inventory is unchanged."; return; }
             listingCandidate = candidate;
             localRetry.Reset();
-            var perListing = config.BatchSaleQuantities.TryGetValue(candidate.ItemId, out var batchSize)
+            var perListing = config.Active(RuleList.Batch).Amounts.TryGetValue(candidate.ItemId, out var batchSize)
                 ? Math.Min(batchSize, candidate.Quantity)
                 : candidate.Quantity;
             var remainingTotal = maxTotal > 0 ? maxTotal - alreadySold : candidate.Quantity;
@@ -3193,7 +3193,7 @@ internal sealed class PricingController : IDisposable
             }
             if (workingItem is not { } current || !bridge.TryReadSellItem(out var open, out _) || !SameDialog(current, open))
             { Cancel("Automatic listing stopped because the sale window changed before confirmation. No sale was submitted."); return; }
-            if (config.DontMarketItemIds.Contains(open.ItemId))
+            if (config.Active(RuleList.DontMarket).Items.Contains(open.ItemId))
             { SkipBatchItem($"Skipped {open.Name}: added to Don't market."); return; }
             if (!bridge.TryConfirmNewListing(open, listingSubmittedPrice, out var confirmError))
             { Cancel($"Automatic listing stopped before confirming {open.Name}: {confirmError}"); return; }
@@ -3253,7 +3253,7 @@ internal sealed class PricingController : IDisposable
                 {
                     if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out var currentExcludedItemIds, out _, out var protectionError))
                     { Cancel($"The listing was confirmed, but {protectionError}"); return; }
-                    currentExcludedItemIds.UnionWith(config.DontMarketItemIds);
+                    currentExcludedItemIds.UnionWith(config.Active(RuleList.DontMarket).Items);
                     var currentInventory = bridge.ReadCarriedInventory(marketableItemIds, currentExcludedItemIds,
                         out _, out _, out var inventoryError, includeCrystals: config.ListCrystals,
                         retainerPartsOnly: NativeMarketBridge.IsRetainerStorage(expected.InventoryType));
@@ -3630,7 +3630,7 @@ internal sealed class PricingController : IDisposable
     // so Strife names are resolved through the saved retainer snapshots; an unknown ID counts as someone else.
     private bool CheapestIsStrifeRetainer(PriceSnapshot snapshot, SellItem item, IReadOnlySet<ulong> ownIds)
     {
-        bool IsStrifeName(string? name) => !string.IsNullOrWhiteSpace(name) && config.StrifeRetainerNames.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
+        bool IsStrifeName(string? name) => !string.IsNullOrWhiteSpace(name) && config.Active(RuleList.Strife).Names.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
         var learned = false;
         foreach (var listing in snapshot.Listings)
             if (listing is { RetainerId: not 0 } && IsStrifeName(listing.RetainerName) &&
@@ -3665,9 +3665,9 @@ internal sealed class PricingController : IDisposable
 
     private bool IsStrifeRetainer(ulong retainerId)
         => config.StrifeMatchPricing && bridge.RetainerNameById(retainerId) is { } name &&
-           config.StrifeRetainerNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+           config.Active(RuleList.Strife).Names.Contains(name, StringComparer.OrdinalIgnoreCase);
 
-    private bool IsNoReprice(uint itemId) => config.NoRepriceItemIds.Contains(itemId);
+    private bool IsNoReprice(uint itemId) => config.Active(RuleList.NoReprice).Items.Contains(itemId);
 
     private void ResetRequest()
     {

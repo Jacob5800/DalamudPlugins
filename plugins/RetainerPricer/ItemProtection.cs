@@ -5,7 +5,7 @@ internal static class ItemProtection
     public static bool TryGetExcludedItemIds(NativeMarketBridge bridge, PluginConfig config,
         out HashSet<uint> excludedItemIds, out IReadOnlySet<uint> savedGearsetItemIds, out string error)
     {
-        excludedItemIds = config.ExcludedItemIds.ToHashSet();
+        excludedItemIds = config.Active(RuleList.Exceptions).Items.ToHashSet();
         savedGearsetItemIds = new HashSet<uint>();
         if (!bridge.TryReadSavedGearsetItemIds(out savedGearsetItemIds, out var gearsetError))
         {
@@ -21,7 +21,7 @@ internal static class ItemProtection
     public static string Reason(uint itemId, PluginConfig config, IReadOnlySet<uint> savedGearsetItemIds) =>
         savedGearsetItemIds.Contains(itemId)
             ? "Protected because this item is assigned to a saved gear set."
-            : config.ExcludedItemIds.Contains(itemId)
+            : config.Active(RuleList.Exceptions).Items.Contains(itemId)
                 ? "Skipped because this item is in Exceptions."
                 : "Skipped because this item is excluded.";
 }

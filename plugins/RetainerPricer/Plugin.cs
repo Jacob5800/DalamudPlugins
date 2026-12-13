@@ -76,6 +76,7 @@ public sealed class Plugin : IDalamudPlugin
         (this.condition, this.chat) = (condition, chat);
         playerState = player;
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
+        config.LoggedIn = () => clientState.IsLoggedIn && player.IsLoaded ? player.ContentId : 0;
         var migrateConfig = config.Version < 20;
         if (config.Version < 8)
         {
@@ -98,6 +99,8 @@ public sealed class Plugin : IDalamudPlugin
         if (config.Version < 20) config.SetupWizardDone = true;
         if (migrateConfig) config.Version = 20;
         config.Normalize();
+        foreach (var character in config.MultiCharacters)
+            if (!string.IsNullOrWhiteSpace(character.Name)) config.ListCharacters.TryAdd(character.ContentId, character.Label);
         if (!config.SalesDuplicatesCleaned)
         {
             try
@@ -422,9 +425,11 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (DateTimeOffset.UtcNow < nextRetainerOwnerCheck) return;
         nextRetainerOwnerCheck = DateTimeOffset.UtcNow.AddSeconds(10);
-        if (!playerState.IsLoaded || playerState.CharacterName.Length == 0 || !bridge.TryGetOwnRetainerIds(out var ids)) return;
+        if (config.LoggedIn() == 0 || playerState.CharacterName.Length == 0) return;
         var owner = $"{playerState.CharacterName} @ {playerState.HomeWorld.Value.Name}";
-        var changed = false;
+        var changed = config.ListCharacters.GetValueOrDefault(playerState.ContentId) != owner;
+        if (changed) config.ListCharacters[playerState.ContentId] = owner;
+        if (!bridge.TryGetOwnRetainerIds(out var ids)) { if (changed) Save(); return; }
         foreach (var id in ids)
             if (!config.RetainerOwners.TryGetValue(id, out var known) || known != owner) { config.RetainerOwners[id] = owner; changed = true; }
         if (changed) Save();
@@ -739,6 +744,7 @@ public sealed class Plugin : IDalamudPlugin
     // Another program holding the settings file must not stop a run: keep the settings in memory and save again shortly.
     private void Save()
     {
+        config.CommitLists();
         SettingsProfiles.Capture(config);
         try
         {

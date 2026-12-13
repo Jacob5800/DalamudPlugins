@@ -111,7 +111,7 @@ internal sealed unsafe class ExpertDeliveryTab(IGameGui gui, NativeMarketBridge 
             if (item.Inventory is < InventoryType.Inventory1 or > InventoryType.Inventory4)
                 continue;
             uint id = item.ItemId;
-            if (config.ExcludedItemIds.Contains(id) || config.DontVendorItemIds.Contains(id)) continue;
+            if (config.Active(RuleList.Exceptions).Items.Contains(id) || config.Active(RuleList.DontVendor).Items.Contains(id)) continue;
             string name = Dalamud.Utility.Utf8StringExtensions.ExtractText(item.ItemName).Trim();
             ImGui.PushID(i);
             ImGui.BeginDisabled(busy || addon->NumBlockingAddons != 0);

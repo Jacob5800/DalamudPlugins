@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.102",
+  "AssemblyVersion": "0.5.4.103",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.102\n\n- In Sales, the collapsible Items left section now sits directly above Profit and remains available without sales history.",
+  "Changelog": "## 0.5.4.103\n\n- Choose All characters, Current character or a named character separately for each list. Existing lists remain shared by default.\n- Copy missing entries, override shared rules or keep an independent list. Automation follows the logged-in character even while you edit another character.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

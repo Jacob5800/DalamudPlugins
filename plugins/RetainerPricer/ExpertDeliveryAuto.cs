@@ -276,8 +276,8 @@ internal sealed unsafe class ExpertDeliveryAuto(IGameGui gui, IDataManager data,
             // The game stores names with colour codes; compare the plain text.
             var name = Plain(item.ItemName.ExtractText());
             var reason = !InBags(item.Inventory) ? $"not in the bags ({item.Inventory})"
-                : config.ExcludedItemIds.Contains(id) ? "on Exceptions"
-                : config.DontVendorItemIds.Contains(id) ? "on Don't vendor"
+                : config.Active(RuleList.Exceptions).Items.Contains(id) ? "on Exceptions"
+                : config.Active(RuleList.DontVendor).Items.Contains(id) ? "on Don't vendor"
                 : protectedIds.Contains(id) ? "in a saved gear set"
                 : refused.Contains(id) ? "the game would not take it"
                 // The list shows names only, so a copy kept outside the bags makes the row ambiguous.

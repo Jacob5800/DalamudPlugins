@@ -53,10 +53,10 @@ internal sealed class AutoVendorController : IDisposable
     /// <summary>True when something carried is on the retainer sale whitelist and not protected.</summary>
     public bool HasWhitelistedItems()
     {
-        if (config.RetainerSaleWhitelistItemIds.Count == 0 ||
+        if (config.Active(RuleList.Sell).Items.Count == 0 ||
             !ItemProtection.TryGetExcludedItemIds(bridge, config, out var excluded, out _, out _)) return false;
-        excluded.UnionWith(config.DontVendorItemIds);
-        var whitelist = config.RetainerSaleWhitelistItemIds.ToHashSet();
+        excluded.UnionWith(config.Active(RuleList.DontVendor).Items);
+        var whitelist = config.Active(RuleList.Sell).Items.ToHashSet();
         return bridge.ReadCarriedInventory(marketableItemIds, excluded, out _, out _, out var error, whitelist, allowedBoundItemIds: whitelist)
             .Any(item => whitelist.Contains(item.ItemId) && bridge.CanVendorItem(item.ItemId)) && error.Length == 0;
     }
@@ -111,8 +111,8 @@ internal sealed class AutoVendorController : IDisposable
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out excludedItemIds, out _, out var protectionError))
         { Status = protectionError; return; }
 
-        excludedItemIds.UnionWith(config.DontVendorItemIds);
-        retainerSaleWhitelist = config.RetainerSaleWhitelistItemIds.ToHashSet();
+        excludedItemIds.UnionWith(config.Active(RuleList.DontVendor).Items);
+        retainerSaleWhitelist = config.Active(RuleList.Sell).Items.ToHashSet();
         candidates = bridge.ReadCarriedInventory(marketableItemIds, excludedItemIds,
             out var excluded, out var unmarketable, out var inventoryError, retainerSaleWhitelist, allowedBoundItemIds: retainerSaleWhitelist);
         if (inventoryError.Length != 0)
@@ -177,7 +177,7 @@ internal sealed class AutoVendorController : IDisposable
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out excludedItemIds, out var savedGearsetItemIds, out var protectionError))
         { Cancel(protectionError); return; }
 
-        excludedItemIds.UnionWith(config.DontVendorItemIds);
+        excludedItemIds.UnionWith(config.Active(RuleList.DontVendor).Items);
         var planned = candidates[index];
         if (!bridge.CanVendorItem(planned.ItemId))
         { Skip($"Skipped {planned.Name}: unsellable to NPCs (no shop selling price)."); return; }
@@ -271,7 +271,7 @@ internal sealed class AutoVendorController : IDisposable
         if (!ItemProtection.TryGetExcludedItemIds(bridge, config, out excludedItemIds, out var savedGearsetItemIds, out var protectionError))
         { Cancel(protectionError); return; }
         if (!bridge.CanVendorItem(item.ItemId)) { Skip($"Kept {item.Name}: unsellable to NPCs."); return; }
-        if (config.DontVendorItemIds.Contains(item.ItemId))
+        if (config.Active(RuleList.DontVendor).Items.Contains(item.ItemId))
         { Skip($"Kept {item.Name}: on the Don't vendor list."); return; }
         if (excludedItemIds.Contains(item.ItemId))
         {

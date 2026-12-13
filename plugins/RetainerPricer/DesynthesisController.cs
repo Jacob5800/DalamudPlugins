@@ -50,7 +50,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 var item = source->GetInventorySlot(i);
                 if (item == null || item->IsEmpty() || item->IsCollectable()) continue;
                 uint id = item->GetBaseItemId();
-                if (!config.DesynthesisItemIds.Contains(id) || protectedIds.Contains(id) || !CanDesynthesize(id)) continue;
+                if (!config.Active(RuleList.Desynthesis).Items.Contains(id) || protectedIds.Contains(id) || !CanDesynthesize(id)) continue;
                 foreach (var bagType in Bags)
                 {
                     var bag = inventory->GetInventoryContainer(bagType);
@@ -86,7 +86,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
     {
         var inventory = InventoryManager.Instance();
         if (bridge.IsClientStateUnavailable || inventory == null || !QuestManager.IsQuestComplete(65688) ||
-            config.DesynthesisItemIds.Count == 0 || !TryGetProtections(out var protectedIds, out _)) return false;
+            config.Active(RuleList.Desynthesis).Items.Count == 0 || !TryGetProtections(out var protectedIds, out _)) return false;
         foreach (var type in Bags.Concat(Armoury))
         {
             var bag = inventory->GetInventoryContainer(type);
@@ -96,7 +96,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 var slot = bag->GetInventorySlot(i);
                 if (slot == null || slot->IsEmpty() || slot->IsCollectable()) continue;
                 uint id = slot->GetBaseItemId();
-                if (config.DesynthesisItemIds.Contains(id) && !protectedIds.Contains(id) && CanDesynthesize(id)) return true;
+                if (config.Active(RuleList.Desynthesis).Items.Contains(id) && !protectedIds.Contains(id) && CanDesynthesize(id)) return true;
             }
         }
         return false;
@@ -121,7 +121,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
         if (slot == null || slot->IsEmpty() || slot->GetBaseItemId() != item.Id || slot->IsHighQuality() != item.Hq)
         { Stop("Materia extraction stopped: selected item changed."); return; }
         if (!TryGetProtections(out var protectedIds, out var error)) { Stop(error); return; }
-        if (protectedIds.Contains(item.Id) || !config.DesynthesisItemIds.Contains(item.Id))
+        if (protectedIds.Contains(item.Id) || !config.Active(RuleList.Desynthesis).Items.Contains(item.Id))
         { Stop("Materia extraction stopped: item is now protected or removed from the list."); return; }
         if (slot->GetSpiritbondOrCollectability() < 10000)
         { extractionItem = null; next = now; Status = "Materia extracted; continuing desynthesis."; return; }
@@ -364,7 +364,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
         if (otherBusy()) { Status = "Wait for other Retainer Pricer operations to finish."; return; }
         if (bridge.IsClientStateUnavailable || !QuestManager.IsQuestComplete(65688))
         { Status = "Log in and unlock desynthesis first."; return; }
-        if (config.DesynthesisItemIds.Count == 0) { Status = "Add items to the desynthesis list first."; return; }
+        if (config.Active(RuleList.Desynthesis).Items.Count == 0) { Status = "Add items to the desynthesis list first."; return; }
         if (!TryGetProtections(out _, out var error)) { Status = error; return; }
         skippedMateria.Clear(); materiaItem = null; retrieveApproved = retrievalSent = retrievalMenuOpened = WaitingForMateria = false;
         extractionItem = null;
@@ -383,7 +383,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
         { Stop("Materia retrieval stopped: the selected inventory item changed."); return; }
         if (!TryGetProtections(out var protectedIds, out var error))
         { Stop(error); return; }
-        if (protectedIds.Contains(item.Id) || !config.DesynthesisItemIds.Contains(item.Id))
+        if (protectedIds.Contains(item.Id) || !config.Active(RuleList.Desynthesis).Items.Contains(item.Id))
         { Stop("Materia retrieval stopped: this item is now protected or removed from the list."); return; }
         string current = Melds(slot);
         if (!retrieveApproved) return;
@@ -455,7 +455,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 if (before == null || before->ItemId != moving.RawId || before->GetQuantity() != moving.Quantity || Melds(before) != moving.Materia)
                 { Stop("Armoury item changed before Return to Inventory; no transfer requested."); return; }
                 if (!TryGetProtections(out var protectedNow, out var transferProtectionError)) { Stop(transferProtectionError); return; }
-                if (protectedNow.Contains(before->GetBaseItemId()) || !config.DesynthesisItemIds.Contains(before->GetBaseItemId()))
+                if (protectedNow.Contains(before->GetBaseItemId()) || !config.Active(RuleList.Desynthesis).Items.Contains(before->GetBaseItemId()))
                 { Stop("Armoury item became protected or was removed from the desynthesis list."); return; }
                 if (MateriaRetrieval.TrySelect(gui, data, moving.Source, moving.SourceSlot, before,
                     out var menuPending, out var menuError, actionOverride: "Return to Inventory"))
@@ -541,7 +541,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
             else if (!desynthesisConfirmed)
             {
                 if (!TryGetProtections(out var protectedNow, out var error)) { Stop(error); return; }
-                if (protectedNow.Contains(wait.Id) || !config.DesynthesisItemIds.Contains(wait.Id))
+                if (protectedNow.Contains(wait.Id) || !config.Active(RuleList.Desynthesis).Items.Contains(wait.Id))
                 { Stop("Desynthesis stopped: selected item is now protected or removed from the list."); return; }
                 var agent = AgentSalvage.Instance();
                 var dialog = gui.GetAddonByName<AddonSalvageDialog>("SalvageDialog");
@@ -596,7 +596,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 var slot = bag->GetInventorySlot(i);
                 if (slot == null || slot->IsEmpty()) continue;
                 uint id = slot->GetBaseItemId();
-                if (!config.DesynthesisItemIds.Contains(id) || protectedIds.Contains(id) || slot->IsCollectable()) continue;
+                if (!config.Active(RuleList.Desynthesis).Items.Contains(id) || protectedIds.Contains(id) || slot->IsCollectable()) continue;
                 var row = data.GetExcelSheet<Item>().GetRowOrDefault(id);
                 if (row is not { } item || item.Desynth <= 0 || !item.ClassJobRepair.IsValid) continue;
                 var index = item.ClassJobRepair.Value.ExpArrayIndex;

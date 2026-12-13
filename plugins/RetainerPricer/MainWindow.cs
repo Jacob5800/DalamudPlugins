@@ -5,7 +5,7 @@ using Dalamud.Utility;
 
 namespace RetainerPricer;
 
-internal sealed class MainWindow : Window
+internal sealed partial class MainWindow : Window
 {
     private const string EmptyBatchListPopup = "Batch selling list is empty.";
     private const string EmptyExceptionsWarningPopup = "Your Exceptions list is empty";
@@ -148,7 +148,7 @@ internal sealed class MainWindow : Window
 
     private void RequestListingStart(Action start)
     {
-        if (config.ExcludedItemIds.Count == 0 && !config.DontShowEmptyExceptionsWarningAgain)
+        if (config.Active(RuleList.Exceptions).Items.Count == 0 && !config.DontShowEmptyExceptionsWarningAgain)
         {
             pendingEmptyExceptionsListingStart = start;
             ImGui.OpenPopup(EmptyExceptionsWarningPopup);
@@ -435,7 +435,7 @@ internal sealed class MainWindow : Window
             }
             else if (ImGui.Button("Start batch selling only"))
             {
-                if (config.BatchSaleQuantities.Count == 0) ImGui.OpenPopup(EmptyBatchListPopup);
+                if (config.Active(RuleList.Batch).Amounts.Count == 0) ImGui.OpenPopup(EmptyBatchListPopup);
                 else RequestListingStart(controller.StartBatchSellingOnly);
             }
         }
@@ -1038,7 +1038,7 @@ internal sealed class MainWindow : Window
         }
         ImGui.TextUnformatted($"{item.Name}{(item.IsHq ? " (HQ)" : " (NQ)")} · {item.Quantity:N0} items");
         ImGui.TextUnformatted($"{item.Session.WorldName} · current asking price: {item.CurrentPrice:N0} gil each");
-        var protectedExisting = item.IsExisting && config.NoRepriceItemIds.Contains(item.ItemId);
+        var protectedExisting = item.IsExisting && config.Active(RuleList.NoReprice).Items.Contains(item.ItemId);
         if (protectedExisting)
             ImGui.TextDisabled("This existing listing is protected by Don't reprice. Remove it from that list before changing its price.");
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || protectedExisting);
@@ -1166,7 +1166,7 @@ internal sealed class MainWindow : Window
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(row.Snapshot is { } data ? Age(data.ObservedAt) : "—");
                 ImGui.TableNextColumn(); ImGui.TextWrapped(row.Status);
                 ImGui.TableNextColumn();
-                ImGui.BeginDisabled(UiBusy || ventures.IsRunning || config.ExcludedItemIds.Contains(row.Item.ItemId));
+                ImGui.BeginDisabled(UiBusy || ventures.IsRunning || config.Active(RuleList.Exceptions).Items.Contains(row.Item.ItemId));
                 if (ImGui.SmallButton("Exclude")) AddExclusion(row.Item.ItemId);
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Protect")) AddNoReprice(row.Item.ItemId);
@@ -2929,6 +2929,7 @@ internal sealed class MainWindow : Window
     {
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
+        ImGui.TextWrapped("Each list starts on All characters. Choose Current character to follow login or a name to edit that character. Automation uses the logged-in character. Portable backups include shared lists only.");
         ImGui.TextWrapped("Sales remembers your selected period and custom dates across character switches and plugin restarts.");
         ImGui.TextWrapped("With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
@@ -3602,7 +3603,8 @@ internal sealed class MainWindow : Window
 
     private void DrawDesynthesis()
     {
-        ImGui.TextWrapped("Run Desynthesis processes all copies of listed items in your four carried bags and armoury chest. Listed, unprotected armoury items are moved into a free carried slot and verified before desynthesis. Exceptions, saved gear sets, collectables and items you cannot desynthesize are skipped. Melded copies ask before retrieving materia and continuing; No skips that copy. Add or remove items here or through their inventory right-click menu. This list is included in settings backups.");
+        DrawListScope(RuleList.Desynthesis);
+        ImGui.TextWrapped("Run Desynthesis processes all copies of listed items in your four carried bags and armoury chest. Listed, unprotected armoury items are moved into a free carried slot and verified before desynthesis. Exceptions, saved gear sets, collectables and items you cannot desynthesize are skipped. Melded copies ask before retrieving materia and continuing; No skips that copy. Add or remove items here or through their inventory right-click menu. Settings backups include the shared list. Character overrides stay local.");
         var markItems = config.MarkDesynthesisItems;
         if (ImGui.Checkbox("Blue fill on items in the desynthesis list", ref markItems)) { config.MarkDesynthesisItems = markItems; save(); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Marks listed item types in carried bags, chocobo saddlebags and armoury chest, including HQ copies. This marks list membership, not eligibility: exceptions and gear-set protections still apply. Red saved-gear-set markers take priority in the armoury chest.");
@@ -3628,12 +3630,12 @@ internal sealed class MainWindow : Window
         if (ImGui.Button("Grab chocobo saddlebag"))
             dispatch(() => desynthesisSnapshot = desynthesis.Snapshot(true, out desynthesisSnapshotStatus));
         ImGui.TextWrapped(desynthesisSnapshotStatus);
-        foreach (var id in desynthesisSnapshot.Where(id => !config.DesynthesisItemIds.Contains(id)).ToArray())
+        foreach (var id in desynthesisSnapshot.Where(id => !config.Edit(RuleList.Desynthesis).Items.Contains(id)).ToArray())
         {
             ImGui.PushID("desynthSnapshot" + id);
-            bool listed = config.DesynthesisItemIds.Contains(id);
+            bool listed = config.Edit(RuleList.Desynthesis).Items.Contains(id);
             if (ImGui.SmallButton(listed ? "Remove" : "Add"))
-            { if (listed) config.DesynthesisItemIds.Remove(id); else config.DesynthesisItemIds.Add(id); save(); }
+            { if (listed) config.Edit(RuleList.Desynthesis).Items.Remove(id); else config.Edit(RuleList.Desynthesis).Items.Add(id); save(); }
             ImGui.SameLine(); ImGui.TextUnformatted(ItemName(id)); ImGui.PopID();
         }
         ImGui.Separator();
@@ -3643,17 +3645,17 @@ internal sealed class MainWindow : Window
                 && item.Name.Contains(desynthesisSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).Take(25))
             {
                 ImGui.PushID((int)item.ItemId);
-                bool listed = config.DesynthesisItemIds.Contains(item.ItemId);
+                bool listed = config.Edit(RuleList.Desynthesis).Items.Contains(item.ItemId);
                 if (ImGui.SmallButton(listed ? "Remove" : "Add"))
-                { if (listed) config.DesynthesisItemIds.Remove(item.ItemId); else config.DesynthesisItemIds.Add(item.ItemId); save(); }
+                { if (listed) config.Edit(RuleList.Desynthesis).Items.Remove(item.ItemId); else config.Edit(RuleList.Desynthesis).Items.Add(item.ItemId); save(); }
                 ImGui.SameLine(); ImGui.TextUnformatted(item.Name); ImGui.PopID();
             }
         ImGui.Separator();
-        ImGui.TextUnformatted($"Desynthesis list · {config.DesynthesisItemIds.Count}");
-        foreach (var id in config.DesynthesisItemIds.ToArray())
+        ImGui.TextUnformatted($"Desynthesis list · {config.Edit(RuleList.Desynthesis).Items.Count}");
+        foreach (var id in config.Edit(RuleList.Desynthesis).Items.ToArray())
         {
             ImGui.PushID("desynth" + id);
-            if (ImGui.SmallButton("Remove")) { config.DesynthesisItemIds.Remove(id); save(); }
+            if (ImGui.SmallButton("Remove")) { config.Edit(RuleList.Desynthesis).Items.Remove(id); save(); }
             ImGui.SameLine(); ImGui.TextUnformatted(ItemName(id)); ImGui.PopID();
         }
         ImGui.EndDisabled();
@@ -3682,8 +3684,9 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        if (ImGui.CollapsingHeader($"Retainer sale whitelist · {config.RetainerSaleWhitelistItemIds.Count}##saleWhitelistSection"))
+        if (ImGui.CollapsingHeader($"Retainer sale whitelist · {config.Edit(RuleList.Sell).Items.Count}##saleWhitelistSection"))
         {
+        DrawListScope(RuleList.Sell);
         ImGui.TextWrapped("Items on this list skip the marketability and price checks and are sent straight to the retainer sale action at NPC base value. Other eligible stacks still need a matching market price and skip your own retainer listings. Exceptions, saved gear-set items, and bound items stay protected; the game still decides whether each whitelisted item can be sold.");
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || vendor.IsRunning);
         if (ImGui.Button(vendor.RetainerSaleInventorySnapshotAt is null ? "Grab carried inventory" : "Refresh carried inventory"))
@@ -3712,8 +3715,8 @@ internal sealed class MainWindow : Window
             .Select(group => new ItemChoice(group.Key, group.First().Name))
             .ToList();
         var availableSaleMatches = saleInventoryItems.Concat(retainerSaleMatches)
-            .Where(item => !config.RetainerSaleWhitelistItemIds.Contains(item.ItemId) &&
-                !config.ExcludedItemIds.Contains(item.ItemId))
+            .Where(item => !config.Edit(RuleList.Sell).Items.Contains(item.ItemId) &&
+                !config.Active(RuleList.Exceptions).Items.Contains(item.ItemId))
             .GroupBy(item => item.ItemId)
             .Select(group => group.First())
             .ToList();
@@ -3736,12 +3739,12 @@ internal sealed class MainWindow : Window
             ImGui.EndCombo();
         }
         var canAddSaleItem = retainerSaleSelection is { } chosenSaleItem &&
-            !config.RetainerSaleWhitelistItemIds.Contains(chosenSaleItem.ItemId) &&
-            !config.ExcludedItemIds.Contains(chosenSaleItem.ItemId);
+            !config.Edit(RuleList.Sell).Items.Contains(chosenSaleItem.ItemId) &&
+            !config.Active(RuleList.Exceptions).Items.Contains(chosenSaleItem.ItemId);
         ImGui.BeginDisabled(!canAddSaleItem);
         if (ImGui.Button("Add to retainer sale whitelist") && retainerSaleSelection is { } addSaleItem)
         {
-            config.RetainerSaleWhitelistItemIds.Add(addSaleItem.ItemId);
+            config.Edit(RuleList.Sell).Items.Add(addSaleItem.ItemId);
             config.Normalize();
             save();
             retainerSaleSelection = null;
@@ -3750,14 +3753,14 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Always sell · {config.RetainerSaleWhitelistItemIds.Count}");
-        if (config.RetainerSaleWhitelistItemIds.Count == 0)
+        ImGui.TextUnformatted($"Always sell · {config.Edit(RuleList.Sell).Items.Count}");
+        if (config.Edit(RuleList.Sell).Items.Count == 0)
             ImGui.TextDisabled("No items are whitelisted. All other eligible stacks use the market-price threshold.");
         else
         {
             if (ImGui.BeginChild("##retainerSaleWhitelist", new Vector2(0, 150), true))
             {
-                foreach (var itemId in config.RetainerSaleWhitelistItemIds.ToArray())
+                foreach (var itemId in config.Edit(RuleList.Sell).Items.ToArray())
                 {
                     var name = itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}";
                     ImGui.PushID((int)itemId);
@@ -3766,7 +3769,7 @@ internal sealed class MainWindow : Window
                     ImGui.BeginDisabled(UiBusy || ventures.IsRunning || vendor.IsRunning);
                     if (ImGui.SmallButton("Remove"))
                     {
-                        config.RetainerSaleWhitelistItemIds.Remove(itemId);
+                        config.Edit(RuleList.Sell).Items.Remove(itemId);
                         config.Normalize();
                         save();
                     }
@@ -3779,8 +3782,9 @@ internal sealed class MainWindow : Window
 
         }
         ImGui.Separator();
-        if (ImGui.CollapsingHeader($"Don't vendor · {config.DontVendorItemIds.Count}##dontVendorSection"))
+        if (ImGui.CollapsingHeader($"Don't vendor · {config.Edit(RuleList.DontVendor).Items.Count}##dontVendorSection"))
         {
+        DrawListScope(RuleList.DontVendor);
         ImGui.PushID("dontVendor");
         ImGui.TextWrapped("Protect these items from NPC sales, even if they are whitelisted. Start listing items and batch marketboard listings can still list them under the normal listing rules. Applies to HQ and NQ.");
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || vendor.IsRunning);
@@ -3796,8 +3800,8 @@ internal sealed class MainWindow : Window
             .Select(group => new ItemChoice(group.Key, group.First().Name))
             .ToList();
         var availableProtectedMatches = protectedInventoryItems.Concat(dontVendorMatches)
-            .Where(item => !config.DontVendorItemIds.Contains(item.ItemId) &&
-                !config.ExcludedItemIds.Contains(item.ItemId))
+            .Where(item => !config.Edit(RuleList.DontVendor).Items.Contains(item.ItemId) &&
+                !config.Active(RuleList.Exceptions).Items.Contains(item.ItemId))
             .GroupBy(item => item.ItemId)
             .Select(group => group.First())
             .ToList();
@@ -3820,12 +3824,12 @@ internal sealed class MainWindow : Window
             ImGui.EndCombo();
         }
         var canAddProtectedItem = dontVendorSelection is { } chosenProtectedItem &&
-            !config.DontVendorItemIds.Contains(chosenProtectedItem.ItemId) &&
-            !config.ExcludedItemIds.Contains(chosenProtectedItem.ItemId);
+            !config.Edit(RuleList.DontVendor).Items.Contains(chosenProtectedItem.ItemId) &&
+            !config.Active(RuleList.Exceptions).Items.Contains(chosenProtectedItem.ItemId);
         ImGui.BeginDisabled(!canAddProtectedItem);
         if (ImGui.Button("Add to Don't vendor") && dontVendorSelection is { } addProtectedItem)
         {
-            config.DontVendorItemIds.Add(addProtectedItem.ItemId);
+            config.Edit(RuleList.DontVendor).Items.Add(addProtectedItem.ItemId);
             config.Normalize();
             save();
             dontVendorSelection = null;
@@ -3834,14 +3838,14 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Don't vendor · {config.DontVendorItemIds.Count}");
-        if (config.DontVendorItemIds.Count == 0)
+        ImGui.TextUnformatted($"Don't vendor · {config.Edit(RuleList.DontVendor).Items.Count}");
+        if (config.Edit(RuleList.DontVendor).Items.Count == 0)
             ImGui.TextDisabled("No protected items yet. Add an item above to prevent NPC sales.");
         else
         {
             if (ImGui.BeginChild("##dontVendorWhitelist", new Vector2(0, 150), true))
             {
-                foreach (var itemId in config.DontVendorItemIds.ToArray())
+                foreach (var itemId in config.Edit(RuleList.DontVendor).Items.ToArray())
                 {
                     var name = itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}";
                     ImGui.PushID((int)itemId);
@@ -3850,7 +3854,7 @@ internal sealed class MainWindow : Window
                     ImGui.BeginDisabled(UiBusy || ventures.IsRunning || vendor.IsRunning);
                     if (ImGui.SmallButton("Remove"))
                     {
-                        config.DontVendorItemIds.Remove(itemId);
+                        config.Edit(RuleList.DontVendor).Items.Remove(itemId);
                         config.Normalize();
                         save();
                     }
@@ -4063,26 +4067,27 @@ internal sealed class MainWindow : Window
 
     private void DrawItemListingCap(uint itemId)
     {
-        var cap = (int)Math.Min(config.ListingCapFor(itemId), int.MaxValue);
+        DrawListScope(RuleList.Caps);
+        var cap = (int)Math.Min(config.Edit(RuleList.Caps).Amounts.GetValueOrDefault(itemId), int.MaxValue);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
         ImGui.SetNextItemWidth(140);
         if (ImGui.InputInt($"Maximum listed across retainers (0 = no limit)##itemCap{itemId}", ref cap))
         {
             cap = Math.Clamp(cap, 0, 999_999);
-            if (cap == 0) config.ItemListingCaps.Remove(itemId);
-            else config.ItemListingCaps[itemId] = (uint)cap;
+            if (cap == 0) config.Edit(RuleList.Caps).Amounts.Remove(itemId);
+            else config.Edit(RuleList.Caps).Amounts[itemId] = (uint)cap;
             save();
         }
         ImGui.EndDisabled();
         ImGui.TextDisabled("Applies to every listing run, manual or automatic: once this many units are listed across your retainers (counting ones already up), the item is skipped. It only limits new listings; existing ones keep updating. With a limit set, automatic runs refresh every retainer's listings first so the count is accurate.");
-        if (config.ItemListingCaps.Count == 0) return;
-        ImGui.TextUnformatted($"Items with a listing limit · {config.ItemListingCaps.Count}");
-        if (ImGui.BeginChild("##itemCapList", new Vector2(0, Math.Min(150, config.ItemListingCaps.Count * 24 + 8)), true))
+        if (config.Edit(RuleList.Caps).Amounts.Count == 0) return;
+        ImGui.TextUnformatted($"Items with a listing limit · {config.Edit(RuleList.Caps).Amounts.Count}");
+        if (ImGui.BeginChild("##itemCapList", new Vector2(0, Math.Min(150, config.Edit(RuleList.Caps).Amounts.Count * 24 + 8)), true))
         {
-            foreach (var pair in config.ItemListingCaps.OrderBy(pair => ItemName(pair.Key)).ToArray())
+            foreach (var pair in config.Edit(RuleList.Caps).Amounts.OrderBy(pair => ItemName(pair.Key)).ToArray())
             {
                 ImGui.PushID("listingCap" + pair.Key);
-                if (ImGui.SmallButton("Remove")) { config.ItemListingCaps.Remove(pair.Key); save(); }
+                if (ImGui.SmallButton("Remove")) { config.Edit(RuleList.Caps).Amounts.Remove(pair.Key); save(); }
                 ImGui.SameLine();
                 ImGui.TextUnformatted($"{ItemName(pair.Key)} · max {pair.Value:N0}");
                 ImGui.PopID();
@@ -4094,8 +4099,9 @@ internal sealed class MainWindow : Window
     // Lets one item use its own price scope instead of the global Pricing setting, plus a scrollable list of all such items.
     private void DrawItemScopeOverride(uint itemId, string itemName)
     {
+        DrawListScope(RuleList.Prices);
         var global = config.GlobalPriceScope;
-        var current = config.ItemPriceScopeOverrides.TryGetValue(itemId, out var set) ? set : -1;
+        var current = config.Edit(RuleList.Prices).Prices.TryGetValue(itemId, out var set) ? set : -1;
         ImGui.TextUnformatted($"Price scope for this item (default: {ScopeNames[global]}):");
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
         for (var scope = -1; scope <= 2; scope++)
@@ -4104,21 +4110,21 @@ internal sealed class MainWindow : Window
             var label = scope < 0 ? "Default" : ScopeNames[scope];
             if (ImGui.RadioButton($"{label}##itemScope{itemId}", current == scope))
             {
-                if (scope < 0) config.ItemPriceScopeOverrides.Remove(itemId);
-                else config.ItemPriceScopeOverrides[itemId] = scope;
+                if (scope < 0) config.Edit(RuleList.Prices).Prices.Remove(itemId);
+                else config.Edit(RuleList.Prices).Prices[itemId] = scope;
                 save();
             }
         }
         ImGui.EndDisabled();
         ImGui.TextDisabled("Locks this item to the chosen scope for pricing, price checks and undercut alerts. Items on Data Center or Region use Universalis; retrieve the price again after changing it.");
-        if (config.ItemPriceScopeOverrides.Count == 0) return;
-        ImGui.TextUnformatted($"Items with their own scope · {config.ItemPriceScopeOverrides.Count}");
-        if (ImGui.BeginChild("##itemScopeList", new Vector2(0, Math.Min(150, config.ItemPriceScopeOverrides.Count * 24 + 8)), true))
+        if (config.Edit(RuleList.Prices).Prices.Count == 0) return;
+        ImGui.TextUnformatted($"Items with their own scope · {config.Edit(RuleList.Prices).Prices.Count}");
+        if (ImGui.BeginChild("##itemScopeList", new Vector2(0, Math.Min(150, config.Edit(RuleList.Prices).Prices.Count * 24 + 8)), true))
         {
-            foreach (var pair in config.ItemPriceScopeOverrides.OrderBy(pair => ItemName(pair.Key)).ToArray())
+            foreach (var pair in config.Edit(RuleList.Prices).Prices.OrderBy(pair => ItemName(pair.Key)).ToArray())
             {
                 ImGui.PushID("scopeOverride" + pair.Key);
-                if (ImGui.SmallButton("Remove")) { config.ItemPriceScopeOverrides.Remove(pair.Key); save(); }
+                if (ImGui.SmallButton("Remove")) { config.Edit(RuleList.Prices).Prices.Remove(pair.Key); save(); }
                 ImGui.SameLine();
                 ImGui.TextUnformatted($"{ItemName(pair.Key)} · {ScopeNames[pair.Value]}");
                 ImGui.PopID();
@@ -4313,11 +4319,11 @@ internal sealed class MainWindow : Window
             if (ImGui.SmallButton("Exclude")) AddExclusion(item.ItemId);
             ImGui.EndDisabled();
             ImGui.SameLine();
-            if (config.NoRepriceItemIds.Contains(item.ItemId))
+            if (config.Active(RuleList.NoReprice).Items.Contains(item.ItemId))
                 ImGui.TextDisabled("Protected");
             else
             {
-                ImGui.BeginDisabled(UiBusy || ventures.IsRunning || config.ExcludedItemIds.Contains(item.ItemId));
+                ImGui.BeginDisabled(UiBusy || ventures.IsRunning || config.Active(RuleList.Exceptions).Items.Contains(item.ItemId));
                 if (ImGui.SmallButton("Don't reprice")) AddNoReprice(item.ItemId);
                 ImGui.EndDisabled();
             }
@@ -4326,16 +4332,18 @@ internal sealed class MainWindow : Window
         ImGui.EndTable();
     }
 
-    private void AddExclusion(uint itemId)
+    private void AddExclusion(uint itemId, bool fromEditor = false)
     {
-        if (!config.ExcludedItemIds.Contains(itemId)) config.ExcludedItemIds.Add(itemId);
+        var items = (fromEditor ? config.Edit(RuleList.Exceptions) : config.Shortcut(RuleList.Exceptions)).Items;
+        if (!items.Contains(itemId)) items.Add(itemId);
         config.Normalize();
-        controller.ExcludeItem(itemId);
+        if (config.Active(RuleList.Exceptions).Items.Contains(itemId)) controller.ExcludeItem(itemId);
         save();
     }
 
     private void DrawExceptions()
     {
+        DrawListScope(RuleList.Exceptions);
         ImGui.TextUnformatted("Exception list");
         ImGui.TextWrapped("Items in Exceptions are always skipped by automatic listing, existing-listing updates, and Retainer sell. Add items from carried inventory, the chocobo saddlebag, or the item search. Exceptions are item-based, so an item added from either snapshot stays excluded wherever you later carry it. Items assigned to saved gear sets are also protected automatically. Manual price lookups remain available.");
 
@@ -4381,7 +4389,7 @@ internal sealed class MainWindow : Window
             .Select(group => new ItemChoice(group.Key, group.First().Name))
             .ToList();
         var pickerItems = inventoryItems.Concat(saddlebagItems).Concat(exceptionMatches)
-            .Where(item => !config.ExcludedItemIds.Contains(item.ItemId))
+            .Where(item => !config.Edit(RuleList.Exceptions).Items.Contains(item.ItemId))
             .GroupBy(item => item.ItemId).Select(group => group.First()).ToList();
         var preview = exceptionSelection is { } selected
             ? $"{selected.Name}  ·  #{selected.ItemId}"
@@ -4401,11 +4409,11 @@ internal sealed class MainWindow : Window
             }
             ImGui.EndCombo();
         }
-        var canAddException = exceptionSelection is { } choice && !config.ExcludedItemIds.Contains(choice.ItemId);
+        var canAddException = exceptionSelection is { } choice && !config.Edit(RuleList.Exceptions).Items.Contains(choice.ItemId);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || !canAddException);
         if (ImGui.Button("Add to exceptions") && exceptionSelection is { } addChoice)
         {
-            AddExclusion(addChoice.ItemId);
+            AddExclusion(addChoice.ItemId, true);
             exceptionSelection = null;
             exceptionBulkAddMessage = null;
         }
@@ -4424,9 +4432,9 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled(bulkMessage);
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Items on Exceptions · {config.ExcludedItemIds.Count}");
-        if (config.ExcludedItemIds.Count == 0) { ImGui.TextDisabled("No items on Exceptions yet."); return; }
-        DrawItemRuleTable("exceptions", config.ExcludedItemIds, 220, itemId =>
+        ImGui.TextUnformatted($"Items on Exceptions · {config.Edit(RuleList.Exceptions).Items.Count}");
+        if (config.Edit(RuleList.Exceptions).Items.Count == 0) { ImGui.TextDisabled("No items on Exceptions yet."); return; }
+        DrawItemRuleTable("exceptions", config.Edit(RuleList.Exceptions).Items, 220, itemId =>
             itemChoices.FirstOrDefault(x => x.ItemId == itemId)?.Name
             ?? controller.ExceptionInventoryCandidates.FirstOrDefault(x => x.ItemId == itemId)?.Name
             ?? controller.ExceptionSaddlebagCandidates.FirstOrDefault(x => x.ItemId == itemId)?.Name
@@ -4511,13 +4519,13 @@ internal sealed class MainWindow : Window
     private void AddExceptionSnapshotItems(IEnumerable<uint> snapshotItemIds, string source)
     {
         var itemIds = snapshotItemIds.Distinct().ToList();
-        var newItemIds = itemIds.Where(itemId => !config.ExcludedItemIds.Contains(itemId)).ToList();
+        var newItemIds = itemIds.Where(itemId => !config.Edit(RuleList.Exceptions).Items.Contains(itemId)).ToList();
         if (newItemIds.Count > 0)
         {
-            config.ExcludedItemIds.AddRange(newItemIds);
+            config.Edit(RuleList.Exceptions).Items.AddRange(newItemIds);
             config.Normalize();
             foreach (var itemId in newItemIds)
-                controller.ExcludeItem(itemId);
+                if (config.Active(RuleList.Exceptions).Items.Contains(itemId)) controller.ExcludeItem(itemId);
             save();
         }
 
@@ -4529,6 +4537,7 @@ internal sealed class MainWindow : Window
 
     private void DrawStrife()
     {
+        DrawListScope(RuleList.Strife);
         ImGui.BeginDisabled(!controller.CanStartListingItems || controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning);
         if (ImGui.Button("List eligible submarine parts"))
             RequestListingStart(controller.StartListingSubmarineParts);
@@ -4540,15 +4549,15 @@ internal sealed class MainWindow : Window
         ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
         ImGui.TextWrapped("Retainers ticked here always match the lowest competing listing instead of undercutting, whatever the pricing rule is. Submarine parts you already have 5 or more of listed ask before listing more.");
         var known = controller.KnownRetainerNames();
-        var chosen = config.StrifeRetainerNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var chosen = config.Edit(RuleList.Strife).Names.ToHashSet(StringComparer.OrdinalIgnoreCase);
         ImGui.TextUnformatted($"Your retainers · {chosen.Count(name => known.Contains(name, StringComparer.OrdinalIgnoreCase))} of {known.Count} on the Strife list");
         foreach (var name in known)
         {
             var on = chosen.Contains(name);
             if (ImGui.Checkbox($"{name}##strifeRetainer", ref on))
             {
-                if (on) config.StrifeRetainerNames.Add(name);
-                else config.StrifeRetainerNames.RemoveAll(existing => string.Equals(existing, name, StringComparison.OrdinalIgnoreCase));
+                if (on) config.Edit(RuleList.Strife).Names.Add(name);
+                else config.Edit(RuleList.Strife).Names.RemoveAll(existing => string.Equals(existing, name, StringComparison.OrdinalIgnoreCase));
                 config.Normalize();
                 save();
             }
@@ -4560,12 +4569,12 @@ internal sealed class MainWindow : Window
         ImGui.SameLine();
         if ((ImGui.Button("Add##strifeAdd") || entered) && strifeNewName.Trim().Length > 0)
         {
-            config.StrifeRetainerNames.Add(strifeNewName);
+            config.Edit(RuleList.Strife).Names.Add(strifeNewName);
             config.Normalize();
             strifeNewName = "";
             save();
         }
-        var extra = config.StrifeRetainerNames.Where(name => !known.Contains(name, StringComparer.OrdinalIgnoreCase)).ToArray();
+        var extra = config.Edit(RuleList.Strife).Names.Where(name => !known.Contains(name, StringComparer.OrdinalIgnoreCase)).ToArray();
         if (extra.Length > 0)
         {
             ImGui.Spacing();
@@ -4575,7 +4584,7 @@ internal sealed class MainWindow : Window
                 ImGui.TextUnformatted(name);
                 ImGui.SameLine();
                 if (ImGui.SmallButton($"Remove##strifeExtra{name}"))
-                { config.StrifeRetainerNames.Remove(name); save(); }
+                { config.Edit(RuleList.Strife).Names.Remove(name); save(); }
             }
         }
         ImGui.Separator();
@@ -4593,6 +4602,7 @@ internal sealed class MainWindow : Window
 
     private void DrawNoReprice()
     {
+        DrawListScope(RuleList.NoReprice);
         ImGui.TextUnformatted("Never reprice these items");
         ImGui.TextWrapped("Items on this list are still eligible for new listings. Their existing listings cannot be repriced by Update existing listings, Auto update, or the current-item price controls. Read-only price lookups still work. Use Don't market to skip new listings while allowing NPC sales; Exceptions blocks both.");
 
@@ -4637,7 +4647,7 @@ internal sealed class MainWindow : Window
             .GroupBy(item => item.ItemId)
             .Select(group => new ItemChoice(group.Key, group.First().Name));
         var pickerItems = noRepriceInventoryItems.Concat(noRepriceMatches)
-            .Where(item => !config.NoRepriceItemIds.Contains(item.ItemId))
+            .Where(item => !config.Edit(RuleList.NoReprice).Items.Contains(item.ItemId))
             .GroupBy(item => item.ItemId)
             .Select(group => group.First())
             .ToArray();
@@ -4660,7 +4670,7 @@ internal sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        var canAdd = noRepriceSelection is { } choice && !config.NoRepriceItemIds.Contains(choice.ItemId);
+        var canAdd = noRepriceSelection is { } choice && !config.Edit(RuleList.NoReprice).Items.Contains(choice.ItemId);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || !canAdd);
         if (ImGui.Button("Add to Don't reprice") && noRepriceSelection is { } addChoice)
         {
@@ -4670,26 +4680,27 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Items on Don't reprice · {config.NoRepriceItemIds.Count}");
-        if (config.NoRepriceItemIds.Count == 0)
+        ImGui.TextUnformatted($"Items on Don't reprice · {config.Edit(RuleList.NoReprice).Items.Count}");
+        if (config.Edit(RuleList.NoReprice).Items.Count == 0)
         {
             ImGui.TextDisabled("No items on Don't reprice yet.");
             return;
         }
 
-        DrawItemRuleTable("noReprice", config.NoRepriceItemIds, 260, itemId =>
+        DrawItemRuleTable("noReprice", config.Edit(RuleList.NoReprice).Items, 260, itemId =>
             itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}");
     }
 
     private void AddNoReprice(uint itemId)
     {
-        if (!config.NoRepriceItemIds.Contains(itemId)) config.NoRepriceItemIds.Add(itemId);
+        if (!config.Edit(RuleList.NoReprice).Items.Contains(itemId)) config.Edit(RuleList.NoReprice).Items.Add(itemId);
         config.Normalize();
         save();
     }
 
     private void DrawDontMarket()
     {
+        DrawListScope(RuleList.DontMarket);
         ImGui.TextUnformatted("Never create market listings for these items");
         ImGui.TextWrapped("Skip these items when creating new market listings, including Auto update and Batch selling. Existing listings can still be repriced. NPC vendoring stays available: add an item to the Retainer sale whitelist to always vendor it. Exceptions, saved gearsets and Don't vendor still take priority.");
 
@@ -4734,7 +4745,7 @@ internal sealed class MainWindow : Window
             .GroupBy(item => item.ItemId)
             .Select(group => new ItemChoice(group.Key, group.First().Name));
         var pickerItems = dontMarketInventoryItems.Concat(dontMarketMatches)
-            .Where(item => !config.DontMarketItemIds.Contains(item.ItemId))
+            .Where(item => !config.Edit(RuleList.DontMarket).Items.Contains(item.ItemId))
             .GroupBy(item => item.ItemId)
             .Select(group => group.First())
             .ToArray();
@@ -4757,7 +4768,7 @@ internal sealed class MainWindow : Window
             ImGui.EndCombo();
         }
 
-        var canAdd = dontMarketSelection is { } choice && !config.DontMarketItemIds.Contains(choice.ItemId);
+        var canAdd = dontMarketSelection is { } choice && !config.Edit(RuleList.DontMarket).Items.Contains(choice.ItemId);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || !canAdd);
         if (ImGui.Button("Add to Don't market") && dontMarketSelection is { } addChoice)
         {
@@ -4767,26 +4778,27 @@ internal sealed class MainWindow : Window
         ImGui.EndDisabled();
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Items on Don't market · {config.DontMarketItemIds.Count}");
-        if (config.DontMarketItemIds.Count == 0)
+        ImGui.TextUnformatted($"Items on Don't market · {config.Edit(RuleList.DontMarket).Items.Count}");
+        if (config.Edit(RuleList.DontMarket).Items.Count == 0)
         {
             ImGui.TextDisabled("No items on Don't market yet.");
             return;
         }
 
-        DrawItemRuleTable("dontMarket", config.DontMarketItemIds, 260, itemId =>
+        DrawItemRuleTable("dontMarket", config.Edit(RuleList.DontMarket).Items, 260, itemId =>
             itemChoices.FirstOrDefault(item => item.ItemId == itemId)?.Name ?? $"Item {itemId}");
     }
 
     private void AddDontMarket(uint itemId)
     {
-        if (!config.DontMarketItemIds.Contains(itemId)) config.DontMarketItemIds.Add(itemId);
+        if (!config.Edit(RuleList.DontMarket).Items.Contains(itemId)) config.Edit(RuleList.DontMarket).Items.Add(itemId);
         config.Normalize();
         save();
     }
 
     private void DrawBatchSelling()
     {
+        DrawListScope(RuleList.Batch);
         ImGui.TextUnformatted("Per-item batch sizes");
         ImGui.TextWrapped("Set a maximum per listing and, for batch-only runs, an optional total limit per item. For example, per listing 5 and total 20 lists no more than 20 items in four batches. A total of 0 means unlimited. Start listing items still processes all inventory, using the per-listing size. Exclusions take priority. Existing listings are not split.");
 
@@ -4822,7 +4834,7 @@ internal sealed class MainWindow : Window
                     : "No inventory items or matching item names found.");
             foreach (var candidate in pickerItems)
             {
-                var alreadyConfigured = config.BatchSaleQuantities.ContainsKey(candidate.ItemId);
+                var alreadyConfigured = config.Edit(RuleList.Batch).Amounts.ContainsKey(candidate.ItemId);
                 var label = $"{candidate.Name}  ·  #{candidate.ItemId}" + (alreadyConfigured ? " (batch size set)" : "");
                 ImGui.BeginDisabled(alreadyConfigured);
                 if (ImGui.Selectable(label, batchSelection?.ItemId == candidate.ItemId))
@@ -4838,12 +4850,12 @@ internal sealed class MainWindow : Window
         ImGui.SetNextItemWidth(180);
         ImGui.InputInt("Maximum total to list per run (0 = unlimited)", ref batchMaximumTotalInput);
         batchMaximumTotalInput = Math.Clamp(batchMaximumTotalInput, 0, 999_999_999);
-        var canAddBatchItem = batchSelection is { } choice && !config.BatchSaleQuantities.ContainsKey(choice.ItemId);
+        var canAddBatchItem = batchSelection is { } choice && !config.Edit(RuleList.Batch).Amounts.ContainsKey(choice.ItemId);
         ImGui.BeginDisabled(UiBusy || ventures.IsRunning || !canAddBatchItem);
         if (ImGui.Button("Add to batch list") && batchSelection is { } addChoice)
         {
-            config.BatchSaleQuantities[addChoice.ItemId] = (uint)batchQuantityInput;
-            config.BatchSaleMaxQuantities[addChoice.ItemId] = (uint)batchMaximumTotalInput;
+            config.Edit(RuleList.Batch).Amounts[addChoice.ItemId] = (uint)batchQuantityInput;
+            config.Edit(RuleList.Batch).Maximums[addChoice.ItemId] = (uint)batchMaximumTotalInput;
             config.Normalize();
             save();
             batchSelection = null;
@@ -4858,8 +4870,8 @@ internal sealed class MainWindow : Window
             ImGui.TextDisabled(bulkMessage);
 
         ImGui.Separator();
-        ImGui.TextUnformatted($"Items sold in batches · {config.BatchSaleQuantities.Count}");
-        if (config.BatchSaleQuantities.Count == 0)
+        ImGui.TextUnformatted($"Items sold in batches · {config.Edit(RuleList.Batch).Amounts.Count}");
+        if (config.Edit(RuleList.Batch).Amounts.Count == 0)
         {
             ImGui.TextDisabled("No batch sizes set. Every item will be listed as one full stack.");
             return;
@@ -4872,7 +4884,7 @@ internal sealed class MainWindow : Window
         ImGui.TableSetupColumn("Action", ImGuiTableColumnFlags.WidthFixed, 90);
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableHeadersRow();
-        foreach (var entry in config.BatchSaleQuantities.OrderBy(entry => itemChoices.FirstOrDefault(item => item.ItemId == entry.Key)?.Name ?? $"Item {entry.Key}").ToArray())
+        foreach (var entry in config.Edit(RuleList.Batch).Amounts.OrderBy(entry => itemChoices.FirstOrDefault(item => item.ItemId == entry.Key)?.Name ?? $"Item {entry.Key}").ToArray())
         {
             var name = itemChoices.FirstOrDefault(item => item.ItemId == entry.Key)?.Name
                 ?? controller.ExceptionInventoryCandidates.FirstOrDefault(item => item.ItemId == entry.Key)?.Name
@@ -4886,24 +4898,24 @@ internal sealed class MainWindow : Window
             ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
             if (ImGui.InputInt("##batchQuantity", ref quantity))
             {
-                config.BatchSaleQuantities[entry.Key] = (uint)Math.Clamp(quantity, 1, 9_999);
+                config.Edit(RuleList.Batch).Amounts[entry.Key] = (uint)Math.Clamp(quantity, 1, 9_999);
                 config.Normalize();
                 save();
             }
             ImGui.TableNextColumn();
-            var maximumTotal = (int)Math.Min(config.BatchSaleMaxQuantities.GetValueOrDefault(entry.Key), 999_999_999);
+            var maximumTotal = (int)Math.Min(config.Edit(RuleList.Batch).Maximums.GetValueOrDefault(entry.Key), 999_999_999);
             ImGui.SetNextItemWidth(110);
             if (ImGui.InputInt("##batchMaximumTotal", ref maximumTotal))
             {
-                config.BatchSaleMaxQuantities[entry.Key] = (uint)Math.Clamp(maximumTotal, 0, 999_999_999);
+                config.Edit(RuleList.Batch).Maximums[entry.Key] = (uint)Math.Clamp(maximumTotal, 0, 999_999_999);
                 config.Normalize();
                 save();
             }
             ImGui.TableNextColumn();
             if (ImGui.SmallButton("Remove"))
             {
-                config.BatchSaleQuantities.Remove(entry.Key);
-                config.BatchSaleMaxQuantities.Remove(entry.Key);
+                config.Edit(RuleList.Batch).Amounts.Remove(entry.Key);
+                config.Edit(RuleList.Batch).Maximums.Remove(entry.Key);
                 save();
             }
             ImGui.EndDisabled();
@@ -4923,16 +4935,16 @@ internal sealed class MainWindow : Window
         }
 
         var inventoryItems = controller.ExceptionInventoryCandidates
-            .Where(item => !config.ExcludedItemIds.Contains(item.ItemId))
+            .Where(item => !config.Active(RuleList.Exceptions).Items.Contains(item.ItemId))
             .GroupBy(item => item.ItemId)
             .Select(group => group.First())
             .ToArray();
         var added = 0;
         foreach (var item in inventoryItems)
         {
-            if (config.BatchSaleQuantities.ContainsKey(item.ItemId)) continue;
-            config.BatchSaleQuantities[item.ItemId] = (uint)batchQuantityInput;
-            config.BatchSaleMaxQuantities[item.ItemId] = (uint)batchMaximumTotalInput;
+            if (config.Edit(RuleList.Batch).Amounts.ContainsKey(item.ItemId)) continue;
+            config.Edit(RuleList.Batch).Amounts[item.ItemId] = (uint)batchQuantityInput;
+            config.Edit(RuleList.Batch).Maximums[item.ItemId] = (uint)batchMaximumTotalInput;
             added++;
         }
         config.Normalize();

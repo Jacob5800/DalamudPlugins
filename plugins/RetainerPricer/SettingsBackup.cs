@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace RetainerPricer;
 internal static class SettingsBackup
 {
-    private static readonly HashSet<string> Omitted = [nameof(PluginConfig.StrifeStock), nameof(PluginConfig.UniversalisRetainerListings), nameof(PluginConfig.UniversalisPendingItemIds), nameof(PluginConfig.UniversalisLastBoardSearchAt), nameof(PluginConfig.Version), nameof(PluginConfig.SettingsProfiles), nameof(PluginConfig.ActiveSettingsProfile), nameof(PluginConfig.SalvageWhitelistSeeded), nameof(PluginConfig.VoyageExceptionsSeeded), nameof(PluginConfig.MultiCharacterEnabled), nameof(PluginConfig.MultiCharacterTeleport), nameof(PluginConfig.MultiCharacterEndOn), nameof(PluginConfig.MultiCharacterEndOnId), nameof(PluginConfig.MultiCharacterCity), nameof(PluginConfig.MultiCharacters), nameof(PluginConfig.SetupWizardDone), nameof(PluginConfig.SetupWizardOffered), nameof(PluginConfig.SalesDuplicatesCleaned), nameof(PluginConfig.SalesConfirmationSince), nameof(PluginConfig.SalesRange), nameof(PluginConfig.LastOpenTab)];
+    private static readonly HashSet<string> Omitted = [nameof(PluginConfig.ListCharacters), nameof(PluginConfig.ListEditors), nameof(PluginConfig.CharacterLists), nameof(PluginConfig.StrifeStock), nameof(PluginConfig.UniversalisRetainerListings), nameof(PluginConfig.UniversalisPendingItemIds), nameof(PluginConfig.UniversalisLastBoardSearchAt), nameof(PluginConfig.Version), nameof(PluginConfig.SettingsProfiles), nameof(PluginConfig.ActiveSettingsProfile), nameof(PluginConfig.SalvageWhitelistSeeded), nameof(PluginConfig.VoyageExceptionsSeeded), nameof(PluginConfig.MultiCharacterEnabled), nameof(PluginConfig.MultiCharacterTeleport), nameof(PluginConfig.MultiCharacterEndOn), nameof(PluginConfig.MultiCharacterEndOnId), nameof(PluginConfig.MultiCharacterCity), nameof(PluginConfig.MultiCharacters), nameof(PluginConfig.SetupWizardDone), nameof(PluginConfig.SetupWizardOffered), nameof(PluginConfig.SalesDuplicatesCleaned), nameof(PluginConfig.SalesConfirmationSince), nameof(PluginConfig.SalesRange), nameof(PluginConfig.LastOpenTab)];
     internal static JsonObject Export(PluginConfig config)
     {
         var settings = new JsonObject();
@@ -27,6 +27,7 @@ internal static class SettingsBackup
     }
     internal static void Apply(PluginConfig target, JsonObject settings, bool mergeLists)
     {
+        target.ResetListViews();
         var current = JsonSerializer.SerializeToNode(target)!.AsObject();
         foreach (var pair in settings)
         {

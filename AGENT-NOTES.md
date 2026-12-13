@@ -37,11 +37,12 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.103 — Independent per-list character overrides default to All characters. Verify scope controls, inventory shortcuts and automation across logins in game. Profile checks now include the missing test host types and submarine methods.
 - Retainer Pricer 0.5.4.102 — Sales places Items left directly above Profit and preserves access without history. In-game layout check pending.
 - Retainer Pricer 0.5.4.101 — Sales remembers the period and custom dates across characters and restarts. Verify in-game reload.
 - Retainer Pricer 0.5.4.100 — Strife stock now saves per character with combined and individual views. Sales clears both filters when the selected owner disappears. Verify character switching, bell refresh and owner linking in game.
 - Retainer Pricer 0.5.4.99 — Sales > Items left shows only Strife sheet parts with positive known stock. In-game verification pending.
-- Retainer Pricer 0.5.4.98 — Strife Sales > Items left counts submarine parts in bags, retainer storage and active listings. Release build and 111 pricing checks passed. Verify bell refresh and counts in game. Separate profile checks blocked by stale FakeHost and missing SellItem reference.
+- Retainer Pricer 0.5.4.98 — Strife Sales > Items left counts submarine parts in bags, retainer storage and active listings. Release build and 111 pricing checks passed. Verify bell refresh and counts in game.
 - Achievement Progress 0.1.0.14 published. Ixali Fearcaller destination corrected. Feed and downloaded ZIP verified. In-game travel verification pending.
 - Achievement Progress 0.1.0.13 published. Hunting Log handles active attackers before resuming the hunt. Feed and downloaded ZIP verified. Mounted and on-foot combat behavior await in-game verification.
 - Achievement Progress 0.1.0.12 published. Route recovery, nearby target switching, position capture and stall history. Feed and downloaded ZIP verified. In-game verification pending. Camp approach overrides await verified entrance positions.

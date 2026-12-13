@@ -26,7 +26,9 @@ internal static class SettingsProfiles
     internal static void Capture(PluginConfig config)
     {
         if (string.IsNullOrEmpty(config.ActiveSettingsProfile)) return;
-        config.SettingsProfiles[config.ActiveSettingsProfile] = SettingsBackup.Export(config)["Settings"]!.ToJsonString();
+        var settings = SettingsBackup.Export(config)["Settings"]!.AsObject();
+        settings[nameof(config.CharacterLists)] = JsonSerializer.SerializeToNode(config.CharacterLists);
+        config.SettingsProfiles[config.ActiveSettingsProfile] = settings.ToJsonString();
     }
 
     private static string NewName(PluginConfig config, string name)
@@ -55,6 +57,7 @@ internal static class SettingsProfiles
         _ = settings.Deserialize<PluginConfig>() ?? throw new InvalidOperationException("Invalid profile settings.");
         Capture(config);
         SettingsBackup.Apply(config, settings, false);
+        config.CharacterLists = settings[nameof(config.CharacterLists)]?.Deserialize<Dictionary<RuleList, Dictionary<ulong, ListChanges>>>() ?? [];
         config.ActiveSettingsProfile = name;
     }
 
