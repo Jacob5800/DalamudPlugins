@@ -3,6 +3,9 @@ using RetainerPricer;
 
 var checks = 0;
 {
+    Check(!PurchaseTrace.InErrorWindow(null, 5) && !PurchaseTrace.InErrorWindow(6, 5), "ignore unrelated errors");
+    Check(PurchaseTrace.InErrorWindow(1, 1) && PurchaseTrace.InErrorWindow(1, 5000) && !PurchaseTrace.InErrorWindow(1, 5001), "only five seconds after dialog input");
+    Check(PurchaseTrace.ErrorText("a\nb") == "a b" && PurchaseTrace.ErrorText(new string('A', 200)).Length == 180, "bounded single-line error");
     var trace = new PurchaseTrace();
     var lines = new List<string>();
     trace.Request(50, 1, false, 0);

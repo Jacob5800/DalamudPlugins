@@ -7,6 +7,9 @@ internal sealed class PurchaseTrace
     private readonly List<Attempt> pending = [];
     private int sequence;
 
+    internal static bool InErrorWindow(long? input, long now) => input is long at && now - at is >= 0 and < 5000;
+    internal static string ErrorText(string text) => text[..Math.Min(text.Length, 180)].Replace('\r', ' ').Replace('\n', ' ');
+
     public string Request(uint item, uint qty, bool remote, long now)
     {
         var entry = new Attempt(++sequence, item, qty, remote ? "rpm" : "other", now);

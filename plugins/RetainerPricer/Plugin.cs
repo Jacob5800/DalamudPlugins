@@ -71,7 +71,7 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
         IGameGui gameGui, IDataManager data, IPlayerState player, IClientState clientState,
         ICondition condition, IAddonLifecycle addons, IDtrBar dtrBar,
-        IGameInteropProvider interop, ISigScanner sigScanner, IPluginLog log, IContextMenu contextMenu, IChatGui chat, INotificationManager notifications, IObjectTable objects, ITargetManager targets, IKeyState keyState, IMarketBoard marketBoard)
+        IGameInteropProvider interop, ISigScanner sigScanner, IPluginLog log, IContextMenu contextMenu, IChatGui chat, INotificationManager notifications, IObjectTable objects, ITargetManager targets, IKeyState keyState, IMarketBoard marketBoard, IToastGui toasts)
     {
         (this.pluginInterface, this.commands, this.framework, this.log) = (pluginInterface, commands, framework, log);
         this.keyState = keyState;
@@ -243,7 +243,7 @@ public sealed class Plugin : IDalamudPlugin
         chat.ChatMessage += OnChatMessage;
         this.clientState = clientState;
         clientState.Login += OnLogin;
-        boardProbe = new BoardProbe(gameGui, marketBoard, chat, clientState, objects, condition,
+        boardProbe = new BoardProbe(gameGui, marketBoard, chat, clientState, objects, condition, targets, toasts,
             () => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
                 desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || submarines.IsRunning ||
                 multiCharacters.IsRunning || expertDelivery.IsActive);

@@ -1,4 +1,4 @@
-## 0.5.4.107
+## 0.5.4.108
 
-- [BoardPurchase] now logs when market windows and confirmation dialogs open and close, including the board mode and interaction state.
-- Purchase events are logged immediately. Matching now recognizes HQ item IDs in confirmations.
+- [BoardPurchase] now logs active game conditions, selected and soft targets, the scene object and confirmation button clicks to help compare normal market board and /rpm interactions.
+- The log also captures up to 180 characters of error messages shown within five seconds of a confirmation click.

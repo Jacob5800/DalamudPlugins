@@ -12,7 +12,7 @@ using System.Collections.Concurrent;
 namespace RetainerPricer;
 
 internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChatGui chat,
-    IClientState client, IObjectTable objects, ICondition conditions, Func<bool> busy)
+    IClientState client, IObjectTable objects, ICondition conditions, ITargetManager targets, IToastGui toasts, Func<bool> busy)
 {
     private readonly ConcurrentQueue<(long Run, uint Item)> replies = new();
     private long started;
@@ -34,12 +34,17 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
 
     private volatile bool owned;
     private IPluginLog? diagnostic;
+    private long? dialogInput;
+    private string? dialogSource;
+    private string? sessionSource;
 
     private static readonly string[] Observed = ["ItemSearch", "ItemSearchResult", "SelectYesno"];
 
     public void Listen(IAddonLifecycle addons, IPluginLog log)
     {
         diagnostic = log;
+        addons.RegisterListener(AddonEvent.PreReceiveEvent, "SelectYesno", OnDialogInput);
+        toasts.ErrorToast += OnError;
         foreach (var name in Observed)
         {
             addons.RegisterListener(AddonEvent.PostSetup, name, Snapshot);
@@ -50,6 +55,8 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     public void Unlisten(IAddonLifecycle addons)
     {
         diagnostic = null;
+        addons.UnregisterListener(AddonEvent.PreReceiveEvent, "SelectYesno", OnDialogInput);
+        toasts.ErrorToast -= OnError;
         foreach (var name in Observed)
         {
             addons.UnregisterListener(AddonEvent.PostSetup, name, Snapshot);
@@ -57,8 +64,31 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         }
     }
 
+    private void OnDialogInput(AddonEvent stage, AddonArgs args)
+    {
+        if (dialogSource == null || args is not AddonReceiveEventArgs input ||
+            (AtkEventType)input.AtkEventType != AtkEventType.ButtonClick ||
+            !Visible("ItemSearch") || !Visible("ItemSearchResult")) return;
+        dialogInput = Environment.TickCount64;
+        diagnostic?.Information("[BoardPurchase] SelectYesno button source={Source} param={Param}",
+            dialogSource, input.EventParam);
+        Snapshot(stage, args);
+    }
+
+    private void OnError(ref Dalamud.Game.Text.SeStringHandling.SeString message, ref bool isHandled)
+    {
+        var now = Environment.TickCount64;
+        if (dialogInput is not long at || !PurchaseTrace.InErrorWindow(at, now)) return;
+        diagnostic?.Information("[BoardPurchase] Error toast near dialog input +{Ms}ms text={Text}",
+            now - at, PurchaseTrace.ErrorText(message.TextValue));
+    }
+
+    private static string Describe(Dalamud.Game.ClientState.Objects.Types.IGameObject? obj) =>
+        obj == null ? "none" : $"{obj.ObjectKind}/{obj.BaseId}";
+
     private void Snapshot(AddonEvent stage, AddonArgs args)
     {
+        if (args.AddonName == "SelectYesno" && stage == AddonEvent.PreFinalize) dialogSource = null;
         if (diagnostic == null || !client.IsLoggedIn || conditions[ConditionFlag.BetweenAreas]) return;
         var board = (AddonItemSearch*)gui.GetAddonByName("ItemSearch").Address;
         if (args.AddonName == "SelectYesno" && (board == null || !Visible("ItemSearchResult"))) return;
@@ -66,11 +96,32 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         var agent = AgentItemSearch.Instance();
         var events = EventFramework.Instance();
         var mode = board != null && board->AtkUnitBase.IsReady ? board->Mode.ToString() : "unknown";
-        var source = owned || handler != null ? "rpm" : "other";
+        if (args.AddonName == "ItemSearch" && stage == AddonEvent.PostSetup)
+        {
+            sessionSource = owned || handler != null ? "rpm" : "other";
+            dialogInput = null;
+        }
+        var source = sessionSource ?? (owned || handler != null ? "rpm" : "other");
+        if (args.AddonName == "SelectYesno" && stage == AddonEvent.PostSetup)
+        {
+            dialogSource = source;
+            dialogInput = null;
+        }
+        if (args.AddonName == "ItemSearch" && stage == AddonEvent.PreFinalize)
+        {
+            sessionSource = null;
+            dialogSource = null;
+            dialogInput = null;
+        }
         var tasks = events == null ? -1L : (long)events->EventSceneModule.TaskManager.Tasks.LongCount;
         diagnostic.Information("[BoardPurchase] {Stage} {Window} source={Source} mode={Mode} openerPresent={Opener} eventTasks={Tasks} item={Item}",
             stage, args.AddonName, source, mode, agent != null && agent->OpenerEventInterface != null,
             tasks, agent == null ? 0u : agent->ResultItemId);
+        var sceneId = events == null ? 0UL : (ulong)events->SceneGameObjectId;
+        var scene = sceneId is 0 or 0xE0000000 ? "none" :
+            objects.SearchById(sceneId) is { } obj ? Describe(obj) : "unresolved";
+        diagnostic.Information("[BoardPurchase] flags={Flags} selected={Selected} soft={Soft} scene={Scene}",
+            string.Join(",", conditions.AsReadOnlySet().Order()), Describe(targets.Target), Describe(targets.SoftTarget), scene);
     }
     public bool RemoteOpen => owned;
     private long closeDeadline;
