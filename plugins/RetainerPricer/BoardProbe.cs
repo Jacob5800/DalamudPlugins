@@ -47,6 +47,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         diagnostic = log;
         addons.RegisterListener(AddonEvent.PreReceiveEvent, "SelectYesno", OnDialogInput);
         toasts.ErrorToast += OnError;
+        market.ItemPurchased += OnBought;
         foreach (var name in Observed)
         {
             addons.RegisterListener(AddonEvent.PostSetup, name, Snapshot);
@@ -59,6 +60,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         diagnostic = null;
         addons.UnregisterListener(AddonEvent.PreReceiveEvent, "SelectYesno", OnDialogInput);
         toasts.ErrorToast -= OnError;
+        market.ItemPurchased -= OnBought;
         foreach (var name in Observed)
         {
             addons.UnregisterListener(AddonEvent.PostSetup, name, Snapshot);
@@ -119,15 +121,27 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             staged.ItemId, staged.Quantity, staged.UnitPrice, staged.TotalTax, sent);
         if (!sent) chat.Print("Remote buy: the game did not send the purchase. Use /rpm close.");
         // The results window hangs after the purchase reply on a remote board; close it for the user shortly after.
-        else remoteBuyAt = Environment.TickCount64;
+        else
+        {
+            remoteBuyAnswered = false;
+            remoteBuyAt = Environment.TickCount64;
+        }
     }
 
     private long remoteBuyAt;
+    private volatile bool remoteBuyAnswered;
+
+    // The purchase reply (success or error) arrives in roughly 0.2-0.5 s; close as soon as it does.
+    private void OnBought(Dalamud.Game.Network.Structures.IMarketBoardPurchase purchase)
+    {
+        if (remoteBuyAt != 0) remoteBuyAnswered = true;
+    }
 
     private void OnError(ref Dalamud.Game.Text.SeStringHandling.SeString message, ref bool isHandled)
     {
         var now = Environment.TickCount64;
         if (dialogInput is not long at || !PurchaseTrace.InErrorWindow(at, now)) return;
+        if (remoteBuyAt != 0) remoteBuyAnswered = true;
         diagnostic?.Information("[BoardPurchase] Error toast near dialog input +{Ms}ms text={Text}",
             now - at, PurchaseTrace.ErrorText(message.TextValue));
     }
@@ -335,7 +349,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             return;
         }
         if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
-        if (remoteBuyAt != 0 && Environment.TickCount64 - remoteBuyAt >= 1500 && !Blocked())
+        if (remoteBuyAt != 0 && (remoteBuyAnswered || Environment.TickCount64 - remoteBuyAt >= 1500) && !Blocked())
         {
             // Close only the stuck results list; the search window stays open for the next item.
             remoteBuyAt = 0;
