@@ -1,3 +1,7 @@
+## 0.5.4.99
+
+- Sales now shows only the seven Strife sheet parts with stock in your bags, retainer storage or market listings under Items left.
+
 ## 0.5.4.98
 
 - With Strife enabled, expand Items left in Sales to see submarine parts in your bags, retainer storage and market listings for the current character. Refresh at a summoning bell to update retainer counts.

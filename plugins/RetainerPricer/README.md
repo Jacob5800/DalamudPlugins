@@ -118,7 +118,7 @@ Enable **Show home prices in item tooltips** in Settings to append prices inside
 
 ### Submarine parts in Sales
 
-With Strife enabled, expand Items left in Sales to see submarine parts in your bags, retainer storage and market listings for the current character. Refresh at a summoning bell to update retainer counts.
+With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Refresh at a summoning bell to update retainer counts.
 
 ### Marketboard ROI
 

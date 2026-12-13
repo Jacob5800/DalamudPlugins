@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.98",
+  "AssemblyVersion": "0.5.4.99",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.98\n\n- With Strife enabled, expand Items left in Sales to see submarine parts in your bags, retainer storage and market listings for the current character. Refresh at a summoning bell to update retainer counts.",
+  "Changelog": "## 0.5.4.99\n\n- Sales now shows only the seven Strife sheet parts with stock in your bags, retainer storage or market listings under Items left.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

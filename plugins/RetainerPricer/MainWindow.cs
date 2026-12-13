@@ -2514,7 +2514,7 @@ internal sealed class MainWindow : Window
         var (bags, snapshots, size) = stockSources;
         var stored = snapshots.Count(snapshot => snapshot.StoredParts != null);
         var partial = bags == null || size == 0 || stored != size;
-        ImGui.TextWrapped("Current character only. Bags are live. Storage and market listings are from each retainer's last snapshot. Sales filters do not affect stock.");
+        ImGui.TextWrapped("Only Strife sheet parts with known stock on this character are shown. Bags are live. Storage and market listings are from each retainer's last snapshot. Sales filters do not affect stock.");
         if (size == 0) ImGui.TextWrapped("Retainer roster unavailable. Open the summoning bell to load it.");
         else ImGui.TextWrapped($"Retainers with storage: {stored}/{size}   Listings: {snapshots.Count}/{size}");
         if (snapshots.Count > 0) ImGui.TextDisabled($"Oldest snapshot: {snapshots.Min(s => s.RefreshedAt).LocalDateTime:g}");
@@ -2526,7 +2526,7 @@ internal sealed class MainWindow : Window
             stockRefresh = default;
         }
         ImGui.EndDisabled();
-        stockParts ??= itemChoices.Where(item => item.Name.Contains("-class", StringComparison.OrdinalIgnoreCase) && controller.IsPart(item.ItemId))
+        stockParts ??= itemChoices.Where(item => DefaultPartCosts.ContainsKey(item.Name) && controller.IsPart(item.ItemId))
             .OrderBy(item => item.Name).ToArray();
         if (!ImGui.BeginTable("##PartStock", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable)) return;
         ImGui.TableSetupColumn("Submarine part", ImGuiTableColumnFlags.WidthStretch, 3f);
@@ -2538,6 +2538,7 @@ internal sealed class MainWindow : Window
         foreach (var part in stockParts)
         {
             var counts = PartStock.Count(part.ItemId, bags, snapshots);
+            if (counts.Total == 0) continue;
             ImGui.TableNextRow();
             ImGui.TableNextColumn(); ImGui.TextUnformatted(part.Name);
             ImGui.TableNextColumn(); ImGui.TextUnformatted(bags == null ? "-" : $"{counts.Bags:N0}");
@@ -2886,7 +2887,7 @@ internal sealed class MainWindow : Window
     {
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
-        ImGui.TextWrapped("With Strife enabled, expand Items left in Sales to see submarine parts in your bags, retainer storage and market listings for the current character. Refresh at a summoning bell to update retainer counts.");
+        ImGui.TextWrapped("With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Refresh at a summoning bell to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");
         ImGui.TextWrapped("Profiles: create, rename and switch named settings presets in the Profiles tab. Changes save automatically to the active profile, including item lists and toggles. Stop active operations and watchers before switching. Import/export shares the active profile without including market caches.");
