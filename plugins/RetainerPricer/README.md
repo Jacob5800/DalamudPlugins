@@ -69,6 +69,10 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.4.116
+
+- Experimental `/rpm keepopen`: fixed an extra listing disappearing from the results after a purchase. The experiment now only logs diagnostics; it does not yet keep the results usable.
+
 ## 0.5.4.115
 
 - Experimental: `/rpm keepopen` keeps the results list open after a remote purchase instead of closing it. Off by default; type it again to turn it off. If the results get stuck, use `/rpm close`.

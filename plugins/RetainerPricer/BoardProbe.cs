@@ -135,28 +135,63 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     // The purchase reply (success or error) arrives in roughly 0.2-0.5 s; close as soon as it does.
     private void OnBought(Dalamud.Game.Network.Structures.IMarketBoardPurchase purchase)
     {
+        // keepopen probe: also diff normal-board purchases, to compare with the remote board.
+        if (keepOpen && yesSnapshot != null) keepOpenBought = true;
         if (remoteBuyAt == 0) return;
-        boughtItem = purchase.CatalogId;
         remoteBuyAnswered = true;
     }
 
-    // Experiment (/rpm keepopen): instead of closing the results, run the game's own purchase-reply handler,
-    // which a remote board never reaches, and log whether the results window recovers.
+    // Experiment (/rpm keepopen): leave the results open after a purchase and log which bytes of the
+    // item-search agent and the results window changed between the confirmation and 1.5 s after the reply.
+    // Running it on a normal board and on /rpm shows which state the remote board never gets back.
+    // (0.5.4.115 also called ProcessPurchaseResponse; the game already runs it remotely, so that removed a second row.)
     private bool keepOpen;
-    private volatile uint boughtItem;
+    private volatile bool keepOpenBought;
     private long keepOpenCheckAt;
+    private byte[]? yesSnapshot;
+    private string yesSource = "";
 
     private void KeepOpenAfterBuy()
     {
-        var proxy = (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
-        LogResultState("before");
-        if (proxy != null && boughtItem != 0)
-        {
-            proxy->ProcessPurchaseResponse(boughtItem, 0);
-            diagnostic?.Information("[BoardPurchase] keepopen: ProcessPurchaseResponse({Item}, 0) called.", boughtItem);
-        }
-        boughtItem = 0;
+        LogResultState("reply");
         keepOpenCheckAt = Environment.TickCount64;
+    }
+
+    private const int ResultsBytes = 0x400;
+
+    private byte[]? TakeSnapshot()
+    {
+        var agent = AgentItemSearch.Instance();
+        var results = (byte*)gui.GetAddonByName("ItemSearchResult").Address;
+        if (agent == null || results == null) return null;
+        var size = sizeof(AgentItemSearch);
+        var bytes = new byte[size + ResultsBytes];
+        new ReadOnlySpan<byte>(agent, size).CopyTo(bytes);
+        new ReadOnlySpan<byte>(results, ResultsBytes).CopyTo(bytes.AsSpan(size));
+        return bytes;
+    }
+
+    private void LogSnapshotDiff()
+    {
+        var before = yesSnapshot;
+        yesSnapshot = null;
+        var after = TakeSnapshot();
+        if (before == null || after == null || before.Length != after.Length)
+        {
+            diagnostic?.Information("[BoardPurchase] keepopen diff skipped (results window gone).");
+            return;
+        }
+        var agentSize = sizeof(AgentItemSearch);
+        var parts = new List<string>();
+        for (var i = 0; i + 4 <= before.Length && parts.Count < 120; i += 4)
+        {
+            var a = BitConverter.ToUInt32(before, i);
+            var b = BitConverter.ToUInt32(after, i);
+            if (a == b) continue;
+            parts.Add(i < agentSize ? $"A+{i:X}:{a:X}>{b:X}" : $"R+{i - agentSize:X}:{a:X}>{b:X}");
+        }
+        diagnostic?.Information("[BoardPurchase] keepopen diff source={Source} changes={Count}: {Diff}",
+            yesSource, parts.Count, string.Join(" ", parts));
     }
 
     private void LogResultState(string when)
@@ -202,6 +237,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         {
             dialogSource = source;
             dialogInput = null;
+            if (keepOpen) { yesSnapshot = TakeSnapshot(); yesSource = source; keepOpenBought = false; }
         }
         if (args.AddonName == "ItemSearch" && stage == AddonEvent.PreFinalize)
         {
@@ -378,6 +414,18 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
 
     public void Tick()
     {
+        // keepopen probe runs for normal boards too, so it sits before the remote-board early return.
+        if (keepOpenBought && keepOpenCheckAt == 0)
+        {
+            keepOpenBought = false;
+            if (remoteBuyAt == 0) KeepOpenAfterBuy();
+        }
+        if (keepOpenCheckAt != 0 && Environment.TickCount64 - keepOpenCheckAt >= 1500)
+        {
+            keepOpenCheckAt = 0;
+            LogResultState("after 1.5s");
+            LogSnapshotDiff();
+        }
         if (handler == null && !owned && closeDeadline == 0) return;
         if (!client.IsLoggedIn || territory != client.TerritoryType || objects.LocalPlayer?.GameObjectId != player ||
             conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51] ||
@@ -389,11 +437,6 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             return;
         }
         if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
-        if (keepOpenCheckAt != 0 && Environment.TickCount64 - keepOpenCheckAt >= 1500)
-        {
-            keepOpenCheckAt = 0;
-            LogResultState("after 1.5s");
-        }
         if (keepOpen && remoteBuyAt != 0 && remoteBuyAnswered)
         {
             remoteBuyAt = 0;
