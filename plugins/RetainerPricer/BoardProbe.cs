@@ -152,7 +152,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         }
         else if (args.Equals("buytest", StringComparison.OrdinalIgnoreCase)) BuyTest();
         else if (args.Length == 0) Start();
-        else chat.Print("Use /rpm or /rpm close.");
+        else chat.Print("Use /rpm, /rpm close or /rpm buytest.");
     }
 
     // Experimental: one direct purchase request per remote board session, capped at 10 gil including tax.

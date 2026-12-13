@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.108",
+  "AssemblyVersion": "0.5.4.109",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.108\n\n- [BoardPurchase] now logs active game conditions, selected and soft targets, the scene object and confirmation button clicks to help compare normal market board and /rpm interactions.\n- The log also captures up to 180 characters of error messages shown within five seconds of a confirmation click.",
+  "Changelog": "## 0.5.4.109\n\n- Experimental: `/rpm buytest` sends one purchase request for the cheapest listing on a remote board that costs 10 gil or less including tax, and reports whether the game sent it.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
