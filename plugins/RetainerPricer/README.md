@@ -69,6 +69,10 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.4.112
+
+- Remote market board (/rpm): after a purchase, the board now closes itself so it no longer stays stuck. Use /rpm to open it again.
+
 ## 0.5.4.111
 
 - Fixed remote market board buying (/rpm): pressing Yes now buys the listing you selected instead of failing with "Unable to complete market transaction", and the purchase window no longer freezes afterwards.

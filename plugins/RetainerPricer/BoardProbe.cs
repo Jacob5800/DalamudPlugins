@@ -118,7 +118,11 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         diagnostic?.Information("[BoardPurchase] Remote buy item={Item} qty={Qty} unit={Unit} tax={Tax} sent={Sent}",
             staged.ItemId, staged.Quantity, staged.UnitPrice, staged.TotalTax, sent);
         if (!sent) chat.Print("Remote buy: the game did not send the purchase. Use /rpm close.");
+        // The results window hangs after the purchase reply on a remote board; close it for the user shortly after.
+        else remoteBuyAt = Environment.TickCount64;
     }
+
+    private long remoteBuyAt;
 
     private void OnError(ref Dalamud.Game.Text.SeStringHandling.SeString message, ref bool isHandled)
     {
@@ -244,6 +248,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     {
         Stop();
         owned = false;
+        remoteBuyAt = 0;
         sentResults = sentSearch = sentHide = false;
         closeDeadline = Environment.TickCount64 + 3000;
     }
@@ -330,6 +335,12 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             return;
         }
         if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
+        if (remoteBuyAt != 0 && Environment.TickCount64 - remoteBuyAt >= 1500 && !Blocked())
+        {
+            BeginClose();
+            chat.Print("Purchase sent. Closing the board; use /rpm to open it again.");
+            return;
+        }
         if (owned && !Visible("ItemSearch"))
         {
             owned = false;

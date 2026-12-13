@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.111",
+  "AssemblyVersion": "0.5.4.112",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.111\n\n- Fixed remote market board buying (/rpm): pressing Yes now buys the listing you selected instead of failing with \"Unable to complete market transaction\", and the purchase window no longer freezes afterwards.",
+  "Changelog": "## 0.5.4.112\n\n- Remote market board (/rpm): after a purchase, the board now closes itself so it no longer stays stuck. Use /rpm to open it again.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
