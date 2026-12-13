@@ -8,6 +8,8 @@ using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace RetainerPricer;
 
@@ -148,8 +150,48 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             player = objects.LocalPlayer.GameObjectId;
             BeginClose();
         }
+        else if (args.Equals("buytest", StringComparison.OrdinalIgnoreCase)) BuyTest();
         else if (args.Length == 0) Start();
         else chat.Print("Use /rpm or /rpm close.");
+    }
+
+    // Experimental: one direct purchase request per remote board session, capped at 10 gil including tax.
+    // Answers whether the game builds the request without a board interaction and whether the server accepts it.
+    private const uint BuyTestCap = 10;
+    private bool buyTested;
+
+    private void BuyTest()
+    {
+        if (!owned || !Visible("ItemSearchResult"))
+        {
+            chat.Print("Open /rpm and search an item first; the buy test only runs on a remote board with results open.");
+            return;
+        }
+        if (buyTested) { chat.Print("Buy test already ran for this board. Close it with /rpm close and reopen to retry."); return; }
+        if (Blocked()) { chat.Print("Close any open dialog before the buy test."); return; }
+        var info = InfoModule.Instance();
+        var proxy = info == null ? null : (InfoProxyItemSearch*)info->GetInfoProxyById(InfoProxyId.ItemSearch);
+        if (proxy == null || proxy->ListingCount == 0) { chat.Print("No listings loaded."); return; }
+        var count = Math.Min(proxy->ListingCount, 100u);
+        int pick = -1;
+        ulong pickTotal = ulong.MaxValue;
+        for (var i = 0; i < count; i++)
+        {
+            ref var row = ref proxy->Listings[i];
+            var total = (ulong)row.UnitPrice * row.Quantity + row.TotalTax;
+            if (row.ListingId != 0 && total <= BuyTestCap && total < pickTotal) { pick = i; pickTotal = total; }
+        }
+        if (pick < 0) { chat.Print($"No listing costs {BuyTestCap} gil or less including tax. Search a cheaper item."); return; }
+        buyTested = true;
+        ref var listing = ref proxy->Listings[pick];
+        var item = listing.ItemId;
+        var set = proxy->SetLastPurchasedItem((MarketBoardListing*)Unsafe.AsPointer(ref listing));
+        var sent = set && proxy->SendPurchaseRequestPacket();
+        diagnostic?.Information("[BoardPurchase] Buy test item={Item} qty={Qty} total={Total} setLast={Set} sent={Sent}",
+            item, listing.Quantity, pickTotal, set, sent);
+        chat.Print(sent
+            ? $"Buy test sent for item {item} ({pickTotal} gil incl. tax). Watch chat for the purchase result."
+            : $"Buy test: the game refused to build the request (setLast={set}). Remote purchasing needs a board interaction.");
     }
 
     private bool Blocked() => busy() || conditions[ConditionFlag.OccupiedSummoningBell] ||
@@ -221,6 +263,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         }
         territory = client.TerritoryType;
         player = objects.LocalPlayer!.GameObjectId;
+        buyTested = false;
         previous = agent->ResultItemId;
         var run = started = Environment.TickCount64;
         ready = 0;

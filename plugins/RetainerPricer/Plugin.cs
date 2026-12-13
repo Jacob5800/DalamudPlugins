@@ -261,7 +261,7 @@ public sealed class Plugin : IDalamudPlugin
         rpmRegistered = commands.AddHandler("/rpm", new CommandInfo((command, args) =>
         {
             _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(args.Trim()); });
-        }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board." });
+        }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board. /rpm buytest sends one experimental purchase of the cheapest listing up to 10 gil." });
         boardLifecycle = addons;
         boardProbe.Listen(addons, log);
         marketBoard.PurchaseRequested += OnPurchaseRequested;
