@@ -1,4 +1,3 @@
-## 0.5.4.114
+## 0.5.4.115
 
-- Price lookup has a new Remote marketboard button that opens the market board from anywhere (same as /rpm).
-- The remote market board no longer posts routine status messages in chat; they go to the Dalamud log.
+- Experimental: `/rpm keepopen` keeps the results list open after a remote purchase instead of closing it. Off by default; type it again to turn it off. If the results get stuck, use `/rpm close`.

@@ -125,6 +125,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         {
             remoteBuyAnswered = false;
             remoteBuyAt = Environment.TickCount64;
+            if (keepOpen) LogResultState("at send");
         }
     }
 
@@ -134,7 +135,39 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     // The purchase reply (success or error) arrives in roughly 0.2-0.5 s; close as soon as it does.
     private void OnBought(Dalamud.Game.Network.Structures.IMarketBoardPurchase purchase)
     {
-        if (remoteBuyAt != 0) remoteBuyAnswered = true;
+        if (remoteBuyAt == 0) return;
+        boughtItem = purchase.CatalogId;
+        remoteBuyAnswered = true;
+    }
+
+    // Experiment (/rpm keepopen): instead of closing the results, run the game's own purchase-reply handler,
+    // which a remote board never reaches, and log whether the results window recovers.
+    private bool keepOpen;
+    private volatile uint boughtItem;
+    private long keepOpenCheckAt;
+
+    private void KeepOpenAfterBuy()
+    {
+        var proxy = (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
+        LogResultState("before");
+        if (proxy != null && boughtItem != 0)
+        {
+            proxy->ProcessPurchaseResponse(boughtItem, 0);
+            diagnostic?.Information("[BoardPurchase] keepopen: ProcessPurchaseResponse({Item}, 0) called.", boughtItem);
+        }
+        boughtItem = 0;
+        keepOpenCheckAt = Environment.TickCount64;
+    }
+
+    private void LogResultState(string when)
+    {
+        var proxy = (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
+        var agent = AgentItemSearch.Instance();
+        var results = (AtkUnitBase*)gui.GetAddonByName("ItemSearchResult").Address;
+        diagnostic?.Information("[BoardPurchase] keepopen {When}: waitingListings={Wait} listings={Count} staged={Staged} pushPending={Push} resultsVisible={Vis} resultsReady={Ready} blocked={Blocked}",
+            when, proxy != null && proxy->WaitingForListings, proxy == null ? 0 : proxy->ListingCount,
+            proxy != null && proxy->LastPurchasedMarketboardItem.Present, agent != null && agent->IsItemPushPending,
+            results != null && results->IsVisible, results != null && results->IsReady, Blocked());
     }
 
     private void OnError(ref Dalamud.Game.Text.SeStringHandling.SeString message, ref bool isHandled)
@@ -212,8 +245,15 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             BeginClose();
         }
         else if (args.Equals("buytest", StringComparison.OrdinalIgnoreCase)) BuyTest();
+        else if (args.Equals("keepopen", StringComparison.OrdinalIgnoreCase))
+        {
+            keepOpen = !keepOpen;
+            chat.Print(keepOpen
+                ? "Experiment on: after a remote purchase the results stay open (until you log out or reload the plugin). If they get stuck, use /rpm close. /rpm keepopen turns it off."
+                : "Experiment off: the results close after a remote purchase again.");
+        }
         else if (args.Length == 0) Start();
-        else chat.Print("Use /rpm, /rpm close or /rpm buytest.");
+        else chat.Print("Use /rpm, /rpm close, /rpm buytest or /rpm keepopen.");
     }
 
     // Experimental: one direct purchase of the cheapest listing per remote board session (no price cap, no confirmation).
@@ -349,6 +389,17 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             return;
         }
         if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
+        if (keepOpenCheckAt != 0 && Environment.TickCount64 - keepOpenCheckAt >= 1500)
+        {
+            keepOpenCheckAt = 0;
+            LogResultState("after 1.5s");
+        }
+        if (keepOpen && remoteBuyAt != 0 && remoteBuyAnswered)
+        {
+            remoteBuyAt = 0;
+            KeepOpenAfterBuy();
+            return;
+        }
         if (remoteBuyAt != 0 && (remoteBuyAnswered || Environment.TickCount64 - remoteBuyAt >= 1500) && !Blocked())
         {
             // Close only the stuck results list; the search window stays open for the next item.
