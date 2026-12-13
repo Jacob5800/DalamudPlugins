@@ -79,6 +79,35 @@ internal sealed record PartStock(long Bags, long Storage, long Listed)
     }
 }
 
+public sealed class CharacterPartStock
+{
+    public string Name { get; set; } = "";
+    public Dictionary<uint, long>? Bags { get; set; }
+    public DateTimeOffset BagsAt { get; set; }
+    public int? RosterSize { get; set; }
+    public Dictionary<ulong, RetainerListingCache> Retainers { get; set; } = [];
+
+    internal void Record(RetainerListingCache source, Func<uint, bool> isPart)
+    {
+        var previous = Retainers.GetValueOrDefault(source.RetainerId);
+        Retainers[source.RetainerId] = new()
+        {
+            RetainerId = source.RetainerId,
+            RefreshedAt = source.RefreshedAt,
+            StoredParts = source.StoredParts ?? previous?.StoredParts,
+            StorageAt = source.StoredParts == null ? previous?.StorageAt : source.RefreshedAt,
+            Listings = source.Listings.Where(x => isPart(x.ItemId)).ToList()
+        };
+    }
+
+    internal static Dictionary<uint, long>? SumBags(IEnumerable<CharacterPartStock> characters)
+    {
+        var bags = characters.Select(c => c.Bags).OfType<Dictionary<uint, long>>().ToList();
+        return bags.Count == 0 ? null : bags.SelectMany(b => b).GroupBy(x => x.Key)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Value));
+    }
+}
+
 public sealed class RetainerListingCache
 {
     public uint WorldId { get; set; }
@@ -88,6 +117,7 @@ public sealed class RetainerListingCache
     public ushort? VentureId { get; set; }
     public DateTimeOffset? VentureCompletesAt { get; set; }
     // Null means the storage pages were unavailable at the listing snapshot.
+    public DateTimeOffset? StorageAt { get; set; }
     public Dictionary<uint, long>? StoredParts { get; set; }
     public List<RetainerListingCacheEntry> Listings { get; set; } = [];
     // Retainer gil when the listings were read; used to tell sales apart from listings you took down.
@@ -104,6 +134,15 @@ public sealed record StaleListing(ulong RetainerId, string RetainerName, uint It
 public sealed record RetainerListingCacheEntry(uint ItemId, bool IsHq, uint Quantity, uint Price);
 
 // A listing that disappeared between two visits while the retainer's gil rose by at least its after-tax value.
+internal static class SalesFilters
+{
+    internal static void ValidateOwner(List<string> owners, ref string character, ref string retainer)
+    {
+        if (character.Length != 0 && (owners.Count < 2 || !owners.Contains(character)))
+            character = retainer = string.Empty;
+    }
+}
+
 public sealed record RetainerSaleRecord(ulong RetainerId, string RetainerName, uint WorldId, uint ItemId, bool IsHq,
     uint Quantity, uint UnitPrice, uint NetGil, DateTimeOffset DetectedAt, DateTimeOffset ListedSeenAt,
     bool FromGameMessage = false, DateTimeOffset? SoldAt = null, string? Buyer = null);

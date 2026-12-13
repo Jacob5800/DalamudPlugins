@@ -2498,28 +2498,59 @@ internal sealed class MainWindow : Window
     private ItemChoice[]? stockParts;
     private ulong stockOwner;
     private DateTimeOffset stockRefresh;
-    private (Dictionary<uint, long>? Bags, List<RetainerListingCache> Snapshots, int RosterSize) stockSources;
+    private Dictionary<uint, long>? liveStockBags;
+    private ulong stockFilter; // 0 follows login, MaxValue combines saved characters.
     private void DrawPartStock()
     {
         if (!ImGui.CollapsingHeader("Items left##StrifeSales")) return;
         var owner = CurrentContentId?.Invoke() ?? 0;
-        if (owner == 0) { ImGui.TextDisabled("Log in to check submarine parts."); return; }
         var now = DateTimeOffset.UtcNow;
         if (owner != stockOwner || now >= stockRefresh)
         {
-            stockSources = controller.ReadStrifeStock();
+            liveStockBags = owner == 0 ? null : controller.LiveBags();
             stockOwner = owner;
             stockRefresh = now.AddSeconds(1);
         }
-        var (bags, snapshots, size) = stockSources;
+        var records = config.StrifeStock;
+        if (stockFilter != ulong.MaxValue && !records.ContainsKey(stockFilter)) stockFilter = 0;
+        string Label(ulong id) => id switch
+        {
+            0 => "Current character",
+            ulong.MaxValue => "All characters combined",
+            _ => records[id].Name
+        };
+        if (ImGui.BeginCombo("Character##stock", Label(stockFilter)))
+        {
+            foreach (var id in records.Keys.Where(k => records[k].Name.Length > 0).OrderBy(Label).Prepend(ulong.MaxValue).Prepend(0UL))
+                if (ImGui.Selectable(Label(id), stockFilter == id)) stockFilter = id;
+            ImGui.EndCombo();
+        }
+        var selected = stockFilter == 0 ? owner : stockFilter;
+        var rows = records.Where(p => selected == ulong.MaxValue || p.Key == selected).ToDictionary(p => p.Key, p => p.Value);
+        if (owner != 0 && (selected == owner || selected == ulong.MaxValue))
+            rows[owner] = new CharacterPartStock
+            {
+                Name = "Current character", Bags = liveStockBags ?? records.GetValueOrDefault(owner)?.Bags,
+                BagsAt = records.GetValueOrDefault(owner)?.BagsAt ?? default,
+                RosterSize = records.GetValueOrDefault(owner)?.RosterSize,
+                Retainers = records.GetValueOrDefault(owner)?.Retainers ?? []
+            };
+        var bags = CharacterPartStock.SumBags(rows.Values);
+        var snapshots = rows.Values.SelectMany(c => c.Retainers.Values).ToList();
         var stored = snapshots.Count(snapshot => snapshot.StoredParts != null);
-        var partial = bags == null || size == 0 || stored != size;
-        ImGui.TextWrapped("Only Strife sheet parts with known stock on this character are shown. Bags are live. Storage and market listings are from each retainer's last snapshot. Sales filters do not affect stock.");
-        if (size == 0) ImGui.TextWrapped("Retainer roster unavailable. Open the summoning bell to load it.");
-        else ImGui.TextWrapped($"Retainers with storage: {stored}/{size}   Listings: {snapshots.Count}/{size}");
-        if (snapshots.Count > 0) ImGui.TextDisabled($"Oldest snapshot: {snapshots.Min(s => s.RefreshedAt).LocalDateTime:g}");
-        if (partial) ImGui.TextWrapped("Partial totals include only available counts. A dash means unavailable. Refresh at the bell with Strife enabled.");
-        ImGui.BeginDisabled(UiBusy || controller.Busy);
+        var partial = rows.Count == 0 || rows.Values.Any(c => c.Bags == null || c.RosterSize != c.Retainers.Count)
+            || stored != snapshots.Count;
+        ImGui.TextWrapped("Only Strife parts with known stock are shown. Bell refresh updates the logged-in character only.");
+        static string Stamp(DateTimeOffset time) => time == default ? "unknown" : time.LocalDateTime.ToString("g");
+        foreach (var (id, row) in rows)
+        {
+            var name = records.GetValueOrDefault(id)?.Name;
+            var bagTime = id == owner && liveStockBags != null ? "live" : Stamp(row.BagsAt);
+            var oldest = row.Retainers.Values.Select(r => r.StorageAt is { } time && time < r.RefreshedAt ? time : r.RefreshedAt).DefaultIfEmpty().Min();
+            ImGui.TextWrapped($"{(string.IsNullOrEmpty(name) ? row.Name : name)} · Bags {bagTime} · Retainers {row.Retainers.Count}/{row.RosterSize?.ToString() ?? "?"} · Oldest {Stamp(oldest)}");
+        }
+        if (partial) ImGui.TextWrapped("Partial totals. Refresh at the bell on each character to fill missing counts.");
+        ImGui.BeginDisabled(UiBusy || controller.Busy || owner == 0 || (selected != owner && selected != ulong.MaxValue));
         if (ImGui.Button("Refresh retainer stock##StrifeSales"))
         {
             controller.SnapshotAllRetainerListings();
@@ -2560,6 +2591,7 @@ internal sealed class MainWindow : Window
         ImGui.Combo("Period", ref salesPeriod, SalesPeriods, SalesPeriods.Length);
         // Only offered once retainers of more than one character are known.
         var characters = all.Select(OwnerOf).Distinct().Order().ToList();
+        SalesFilters.ValidateOwner(characters, ref salesCharacter, ref salesRetainer);
         if (characters.Count > 1)
         {
             ImGui.SameLine();
@@ -2573,7 +2605,6 @@ internal sealed class MainWindow : Window
             }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("A retainer is linked to its character when that character is logged in. Sales of retainers not seen since then show as 'Unknown character'.");
         }
-        else salesCharacter = string.Empty;
         ImGui.SameLine();
         ImGui.SetNextItemWidth(180);
         if (ImGui.BeginCombo("Retainer##salesRetainer", salesRetainer.Length == 0 ? "All retainers" : salesRetainer))
@@ -2887,7 +2918,7 @@ internal sealed class MainWindow : Window
     {
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
-        ImGui.TextWrapped("With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Refresh at a summoning bell to update retainer counts.");
+        ImGui.TextWrapped("With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");
         ImGui.TextWrapped("Profiles: create, rename and switch named settings presets in the Profiles tab. Changes save automatically to the active profile, including item lists and toggles. Stop active operations and watchers before switching. Import/export shares the active profile without including market caches.");

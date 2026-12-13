@@ -1593,16 +1593,43 @@ internal sealed class PricingController : IDisposable
 
     internal bool IsPart(uint id) => bridge.IsSubmarinePartItem(id);
 
-    internal (Dictionary<uint, long>? Bags, List<RetainerListingCache> Snapshots, int RosterSize) ReadStrifeStock()
+    private CharacterPartStock StockFor(ulong owner)
     {
-        var bags = ReadPartCounts(false);
-        if (!bridge.TryGetOwnRetainers(out var roster)) return (bags, [], 0);
-        var snapshots = new List<RetainerListingCache>();
-        foreach (var retainer in roster)
-            if (config.UniversalisRetainerListings.TryGetValue(retainer.RetainerId, out var snapshot))
-                snapshots.Add(snapshot);
-        return (bags, snapshots, roster.Count);
+        if (!config.StrifeStock.TryGetValue(owner, out var stock))
+            config.StrifeStock[owner] = stock = new();
+        return stock;
     }
+
+    internal void CaptureStock(ulong owner, string name)
+    {
+        var stock = StockFor(owner);
+        var changed = stock.Name != name;
+        stock.Name = name;
+        if (bridge.TryGetOwnRetainerIds(out var ids) && ids.Count > 0)
+        {
+            changed |= stock.RosterSize != ids.Count;
+            stock.RosterSize = ids.Count;
+            foreach (var id in stock.Retainers.Keys.Where(id => !ids.Contains(id)).ToArray())
+                changed |= stock.Retainers.Remove(id);
+            foreach (var id in ids)
+                if (!stock.Retainers.ContainsKey(id) && config.UniversalisRetainerListings.TryGetValue(id, out var cached))
+                {
+                    stock.Record(cached, IsPart);
+                    changed = true;
+                }
+        }
+        var now = DateTimeOffset.UtcNow;
+        if (ReadPartCounts(false) is { } bags)
+        {
+            changed |= stock.Bags == null || stock.Bags.Count != bags.Count ||
+                bags.Any(p => stock.Bags.GetValueOrDefault(p.Key) != p.Value) ||
+                now - stock.BagsAt >= TimeSpan.FromMinutes(5);
+            if (changed) { stock.Bags = bags; stock.BagsAt = now; }
+        }
+        if (changed) saveConfiguration();
+    }
+
+    internal Dictionary<uint, long>? LiveBags() => ReadPartCounts(false);
 
     private void RefreshRetainerListingCache(RetainerIdentity retainer, MarketSession session,
         IReadOnlyList<SellItem> listings)
@@ -1645,6 +1672,8 @@ internal sealed class PricingController : IDisposable
             PendingSold = pendingSold,
             PendingSoldSince = pendingSince
         };
+        if (config.StrifeMatchPricing && session.ContentId != 0)
+            StockFor(session.ContentId).Record(config.UniversalisRetainerListings[retainer.RetainerId], IsPart);
         var stillListed = GetCachedRetainerItemIds();
         config.UniversalisPendingItemIds = pending.Where(stillListed.Contains).Order().ToList();
         foreach (var searchedItemId in config.UniversalisLastBoardSearchAt.Keys.Where(id => !stillListed.Contains(id)).ToArray())

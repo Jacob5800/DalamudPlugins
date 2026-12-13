@@ -1,3 +1,4 @@
-## 0.5.4.99
+## 0.5.4.100
 
-- Sales now shows only the seven Strife sheet parts with stock in your bags, retainer storage or market listings under Items left.
+- With Strife enabled, Items left in Sales saves submarine part counts per character. View one character or combined stock with refresh times.
+- Sales resets both filters when the selected character disappears, including when the last unknown retainer is linked.

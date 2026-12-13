@@ -309,6 +309,12 @@ public sealed class Plugin : IDalamudPlugin
                 controller.Cancel("Update existing listings stopped: Shift held. Already submitted price changes remain applied.");
             UpdateVentureNotice();
             UpdateRetainerOwners();
+            if (config.StrifeMatchPricing && playerState.IsLoaded && playerState.ContentId != 0 &&
+                playerState.CharacterName.Length > 0 && DateTimeOffset.UtcNow >= nextStockCheck)
+            {
+                nextStockCheck = DateTimeOffset.UtcNow.AddSeconds(5);
+                controller.CaptureStock(playerState.ContentId, $"{playerState.CharacterName} @ {playerState.HomeWorld.Value.Name}");
+            }
             UpdateSubmarineNotice();
             desynthesis.Update();
             if (desynthesis.WaitingForBuff || desynthesis.WaitingForMateria) window.IsOpen = true;
@@ -408,6 +414,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool IsAutoRetainerLoaded() => pluginInterface.InstalledPlugins.Any(plugin =>
         plugin.IsLoaded && string.Equals(plugin.InternalName, "AutoRetainer", StringComparison.OrdinalIgnoreCase));
 
+    private DateTimeOffset nextStockCheck;
     private DateTimeOffset nextRetainerOwnerCheck;
 
     // Remembers which character each retainer belongs to, for the Sales tab's per-character split.
