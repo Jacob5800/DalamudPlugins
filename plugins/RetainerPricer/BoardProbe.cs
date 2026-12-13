@@ -303,7 +303,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             return;
         }
         closeDeadline = 0;
-        chat.Print("Market board closed.");
+        diagnostic?.Information("[BoardPurchase] Market board closed.");
     }
 
     private void Start()
@@ -380,7 +380,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             owned = true;
             ready = now;
             replies.Clear();
-            chat.Print("Board test started. Search for a different common item and select it within 60 seconds.");
+            diagnostic?.Information("[BoardPurchase] Remote board opened.");
         }
         if (!open && !Visible("ItemSearchResult")) { Stop("Board test closed."); return; }
         if (now - ready >= 60000) { Stop("Inconclusive. No matching fresh listings."); return; }
@@ -399,6 +399,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         if (handler != null) market.OfferingsReceived -= handler;
         handler = null;
         replies.Clear();
-        if (message != null) chat.Print(message);
+        // Routine status goes to the log only, so the remote board does not spam chat.
+        if (message != null) diagnostic?.Information("[BoardPurchase] {Message}", message);
     }
 }

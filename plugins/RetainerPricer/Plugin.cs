@@ -263,6 +263,7 @@ public sealed class Plugin : IDalamudPlugin
             _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(args.Trim()); });
         }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board. /rpm buytest buys the cheapest listing without confirmation. Yes in the purchase dialog buys normally." });
         boardLifecycle = addons;
+        window.OpenRemoteBoard = () => _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(""); });
         boardProbe.Listen(addons, log);
         marketBoard.PurchaseRequested += OnPurchaseRequested;
         marketBoard.ItemPurchased += OnItemPurchased;

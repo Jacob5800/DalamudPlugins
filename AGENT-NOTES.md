@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.114 — Price lookup "Remote marketboard" button runs /rpm; routine /rpm status (opened, closed, listings received, Stop messages) now logs instead of chat; failures and /rpm buytest results still print. In-game check pending.
 - Retainer Pricer 0.5.4.113 — 0.5.4.112 confirmed in game: results-only close works and search stays usable. Now closes on ItemPurchased or the purchase error toast, 1.5 s timer kept as fallback. Faster close not yet seen in game.
 - Retainer Pricer 0.5.4.112 — 0.5.4.111 bought the selected listing in game (item 2405, ItemPurchased after 531 ms), but the board still hung after the reply (the Yes→No swap was not enough). It now closes only ItemSearchResult 1.5 s after a sent remote buy (search window kept; unverified whether it stays usable). Auto-close in game pending.
 - Retainer Pricer 0.5.4.111 — 0.5.4.110 resent the stale `LastPurchasedMarketboardItem` (the game does not stage the clicked row on a remote board), and the server answered "Unable to complete market transaction". Now stages `Listings[AgentItemSearch.ResultSelectedIndex]` after checking its item matches `ResultItemId`, then sends. Assumes ResultSelectedIndex indexes the listings array (unverified across pages/sorting). In-game check pending.

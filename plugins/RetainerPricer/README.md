@@ -69,6 +69,11 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.4.114
+
+- Price lookup has a new Remote marketboard button that opens the market board from anywhere (same as /rpm).
+- The remote market board no longer posts routine status messages in chat; they go to the Dalamud log.
+
 ## 0.5.4.113
 
 - Remote market board (/rpm): the results list now closes as soon as the purchase goes through, instead of after a fixed delay.

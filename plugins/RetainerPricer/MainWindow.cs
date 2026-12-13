@@ -69,6 +69,7 @@ internal sealed partial class MainWindow : Window
     private string lookupSearchCache = "";
     private List<ItemChoice> lookupMatches = [];
     private bool openPriceLookupTab;
+    internal Action? OpenRemoteBoard { get; set; }
     private bool openRetrievedPriceTab;
     private ItemChoice? lookupSelection;
     private bool lookupHq;
@@ -3946,6 +3947,12 @@ internal sealed partial class MainWindow : Window
     private void DrawManualLookup()
     {
         ImGui.TextWrapped("Search any item and retrieve its Universalis price from your selected market scope without opening a retainer sale window. This lookup is read-only; it never changes a listing.");
+        if (OpenRemoteBoard != null)
+        {
+            if (ImGui.Button("Remote marketboard")) OpenRemoteBoard();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Opens the in-game market board from anywhere (same as /rpm). Experimental.");
+        }
         if (ImGui.BeginTabBar("##manualLookupTabs"))
         {
             if (ImGui.BeginTabItem("Search"))
