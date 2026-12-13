@@ -76,6 +76,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         dialogInput = Environment.TickCount64;
         diagnostic?.Information("[BoardPurchase] SelectYesno button source={Source} param={Param}",
             dialogSource, input.EventParam);
+        if (keepOpen) diagnostic?.Information("[BoardPurchase] keepopen yes chain source={Source}: {Chain}", dialogSource, GameCallChain());
         Snapshot(stage, args);
         // On a remote board the native Yes path never sends the request (it needs a board interaction),
         // so send the listing the game staged for this confirmation ourselves.
@@ -158,6 +159,44 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     }
 
     private const int ResultsBytes = 0x400;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern ushort RtlCaptureStackBackTrace(uint skip, uint count, nint* frames, nint hash);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern void GetCurrentThreadStackLimits(out nint low, out nint high);
+
+    // keepopen probe: game-module return addresses (as offsets) on the current thread, to map the native Yes path.
+    public static string GameCallChain()
+    {
+        var module = System.Diagnostics.Process.GetCurrentProcess().MainModule;
+        if (module == null) return "no module";
+        var start = (nint)module.BaseAddress;
+        var end = start + module.ModuleMemorySize;
+        var frames = stackalloc nint[62];
+        var count = RtlCaptureStackBackTrace(0, 62, frames, 0);
+        var parts = new List<string>();
+        for (var i = 0; i < count; i++)
+            if (frames[i] >= start && frames[i] < end) parts.Add($"+{frames[i] - start:X}");
+        // The walk can stop at hook trampolines without unwind data; also scan the raw stack for values that
+        // point just after a call instruction in the game module.
+        var scan = new List<string>();
+        nint marker = 0;
+        var sp = (nint*)&marker;
+        GetCurrentThreadStackLimits(out _, out var high);
+        for (var i = 0; i < 0x1000 && scan.Count < 40 && (nint)(sp + i + 1) <= high; i++)
+        {
+            var v = sp[i];
+            if (v < start + 0x1000 || v >= end) continue;
+            var p = (byte*)v;
+            var isCall = p[-5] == 0xE8 || (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) ||
+                (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) || (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10);
+            if (isCall) scan.Add($"+{v - start:X}");
+        }
+        return $"walk[{string.Join(" ", parts)}] scan[{string.Join(" ", scan)}]";
+    }
+
+    public bool KeepOpen => keepOpen;
 
     private byte[]? TakeSnapshot()
     {

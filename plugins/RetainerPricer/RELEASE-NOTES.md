@@ -1,3 +1,3 @@
-## 0.5.4.116
+## 0.5.4.117
 
-- Experimental `/rpm keepopen`: fixed an extra listing disappearing from the results after a purchase. The experiment now only logs diagnostics; it does not yet keep the results usable.
+- Experimental `/rpm keepopen`: logs more diagnostics while researching how to make the purchase confirmation work normally on the remote market board. No change unless you turn it on.
