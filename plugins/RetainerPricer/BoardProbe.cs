@@ -337,8 +337,10 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
         if (remoteBuyAt != 0 && Environment.TickCount64 - remoteBuyAt >= 1500 && !Blocked())
         {
-            BeginClose();
-            chat.Print("Purchase sent. Closing the board; use /rpm to open it again.");
+            // Close only the stuck results list; the search window stays open for the next item.
+            remoteBuyAt = 0;
+            if (Visible("ItemSearchResult"))
+                ((AtkUnitBase*)gui.GetAddonByName("ItemSearchResult").Address)->Close(true);
             return;
         }
         if (owned && !Visible("ItemSearch"))

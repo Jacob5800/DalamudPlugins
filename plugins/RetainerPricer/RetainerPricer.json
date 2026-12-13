@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.112\n\n- Remote market board (/rpm): after a purchase, the board now closes itself so it no longer stays stuck. Use /rpm to open it again.",
+  "Changelog": "## 0.5.4.112\n\n- Remote market board (/rpm): after a purchase, the results list now closes itself so it no longer stays stuck; the search window stays open for the next item.",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }
