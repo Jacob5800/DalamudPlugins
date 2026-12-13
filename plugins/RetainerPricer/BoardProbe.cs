@@ -77,7 +77,13 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         Snapshot(stage, args);
         // On a remote board the native Yes path never sends the request (it needs a board interaction),
         // so send the listing the game staged for this confirmation ourselves.
-        if (dialogSource == "rpm" && owned && input.EventParam == 0) RemoteBuy();
+        if (dialogSource == "rpm" && owned && input.EventParam == 0)
+        {
+            RemoteBuy();
+            // The native Yes path waits for a board interaction that never comes and leaves the window stuck.
+            // Hand the game a No instead so the dialog closes normally; the purchase was already sent above.
+            input.EventParam = 1;
+        }
     }
 
     private void RemoteBuy()
