@@ -75,6 +75,26 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         diagnostic?.Information("[BoardPurchase] SelectYesno button source={Source} param={Param}",
             dialogSource, input.EventParam);
         Snapshot(stage, args);
+        // On a remote board the native Yes path never sends the request (it needs a board interaction),
+        // so send the listing the game staged for this confirmation ourselves.
+        if (dialogSource == "rpm" && owned && input.EventParam == 0) RemoteBuy();
+    }
+
+    private void RemoteBuy()
+    {
+        var info = InfoModule.Instance();
+        var proxy = info == null ? null : (InfoProxyItemSearch*)info->GetInfoProxyById(InfoProxyId.ItemSearch);
+        if (proxy == null || !proxy->LastPurchasedMarketboardItem.Present)
+        {
+            diagnostic?.Warning("[BoardPurchase] Remote buy skipped: no staged listing.");
+            chat.Print("Remote buy: no listing was staged. Use /rpm close and retry.");
+            return;
+        }
+        ref var staged = ref proxy->LastPurchasedMarketboardItem;
+        var sent = proxy->SendPurchaseRequestPacket();
+        diagnostic?.Information("[BoardPurchase] Remote buy item={Item} qty={Qty} unit={Unit} tax={Tax} sent={Sent}",
+            staged.ItemId, staged.Quantity, staged.UnitPrice, staged.TotalTax, sent);
+        if (!sent) chat.Print("Remote buy: the game did not send the purchase. Use /rpm close.");
     }
 
     private void OnError(ref Dalamud.Game.Text.SeStringHandling.SeString message, ref bool isHandled)
@@ -155,9 +175,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         else chat.Print("Use /rpm, /rpm close or /rpm buytest.");
     }
 
-    // Experimental: one direct purchase request per remote board session, capped at 10 gil including tax.
-    // Answers whether the game builds the request without a board interaction and whether the server accepts it.
-    private const uint BuyTestCap = 10;
+    // Experimental: one direct purchase of the cheapest listing per remote board session (no price cap, no confirmation).
     private bool buyTested;
 
     private void BuyTest()
@@ -179,9 +197,9 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         {
             ref var row = ref proxy->Listings[i];
             var total = (ulong)row.UnitPrice * row.Quantity + row.TotalTax;
-            if (row.ListingId != 0 && total <= BuyTestCap && total < pickTotal) { pick = i; pickTotal = total; }
+            if (row.ListingId != 0 && total < pickTotal) { pick = i; pickTotal = total; }
         }
-        if (pick < 0) { chat.Print($"No listing costs {BuyTestCap} gil or less including tax. Search a cheaper item."); return; }
+        if (pick < 0) { chat.Print("No listings loaded."); return; }
         buyTested = true;
         ref var listing = ref proxy->Listings[pick];
         var item = listing.ItemId;
@@ -190,7 +208,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         diagnostic?.Information("[BoardPurchase] Buy test item={Item} qty={Qty} total={Total} setLast={Set} sent={Sent}",
             item, listing.Quantity, pickTotal, set, sent);
         chat.Print(sent
-            ? $"Buy test sent for item {item} ({pickTotal} gil incl. tax). Watch chat for the purchase result."
+            ? $"Buy sent for item {item} ({pickTotal} gil incl. tax). Watch chat for the purchase result."
             : $"Buy test: the game refused to build the request (setLast={set}). Remote purchasing needs a board interaction.");
     }
 
