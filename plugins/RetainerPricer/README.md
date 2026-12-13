@@ -122,7 +122,7 @@ Sales remembers your selected period and custom dates across character switches 
 
 ### Submarine parts in Sales
 
-With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.
+With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.
 
 ### Marketboard ROI
 

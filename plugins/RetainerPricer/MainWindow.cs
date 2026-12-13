@@ -2581,9 +2581,9 @@ internal sealed class MainWindow : Window
 
     private void DrawSales()
     {
-        if (config.StrifeMatchPricing) DrawPartStock();
         ImGui.TextWrapped("Sales are detected when a retainer is visited: a listing that is gone while the retainer's gil went up by at least its after-tax value counts as sold. Gil is after market tax. Sales between two visits share one detection time, and gil you withdraw from a retainer in between can hide sales.");
         var all = controller.SalesHistory;
+        if (all.Count == 0 && config.StrifeMatchPricing) DrawPartStock();
         if (all.Count == 0) { ImGui.TextDisabled("No sales recorded yet. Each retainer's first visit only records its listings and gil; sales show up from the next visit once something has sold."); return; }
         ImGui.SetNextItemWidth(160);
         var range = config.SalesRange ??= new();
@@ -2716,6 +2716,7 @@ internal sealed class MainWindow : Window
             }
             ImGui.EndTable();
         }
+        if (config.StrifeMatchPricing) DrawPartStock();
         DrawSalesProfit(sales);
         if (openResetPopup) { ImGui.OpenPopup("Reset item sales"); openResetPopup = false; }
         if (ImGui.BeginPopupModal("Reset item sales", ImGuiWindowFlags.AlwaysAutoResize))
@@ -2929,7 +2930,7 @@ internal sealed class MainWindow : Window
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
         ImGui.TextWrapped("Sales remembers your selected period and custom dates across character switches and plugin restarts.");
-        ImGui.TextWrapped("With Strife enabled, expand Items left in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
+        ImGui.TextWrapped("With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");
         ImGui.TextWrapped("Profiles: create, rename and switch named settings presets in the Profiles tab. Changes save automatically to the active profile, including item lists and toggles. Stop active operations and watchers before switching. Import/export shares the active profile without including market caches.");

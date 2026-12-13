@@ -1,3 +1,3 @@
-## 0.5.4.101
+## 0.5.4.102
 
-- Sales remembers your selected period and custom dates across character switches and plugin restarts.
+- In Sales, the collapsible Items left section now sits directly above Profit and remains available without sales history.

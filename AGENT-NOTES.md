@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.102 — Sales places Items left directly above Profit and preserves access without history. In-game layout check pending.
 - Retainer Pricer 0.5.4.101 — Sales remembers the period and custom dates across characters and restarts. Verify in-game reload.
 - Retainer Pricer 0.5.4.100 — Strife stock now saves per character with combined and individual views. Sales clears both filters when the selected owner disappears. Verify character switching, bell refresh and owner linking in game.
 - Retainer Pricer 0.5.4.99 — Sales > Items left shows only Strife sheet parts with positive known stock. In-game verification pending.
