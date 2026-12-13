@@ -1,4 +1,4 @@
-## 0.5.4.104
+## 0.5.4.105
 
-- Try /rpm while idle to request the native market board and search manually. If the command is taken, use /retainerpricer board-test. This experimental feature may be unstable.
-- Chat reports whether fresh listings arrive for a different item within 60 seconds. Pricing defaults are unchanged.
+- Use /rpm close to dismiss search results and the market board, including a window stuck before updating. Use /retainerpricer board-close if /rpm is taken.
+- Closing the remote board also cleans up leftover search results.

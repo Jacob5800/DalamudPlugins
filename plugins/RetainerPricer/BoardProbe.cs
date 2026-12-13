@@ -29,9 +29,90 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
         return addon != null && addon->IsVisible && addon->IsReady;
     }
 
-    public void Start()
+    private bool owned;
+    private long closeDeadline;
+    private bool sentResults, sentSearch, sentHide;
+    private long fallbackAt;
+
+    public void Command(string args)
     {
-        if (handler != null || !Idle() || Visible("ItemSearch") || Visible("ItemSearchResult"))
+        if (args.Equals("close", StringComparison.OrdinalIgnoreCase))
+        {
+            if (closeDeadline != 0) return;
+            if (!client.IsLoggedIn || objects.LocalPlayer == null || Blocked())
+            {
+                chat.Print("Finish any confirmation or retainer interaction before closing the board.");
+                return;
+            }
+            if (!Visible("ItemSearch") && !Visible("ItemSearchResult"))
+            {
+                chat.Print("No market board window is open.");
+                return;
+            }
+            // Explicit recovery also works for a window opened before the plugin updated.
+            territory = client.TerritoryType;
+            player = objects.LocalPlayer.GameObjectId;
+            BeginClose();
+        }
+        else if (args.Length == 0) Start();
+        else chat.Print("Use /rpm or /rpm close.");
+    }
+
+    private bool Blocked() => busy() || conditions[ConditionFlag.OccupiedSummoningBell] ||
+        conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51] ||
+        conditions[ConditionFlag.LoggingOut] || Visible("RetainerSell") || Visible("RetainerSellList") ||
+        Visible("SelectYesno") || Visible("InputNumeric") || Visible("ItemSearchHistory");
+
+    private void BeginClose()
+    {
+        Stop();
+        owned = false;
+        sentResults = sentSearch = sentHide = false;
+        closeDeadline = Environment.TickCount64 + 3000;
+    }
+
+    private void CloseTick(long now)
+    {
+        var step = BoardEvidence.NextClose(Blocked() || now >= closeDeadline, Visible("ItemSearchResult"), Visible("ItemSearch"));
+        if (step == BoardEvidence.CloseStep.Abort)
+        {
+            closeDeadline = 0;
+            chat.Print("Could not confirm the board closed. Finish any dialog and retry /rpm close.");
+            return;
+        }
+        // Reacquire each window on its own frame. Closing a child can invalidate its parent.
+        if (step == BoardEvidence.CloseStep.Results)
+        {
+            if (!sentResults)
+            {
+                sentResults = true;
+                ((AtkUnitBase*)gui.GetAddonByName("ItemSearchResult").Address)->Close(true);
+            }
+            return;
+        }
+        if (step == BoardEvidence.CloseStep.Search)
+        {
+            if (!sentSearch)
+            {
+                sentSearch = true;
+                fallbackAt = now + 500;
+                ((AtkUnitBase*)gui.GetAddonByName("ItemSearch").Address)->Close(true);
+            }
+            else if (!sentHide && now >= fallbackAt)
+            {
+                sentHide = true;
+                var agent = AgentItemSearch.Instance();
+                if (agent != null && agent->IsAgentActive()) agent->Hide();
+            }
+            return;
+        }
+        closeDeadline = 0;
+        chat.Print("Market board closed.");
+    }
+
+    private void Start()
+    {
+        if (closeDeadline != 0 || owned || handler != null || !Idle() || Visible("ItemSearch") || Visible("ItemSearchResult"))
         {
             chat.Print("Board test requires an idle character with all market windows closed.");
             return;
@@ -60,6 +141,24 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
 
     public void Tick()
     {
+        if (handler == null && !owned && closeDeadline == 0) return;
+        if (!client.IsLoggedIn || territory != client.TerritoryType || objects.LocalPlayer?.GameObjectId != player ||
+            conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51] ||
+            conditions[ConditionFlag.LoggingOut] || conditions[ConditionFlag.OccupiedSummoningBell])
+        {
+            owned = false;
+            closeDeadline = 0;
+            Stop();
+            return;
+        }
+        if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
+        if (owned && !Visible("ItemSearch"))
+        {
+            owned = false;
+            Stop();
+            if (Visible("ItemSearchResult") && !Blocked()) BeginClose();
+            return;
+        }
         if (handler == null) return;
         if (!client.IsLoggedIn || territory != client.TerritoryType || objects.LocalPlayer?.GameObjectId != player ||
             busy() || conditions[ConditionFlag.BoundByDuty] || conditions[ConditionFlag.BetweenAreas] ||
@@ -73,6 +172,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
                 if (now - started >= 5000) Stop("No ready board window appeared.");
                 return;
             }
+            owned = true;
             ready = now;
             replies.Clear();
             chat.Print("Board test started. Search for a different common item and select it within 60 seconds.");

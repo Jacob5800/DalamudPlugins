@@ -5,6 +5,11 @@ using System.Text.Json.Nodes;
 using RetainerPricer;
 
 var checks = 0;
+Assert(BoardEvidence.NextClose(true, true, true) == BoardEvidence.CloseStep.Abort &&
+    BoardEvidence.NextClose(false, true, true) == BoardEvidence.CloseStep.Results &&
+    BoardEvidence.NextClose(false, true, false) == BoardEvidence.CloseStep.Results &&
+    BoardEvidence.NextClose(false, false, true) == BoardEvidence.CloseStep.Search &&
+    BoardEvidence.NextClose(false, false, false) == BoardEvidence.CloseStep.Done, "Board recovery order and blocking");
 Assert(BoardEvidence.Matches(1, 2, 2, 500), "Fresh board response");
 Assert(!BoardEvidence.Matches(1, 1, 1, 500) && !BoardEvidence.Matches(1, 2, 3, 500)
     && !BoardEvidence.Matches(1, 2, 2, 60000) && !BoardEvidence.Matches(1, 0, 0, 500), "Reject stale or unrelated board response");

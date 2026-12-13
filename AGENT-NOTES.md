@@ -37,7 +37,8 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
-- Retainer Pricer 0.5.4.104 — Experimental /rpm and /retainerpricer board-test. Native window stability and remote listings remain unverified in game. Manual pricing still uses Universalis.
+- Retainer Pricer 0.5.4.105 — Added /rpm close and leftover result cleanup. Verify both in game, including recovery after updating.
+- Retainer Pricer 0.5.4.104 — Experimental /rpm displayed listings in a user screenshot but the window stuck. Manual pricing still uses Universalis.
 - Retainer Pricer 0.5.4.103 — Independent per-list character overrides default to All characters. Verify scope controls, inventory shortcuts and automation across logins in game. Profile checks now include the missing test host types and submarine methods.
 - Retainer Pricer 0.5.4.102 — Sales places Items left directly above Profit and preserves access without history. In-game layout check pending.
 - Retainer Pricer 0.5.4.101 — Sales remembers the period and custom dates across characters and restarts. Verify in-game reload.

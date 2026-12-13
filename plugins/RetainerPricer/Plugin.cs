@@ -247,8 +247,8 @@ public sealed class Plugin : IDalamudPlugin
                 multiCharacters.IsRunning || expertDelivery.IsActive);
         commands.AddHandler("/retainerpricer", new CommandInfo((command, args) =>
         {
-            if (args.Trim() == "board-test")
-                _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Start(); });
+            if (args.Trim() is "board-test" or "board-close")
+                _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(args.Trim() == "board-close" ? "close" : ""); });
             else Toggle();
         })
         { HelpMessage = "Open Retainer Pricer: automatically price new listings and review existing listing updates." });
@@ -258,8 +258,8 @@ public sealed class Plugin : IDalamudPlugin
         { HelpMessage = "Open Retainer Pricer." });
         rpmRegistered = commands.AddHandler("/rpm", new CommandInfo((command, args) =>
         {
-            _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Start(); });
-        }) { HelpMessage = "Experimental remote market board. Manually search for an item. May be unavailable." });
+            _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(args.Trim()); });
+        }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board." });
         if (!rpmRegistered) log.Warning("/rpm is in use. Use /retainerpricer board-test.");
         if (!rpAliasRegistered) log.Warning("The /rp command is already registered by another plugin. Use /retainerpricer or /retainer.");
     }
