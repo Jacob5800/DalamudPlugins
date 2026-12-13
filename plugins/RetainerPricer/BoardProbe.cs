@@ -1,4 +1,7 @@
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using FFXIVClientStructs.FFXIV.Client.UI;
 
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
@@ -30,6 +33,45 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     }
 
     private volatile bool owned;
+    private IPluginLog? diagnostic;
+
+    private static readonly string[] Observed = ["ItemSearch", "ItemSearchResult", "SelectYesno"];
+
+    public void Listen(IAddonLifecycle addons, IPluginLog log)
+    {
+        diagnostic = log;
+        foreach (var name in Observed)
+        {
+            addons.RegisterListener(AddonEvent.PostSetup, name, Snapshot);
+            addons.RegisterListener(AddonEvent.PreFinalize, name, Snapshot);
+        }
+    }
+
+    public void Unlisten(IAddonLifecycle addons)
+    {
+        diagnostic = null;
+        foreach (var name in Observed)
+        {
+            addons.UnregisterListener(AddonEvent.PostSetup, name, Snapshot);
+            addons.UnregisterListener(AddonEvent.PreFinalize, name, Snapshot);
+        }
+    }
+
+    private void Snapshot(AddonEvent stage, AddonArgs args)
+    {
+        if (diagnostic == null || !client.IsLoggedIn || conditions[ConditionFlag.BetweenAreas]) return;
+        var board = (AddonItemSearch*)gui.GetAddonByName("ItemSearch").Address;
+        if (args.AddonName == "SelectYesno" && (board == null || !Visible("ItemSearchResult"))) return;
+        if (args.AddonName == "ItemSearchResult" && board == null && !owned) return;
+        var agent = AgentItemSearch.Instance();
+        var events = EventFramework.Instance();
+        var mode = board != null && board->AtkUnitBase.IsReady ? board->Mode.ToString() : "unknown";
+        var source = owned || handler != null ? "rpm" : "other";
+        var tasks = events == null ? -1L : (long)events->EventSceneModule.TaskManager.Tasks.LongCount;
+        diagnostic.Information("[BoardPurchase] {Stage} {Window} source={Source} mode={Mode} openerPresent={Opener} eventTasks={Tasks} item={Item}",
+            stage, args.AddonName, source, mode, agent != null && agent->OpenerEventInterface != null,
+            tasks, agent == null ? 0u : agent->ResultItemId);
+    }
     public bool RemoteOpen => owned;
     private long closeDeadline;
     private bool sentResults, sentSearch, sentHide;

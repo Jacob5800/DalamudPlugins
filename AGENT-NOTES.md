@@ -37,7 +37,8 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
-- Retainer Pricer 0.5.4.106 — Passive [BoardPurchase] request, response and timeout diagnostics. Compare normal and /rpm logs in game.
+- Retainer Pricer 0.5.4.107 — Added board lifecycle snapshots and immediate purchase logs. Compare a normal interaction with /rpm in game. Dialog closure alone does not confirm a purchase.
+- Retainer Pricer 0.5.4.106 — Passive [BoardPurchase] request, response and timeout diagnostics. Normal purchase logged both events. The reported /rpm stall logged neither.
 - Retainer Pricer 0.5.4.105 — User confirmed /rpm close worked after a stalled purchase. Automatic leftover result cleanup remains unverified.
 - Retainer Pricer 0.5.4.104 — Experimental /rpm displayed listings in a user screenshot but the window stuck. Manual pricing still uses Universalis.
 - Retainer Pricer 0.5.4.103 — Independent per-list character overrides default to All characters. Verify scope controls, inventory shortcuts and automation across logins in game. Profile checks now include the missing test host types and submarine methods.

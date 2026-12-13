@@ -5,6 +5,8 @@ var checks = 0;
 {
     var trace = new PurchaseTrace();
     var lines = new List<string>();
+    trace.Request(50, 1, false, 0);
+    Check(trace.Response(1000050, 1, 150).Contains("elapsedMs=150"), "HQ response ID offset");
     Check(trace.Request(42, 2, true, 0).Contains("source=rpm"), "remote request");
     Check(trace.Response(42, 1, 200).Contains("unmatched"), "wrong quantity");
     Check(trace.Response(42, 2, 300).Contains("elapsedMs=300"), "matching response");

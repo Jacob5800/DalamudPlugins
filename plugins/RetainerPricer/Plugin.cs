@@ -66,7 +66,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly bool rpmRegistered;
     private readonly BoardProbe boardProbe;
     private readonly PurchaseTrace purchaseTrace = new();
-    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> purchaseEvents = new();
+    private readonly IAddonLifecycle boardLifecycle;
 
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
         IGameGui gameGui, IDataManager data, IPlayerState player, IClientState clientState,
@@ -262,6 +262,8 @@ public sealed class Plugin : IDalamudPlugin
         {
             _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(args.Trim()); });
         }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board." });
+        boardLifecycle = addons;
+        boardProbe.Listen(addons, log);
         marketBoard.PurchaseRequested += OnPurchaseRequested;
         marketBoard.ItemPurchased += OnItemPurchased;
         if (!rpmRegistered) log.Warning("/rpm is in use. Use /retainerpricer board-test.");
@@ -278,7 +280,7 @@ public sealed class Plugin : IDalamudPlugin
         var item = request.CatalogId;
         var qty = request.ItemQuantity;
         var details = $" hq={request.IsHq} unitGil={request.PricePerUnit} tax={request.TotalTax}";
-        purchaseEvents.Enqueue(() => WritePurchase(purchaseTrace.Request(item, qty, remote, at) + details));
+        lock (purchaseTrace) WritePurchase(purchaseTrace.Request(item, qty, remote, at) + details);
     }
 
     private void OnItemPurchased(Dalamud.Game.Network.Structures.IMarketBoardPurchase response)
@@ -287,7 +289,7 @@ public sealed class Plugin : IDalamudPlugin
         var at = Environment.TickCount64;
         var item = response.CatalogId;
         var qty = response.ItemQuantity;
-        purchaseEvents.Enqueue(() => WritePurchase(purchaseTrace.Response(item, qty, at)));
+        lock (purchaseTrace) WritePurchase(purchaseTrace.Response(item, qty, at));
     }
 
     private void OnSaleHistory(Dalamud.Game.Network.Structures.IMarketBoardHistory history)
@@ -330,8 +332,7 @@ public sealed class Plugin : IDalamudPlugin
         if (disposed) return;
         try
         {
-            while (purchaseEvents.TryDequeue(out var recordPurchase)) recordPurchase();
-            purchaseTrace.Expire(Environment.TickCount64, WritePurchase);
+            lock (purchaseTrace) purchaseTrace.Expire(Environment.TickCount64, WritePurchase);
             boardProbe.Tick();
             if (saveRetryAt is { } retryAt && DateTimeOffset.UtcNow >= retryAt) Save();
             // A multi-character run spans logins and loading screens, so Shift stops it anywhere.
@@ -811,6 +812,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Board test", () => boardProbe.Stop()), ("Framework update", () => framework.Update -= Update),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("Login listener", () => clientState.Login -= OnLogin),
+            ("Board lifecycle", () => boardProbe.Unlisten(boardLifecycle)),
             ("Purchase request", () => marketBoard.PurchaseRequested -= OnPurchaseRequested),
             ("Purchase response", () => marketBoard.ItemPurchased -= OnItemPurchased),
             ("Sale history", () => marketBoard.HistoryReceived -= OnSaleHistory),

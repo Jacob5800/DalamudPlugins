@@ -1,3 +1,8 @@
+## 0.5.4.107
+
+- [BoardPurchase] now logs when market windows and confirmation dialogs open and close, including the board mode and interaction state.
+- Purchase events are logged immediately. Matching now recognizes HQ item IDs in confirmations.
+
 ## 0.5.4.106
 
 - Search the Dalamud log for [BoardPurchase] to compare /rpm purchases with other market board purchases. Entries include item ID, quantity, quality, unit price, tax and response timing.

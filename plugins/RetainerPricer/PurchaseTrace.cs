@@ -17,7 +17,7 @@ internal sealed class PurchaseTrace
     public string Response(uint item, uint qty, long now)
     {
         var result = $"ItemPurchased item={item} qty={qty}";
-        var matches = pending.Where(a => a.Item == item && a.Qty == qty && now - a.At is >= 0 and < 15000).ToArray();
+        var matches = pending.Where(a => (a.Item == item || (ulong)a.Item + 1_000_000 == item) && a.Qty == qty && now - a.At is >= 0 and < 15000).ToArray();
         if (matches.Length != 1) return result + (matches.Length == 0 ? " unmatched" : " ambiguous");
         var entry = matches[0];
         pending.Remove(entry);
