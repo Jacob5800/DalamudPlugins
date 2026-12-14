@@ -1,3 +1,3 @@
-## 0.5.4.119
+## 0.5.4.120
 
-- With /rpm keepopen enabled, search the Dalamud log for [BoardInput] to compare listing counts, focus, clicks, scrolling and control states before and after a purchase. If the results freeze, use /rpm close.
+- Experimental /rpm keepopen now reopens the same item once after a confirmed remote purchase and tries to restore your scroll position. It never retries the purchase. Use /rpm close if the window freezes.

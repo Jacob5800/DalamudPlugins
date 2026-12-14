@@ -126,12 +126,16 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         // The results window hangs after the purchase reply on a remote board; close it for the user shortly after.
         else
         {
+            var result = (AddonItemSearchResult*)gui.GetAddonByName("ItemSearchResult").Address;
+            refresh = keepOpen && result != null && result->Results != null
+                ? new BoardRefresh(searched, staged.Quantity, result->Results->FirstVisibleItemIndex) : null;
             remoteBuyAnswered = false;
             remoteBuyAt = Environment.TickCount64;
             if (keepOpen) LogResultState("at send");
         }
     }
 
+    private volatile BoardRefresh? refresh;
     private long remoteBuyAt;
     private volatile bool remoteBuyAnswered;
 
@@ -141,10 +145,11 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         // keepopen probe: also diff normal-board purchases, to compare with the remote board.
         if (keepOpen && yesSnapshot != null) keepOpenBought = true;
         if (remoteBuyAt == 0) return;
+        refresh?.Reply(purchase.CatalogId, purchase.ItemQuantity);
         remoteBuyAnswered = true;
     }
 
-    // Experiment (/rpm keepopen): leave the results open after a purchase and log which bytes of the
+    // Experiment (/rpm keepopen): refresh remote results once. Normal boards only log which bytes of the
     // item-search agent and the results window changed between the confirmation and 1.5 s after the reply.
     // Running it on a normal board and on /rpm shows which state the remote board never gets back.
     // (0.5.4.115 also called ProcessPurchaseResponse; the game already runs it remotely, so that removed a second row.)
@@ -251,7 +256,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
     {
         var now = Environment.TickCount64;
         if (dialogInput is not long at || !PurchaseTrace.InErrorWindow(at, now)) return;
-        if (remoteBuyAt != 0) remoteBuyAnswered = true;
+        if (remoteBuyAt != 0) { refresh = null; remoteBuyAnswered = true; }
         diagnostic?.Information("[BoardPurchase] Error toast near dialog input +{Ms}ms text={Text}",
             now - at, PurchaseTrace.ErrorText(message.TextValue));
     }
@@ -261,6 +266,14 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
 
     private void Snapshot(AddonEvent stage, AddonArgs args)
     {
+        if (stage == AddonEvent.PostSetup && args.AddonName == "ItemSearchResult" &&
+            refresh is { ClosedAt: > 0, RequestedAt: 0 }) refresh = null;
+        if (stage == AddonEvent.PreFinalize && (args.AddonName == "ItemSearch" ||
+            (args.AddonName == "ItemSearchResult" && refresh is { ClosedAt: 0 })))
+        {
+            refresh = null;
+            remoteBuyAt = 0;
+        }
         if (args.AddonName == "SelectYesno" && stage == AddonEvent.PreFinalize) dialogSource = null;
         if (diagnostic == null || !client.IsLoggedIn || conditions[ConditionFlag.BetweenAreas]) return;
         var board = (AddonItemSearch*)gui.GetAddonByName("ItemSearch").Address;
@@ -333,8 +346,9 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         else if (args.Equals("keepopen", StringComparison.OrdinalIgnoreCase))
         {
             keepOpen = !keepOpen;
+            if (!keepOpen) refresh = null;
             chat.Print(keepOpen
-                ? "Experiment on: after a remote purchase the results stay open (until you log out or reload the plugin). If they get stuck, use /rpm close. /rpm keepopen turns it off."
+                ? "Experiment on: after a remote purchase the same item is searched again once. If they get stuck, use /rpm close. /rpm keepopen turns it off."
                 : "Experiment off: the results close after a remote purchase again.");
         }
         else if (args.Length == 0) Start();
@@ -461,6 +475,63 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         agent->Show();
     }
 
+    private bool TickRefresh(BoardRefresh job)
+    {
+        var now = Environment.TickCount64;
+        var agent = AgentItemSearch.Instance();
+        if (job.ClosedAt == 0 && Visible("SelectYesno") && now - remoteBuyAt < 1500) return true;
+        var board = (AddonItemSearch*)gui.GetAddonByName("ItemSearch").Address;
+        if (!owned || !keepOpen || !Visible("ItemSearch") || board == null || agent == null ||
+            Blocked() || conditions[ConditionFlag.InCombat] || conditions[ConditionFlag.BoundByDuty])
+        {
+            refresh = null;
+            return false;
+        }
+        var selected = agent->ResultItemId % 1000000;
+        var result = (AddonItemSearchResult*)gui.GetAddonByName("ItemSearchResult").Address;
+        var visible = result != null && Visible("ItemSearchResult");
+        if (job.ClosedAt == 0)
+        {
+            if (!visible || selected != job.Item) { refresh = null; remoteBuyAt = 0; return false; }
+            if (!job.Confirmed) return false;
+            remoteBuyAt = 0;
+            job.ClosedAt = now;
+            result->AtkUnitBase.Close(true);
+            return true;
+        }
+        if (now - job.ClosedAt >= 3000 || (selected != 0 && selected != job.Item))
+        {
+            refresh = null;
+            diagnostic?.Information("[BoardInput] Results refresh ended before scroll restore.");
+            return false;
+        }
+        if (job.RequestedAt != 0)
+        {
+            if (!visible || selected != job.Item || !result->IsReady || result->Results == null ||
+                result->Results->IsUpdatePending || result->Results->ListLength <= 0) return true;
+            refresh = null;
+            var first = job.ScrollIndex(result->Results->ListLength);
+            if (first > 0) result->Results->ScrollToItem(first);
+            LogResultState("refreshed");
+            return true;
+        }
+        if (visible || !job.CanRequest(now, selected) || !board->IsReady || !agent->ListingPageLoaded) return true;
+        var list = board->ResultsList;
+        if (list == null || list->IsUpdatePending) return true;
+        for (var i = 0; i < Math.Min((int)agent->ListingPageItemCount, 100) && i < list->ListLength; i++)
+        {
+            if (agent->ListingPageItems[i].ItemId != job.Item) continue;
+            if (list->GetItemDisabledState(i) || list->GetItemRenderer(i) == null) return true;
+            job.RequestedAt = now;
+            diagnostic?.Information("[BoardInput] Reopening results for {Item}", job.Item);
+            list->SelectItem(i);
+            list->DispatchItemEvent(i, AtkEventType.ListItemClick);
+            return true;
+        }
+        refresh = null;
+        return false;
+    }
+
     public void Tick()
     {
         // keepopen probe runs for normal boards too, so it sits before the remote-board early return.
@@ -486,14 +557,10 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
             return;
         }
         if (closeDeadline != 0) { CloseTick(Environment.TickCount64); return; }
-        if (keepOpen && remoteBuyAt != 0 && remoteBuyAnswered)
-        {
-            remoteBuyAt = 0;
-            KeepOpenAfterBuy();
-            return;
-        }
+        if (refresh is { } pending && TickRefresh(pending)) return;
         if (remoteBuyAt != 0 && (remoteBuyAnswered || Environment.TickCount64 - remoteBuyAt >= 1500) && !Blocked())
         {
+            refresh = null;
             // Close only the stuck results list; the search window stays open for the next item.
             remoteBuyAt = 0;
             if (Visible("ItemSearchResult"))
@@ -539,6 +606,8 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
 
     public void Stop(string? message = null)
     {
+        refresh = null;
+        remoteBuyAt = 0;
         if (handler != null) market.OfferingsReceived -= handler;
         handler = null;
         replies.Clear();

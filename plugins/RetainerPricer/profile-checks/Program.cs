@@ -3,6 +3,15 @@ using RetainerPricer;
 
 var checks = 0;
 {
+    var refreshTest = new BoardRefresh(5672, 1, 38) { ClosedAt = 1000 };
+    refreshTest.Reply(5673, 1);
+    refreshTest.Reply(5672, 2);
+    Check(!refreshTest.CanRequest(1200, 5672), "ignore unrelated purchase replies");
+    refreshTest.Reply(1005672, 1);
+    Check(refreshTest.CanRequest(1200, 5672) && !refreshTest.CanRequest(1050, 5672) && !refreshTest.CanRequest(4000, 5672) && !refreshTest.CanRequest(1200, 999), "refresh only matching search in window");
+    refreshTest.RequestedAt = 1200;
+    refreshTest.Reply(5672, 1);
+    Check(!refreshTest.CanRequest(1300, 5672) && refreshTest.ScrollIndex(38) == 37 && refreshTest.ScrollIndex(0) == 0, "one refresh and clamped scroll");
     Check(BoardInputGate.Inside(0, 0, 20, 10) && BoardInputGate.Inside(19, 9, 20, 10), "results bounds include interior");
     Check(!BoardInputGate.Inside(-1, 0, 20, 10) && !BoardInputGate.Inside(20, 9, 20, 10) && !BoardInputGate.Inside(0, 10, 20, 10), "exclude outside clicks");
     long wheel = 0, native = 0;

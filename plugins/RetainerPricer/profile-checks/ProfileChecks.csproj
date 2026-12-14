@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="../PurchaseTrace.cs" />
     <Compile Include="../BoardInputGate.cs" />
+    <Compile Include="../BoardRefresh.cs" />
     <Compile Include="../PluginConfig.cs" Link="PluginConfig.cs" />
     <Compile Include="../CharacterLists.cs" Link="CharacterLists.cs" />
     <Compile Include="../PluginConfig.Lists.cs" Link="PluginConfig.Lists.cs" />
