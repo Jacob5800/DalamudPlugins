@@ -37,10 +37,12 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.127 — keepopen is ON by default (`BoardProbe.keepOpen = true`); `/rpm keepopen` turns it off for the session. Research logging (call chains, byte diffs, [BoardInput] samples, SelectYesno controls) moved behind `/rpm debug` (`probe`). Default-on not yet tested in game.
+- /rpm keepopen CONFIRMED WORKING in game on 0.5.4.126 (14-12-2026 08:56): after a remote buy the results tore down (PreFinalize 46.552), reopened with a fresh PostSetup (46.609), refreshed 14>13 listings with blocked=false, and the user confirmed hover, toggle and controls respond.
 - Retainer Pricer 0.5.4.126 — Sales Universalis check no longer flags Sale History rows from different retainers at the same second (`SalesVerifier.MergedSameSecond`): Universalis keeps one row for identical same-second purchases. Case: Coelacanth-class Bridge, 13-12 11:08:17, Hume + Elvaan, 921,500 net each; Universalis showed 3 of 4.
 - Retainer Pricer 0.5.4.125 — Current character is blue in list selectors and has a blue background when selected. Check appearance in game.
 - Retainer Pricer 0.5.4.124 — New listings and updates retry a rejected comparison close once after one second with dialog checks. Verify visible and searchBusy diagnostics on a live rejection.
-- Retainer Pricer 0.5.4.123 — /rpm keepopen requires matching PreFinalize and window disappearance before reopening, then PostSetup. Check lifecycle and controls in game.
+- Retainer Pricer 0.5.4.123 — /rpm keepopen requires matching PreFinalize and window disappearance before reopening, then PostSetup.
 - Retainer Pricer 0.5.4.122 — Post-purchase results still froze with input enabled and 12 collision regions. No results teardown or fresh setup logged during refresh.
 - Retainer Pricer 0.5.4.121 — 11 listings became 10 with all rows loaded and no reported blockers, but controls still froze. No checkbox event logged.
 - Retainer Pricer 0.5.4.120 — Visible count updated to 46, but refresh reported completion at 10 rows with scrolling disabled and the user still had a frozen window.

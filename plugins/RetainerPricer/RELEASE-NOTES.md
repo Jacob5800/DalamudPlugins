@@ -1,3 +1,7 @@
+## 0.5.4.127
+
+- Remote market board (/rpm): after a purchase the results now reopen with fresh listings by default. /rpm keepopen turns that off for the session; /rpm debug turns on detailed logging.
+
 ## 0.5.4.126
 
 - Sales: the Universalis check no longer marks a sale as a duplicate when two of your retainers sold the same item to the same buyer in the same second.

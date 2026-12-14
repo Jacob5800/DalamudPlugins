@@ -285,7 +285,7 @@ public sealed class Plugin : IDalamudPlugin
         var details = $" hq={request.IsHq} unitGil={request.PricePerUnit} tax={request.TotalTax}";
         lock (purchaseTrace) WritePurchase(purchaseTrace.Request(item, qty, remote, at) + details);
         // keepopen probe: which game code reached the purchase request (native Yes on a real board).
-        if (boardProbe.KeepOpen) WritePurchase($"keepopen purchase chain remote={remote}: {BoardProbe.GameCallChain()}");
+        if (boardProbe.Probe) WritePurchase($"keepopen purchase chain remote={remote}: {BoardProbe.GameCallChain()}");
     }
 
     private void OnItemPurchased(Dalamud.Game.Network.Structures.IMarketBoardPurchase response)

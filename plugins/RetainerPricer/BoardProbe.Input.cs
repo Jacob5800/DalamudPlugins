@@ -17,7 +17,7 @@ internal sealed unsafe partial class BoardProbe
 
     private void OnResultInput(AddonEvent stage, AddonArgs args)
     {
-        if (!keepOpen || inputSession == null || args is not AddonReceiveEventArgs input) return;
+        if (!probe || inputSession == null || args is not AddonReceiveEventArgs input) return;
         var kind = (AtkEventType)input.AtkEventType;
         if (kind is not (AtkEventType.MouseDown or AtkEventType.MouseUp or AtkEventType.MouseWheel or
             AtkEventType.ButtonClick or AtkEventType.ListItemClick or AtkEventType.ListItemSelect or
@@ -29,7 +29,7 @@ internal sealed unsafe partial class BoardProbe
 
     public void ObserveMouse()
     {
-        if (!keepOpen || inputSession == null || diagnostic == null || !client.IsLoggedIn || gui.GameUiHidden) return;
+        if (!probe || inputSession == null || diagnostic == null || !client.IsLoggedIn || gui.GameUiHidden) return;
         if (sampleNextFrame)
         {
             sampleNextFrame = false;
@@ -75,7 +75,7 @@ internal sealed unsafe partial class BoardProbe
 
     private void LogControls(string reason)
     {
-        if (!keepOpen || inputSession == null || diagnostic == null || !client.IsLoggedIn) return;
+        if (!probe || inputSession == null || diagnostic == null || !client.IsLoggedIn) return;
         var unit = (AtkUnitBase*)gui.GetAddonByName("ItemSearchResult").Address;
         var stage = AtkStage.Instance();
         if (stage == null || unit == null || !unit->IsReady || !unit->IsVisible) return;

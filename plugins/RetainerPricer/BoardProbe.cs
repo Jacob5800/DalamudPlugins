@@ -78,7 +78,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         dialogInput = Environment.TickCount64;
         diagnostic?.Information("[BoardPurchase] SelectYesno button source={Source} param={Param}",
             dialogSource, input.EventParam);
-        if (keepOpen) diagnostic?.Information("[BoardPurchase] keepopen yes chain source={Source}: {Chain}", dialogSource, GameCallChain());
+        if (probe) diagnostic?.Information("[BoardPurchase] keepopen yes chain source={Source}: {Chain}", dialogSource, GameCallChain());
         Snapshot(stage, args);
         // On a remote board the native Yes path never sends the request (it needs a board interaction),
         // so send the listing the game staged for this confirmation ourselves.
@@ -131,7 +131,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
                 ? new BoardRefresh(searched, staged.Quantity, result->Results->FirstVisibleItemIndex) : null;
             remoteBuyAnswered = false;
             remoteBuyAt = Environment.TickCount64;
-            if (keepOpen) LogResultState("at send");
+            if (probe) LogResultState("at send");
         }
     }
 
@@ -143,7 +143,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
     private void OnBought(Dalamud.Game.Network.Structures.IMarketBoardPurchase purchase)
     {
         // keepopen probe: also diff normal-board purchases, to compare with the remote board.
-        if (keepOpen && yesSnapshot != null) keepOpenBought = true;
+        if (probe && yesSnapshot != null) keepOpenBought = true;
         if (remoteBuyAt == 0) return;
         refresh?.Reply(purchase.CatalogId, purchase.ItemQuantity);
         remoteBuyAnswered = true;
@@ -153,7 +153,10 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
     // item-search agent and the results window changed between the confirmation and 1.5 s after the reply.
     // Running it on a normal board and on /rpm shows which state the remote board never gets back.
     // (0.5.4.115 also called ProcessPurchaseResponse; the game already runs it remotely, so that removed a second row.)
-    private bool keepOpen;
+    // On by default since 0.5.4.127 (confirmed in game 14-12-2026). /rpm keepopen turns it off for the session;
+    // /rpm debug turns on the research logging (call chains, byte diffs, input samples).
+    private bool keepOpen = true;
+    private bool probe;
     private volatile bool keepOpenBought;
     private long keepOpenCheckAt;
     private byte[]? yesSnapshot;
@@ -203,7 +206,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         return $"walk[{string.Join(" ", parts)}] scan[{string.Join(" ", scan)}]";
     }
 
-    public bool KeepOpen => keepOpen;
+    public bool Probe => probe;
 
     private byte[]? TakeSnapshot()
     {
@@ -296,15 +299,15 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         {
             lastHover = null;
             inputSession = stage == AddonEvent.PostSetup ? source : null;
-            sampleNextFrame = inputSession != null && keepOpen;
+            sampleNextFrame = inputSession != null && probe;
         }
         if (args.AddonName == "ItemSearch" && stage == AddonEvent.PreFinalize) inputSession = null;
-        if (keepOpen && args.AddonName == "SelectYesno") LogControls(stage.ToString());
+        if (probe && args.AddonName == "SelectYesno") LogControls(stage.ToString());
         if (args.AddonName == "SelectYesno" && stage == AddonEvent.PostSetup)
         {
             dialogSource = source;
             dialogInput = null;
-            if (keepOpen) { yesSnapshot = TakeSnapshot(); yesSource = source; keepOpenBought = false; }
+            if (probe) { yesSnapshot = TakeSnapshot(); yesSource = source; keepOpenBought = false; }
         }
         if (args.AddonName == "ItemSearch" && stage == AddonEvent.PreFinalize)
         {
@@ -353,11 +356,16 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
             keepOpen = !keepOpen;
             if (!keepOpen) refresh = null;
             chat.Print(keepOpen
-                ? "Experiment on: after a remote purchase the same item is searched again once. If they get stuck, use /rpm close. /rpm keepopen turns it off."
-                : "Experiment off: the results close after a remote purchase again.");
+                ? "Results stay open after a remote purchase (default). /rpm keepopen turns it off."
+                : "Results close after a remote purchase for this session. /rpm keepopen turns keeping them open back on.");
+        }
+        else if (args.Equals("debug", StringComparison.OrdinalIgnoreCase))
+        {
+            probe = !probe;
+            chat.Print(probe ? "Market board research logging on. /rpm debug turns it off." : "Market board research logging off.");
         }
         else if (args.Length == 0) Start();
-        else chat.Print("Use /rpm, /rpm close, /rpm buytest or /rpm keepopen.");
+        else chat.Print("Use /rpm, /rpm close, /rpm buytest, /rpm keepopen or /rpm debug.");
     }
 
     // Experimental: one direct purchase of the cheapest listing per remote board session (no price cap, no confirmation).
