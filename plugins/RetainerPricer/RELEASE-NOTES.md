@@ -1,3 +1,7 @@
+## 0.5.4.128
+
+- Character selectors (list scopes, Market > Sales and Items left) are blue throughout, including every option, so they stand out from other menus.
+
 ## 0.5.4.127
 
 - Remote market board (/rpm): after a purchase the results now reopen with fresh listings by default. /rpm keepopen turns that off for the session; /rpm debug turns on detailed logging.

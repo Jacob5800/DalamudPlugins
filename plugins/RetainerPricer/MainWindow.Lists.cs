@@ -4,6 +4,33 @@ namespace RetainerPricer;
 
 internal sealed partial class MainWindow
 {
+    // Character selectors are blue (closed box and every option) so they stand out from other menus.
+    private static readonly System.Numerics.Vector4 CharacterBox = new(0.06f, 0.29f, 0.57f, 1f);
+    private static readonly System.Numerics.Vector4 CharacterBoxHover = new(0.09f, 0.39f, 0.71f, 1f);
+    private static readonly System.Numerics.Vector4 CharacterText = new(0.48f, 0.82f, 1f, 1f);
+
+    private static bool BeginCharacterCombo(string label, string preview)
+    {
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, CharacterBox);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, CharacterBoxHover);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgActive, CharacterBoxHover);
+        var open = ImGui.BeginCombo(label, preview);
+        ImGui.PopStyleColor(3);
+        if (open)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, CharacterText);
+            ImGui.PushStyleColor(ImGuiCol.Header, CharacterBox);
+            ImGui.PushStyleColor(ImGuiCol.HeaderHovered, CharacterBoxHover);
+        }
+        return open;
+    }
+
+    private static void EndCharacterCombo()
+    {
+        ImGui.PopStyleColor(3);
+        ImGui.EndCombo();
+    }
+
     private void DrawListScope(RuleList kind)
     {
         ImGui.PushID("Scope" + kind);
@@ -22,29 +49,17 @@ internal sealed partial class MainWindow
             RuleList.Caps => "Edit listing limits",
             _ => "Edit list"
         };
-        var followsLogin = selection == PluginConfig.FollowLogin;
-        if (followsLogin)
-        {
-            ImGui.PushStyleColor(ImGuiCol.FrameBg, new System.Numerics.Vector4(0.06f, 0.29f, 0.57f, 1f));
-            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, new System.Numerics.Vector4(0.09f, 0.39f, 0.71f, 1f));
-        }
-        var open = ImGui.BeginCombo(caption, Label(selection));
-        if (followsLogin) ImGui.PopStyleColor(2);
-        if (open)
+        if (BeginCharacterCombo(caption, Label(selection)))
         {
             foreach (var choice in config.ListCharacters.Keys.OrderBy(Label).Prepend(PluginConfig.FollowLogin).Prepend(0UL))
             {
-                if (choice == PluginConfig.FollowLogin)
-                    ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(0.48f, 0.82f, 1f, 1f));
-                var picked = ImGui.Selectable(Label(choice), selection == choice);
-                if (choice == PluginConfig.FollowLogin) ImGui.PopStyleColor();
-                if (picked)
+                if (ImGui.Selectable(Label(choice), selection == choice))
                 {
                     config.ListEditors[kind] = selection = choice;
                     save();
                 }
             }
-            ImGui.EndCombo();
+            EndCharacterCombo();
         }
         var id = config.EditorId(kind);
         if (selection != 0 && id == 0)

@@ -2518,11 +2518,11 @@ internal sealed partial class MainWindow : Window
             ulong.MaxValue => "All characters combined",
             _ => records[id].Name
         };
-        if (ImGui.BeginCombo("Character##stock", Label(stockFilter)))
+        if (BeginCharacterCombo("Character##stock", Label(stockFilter)))
         {
             foreach (var id in records.Keys.Where(k => records[k].Name.Length > 0).OrderBy(Label).Prepend(ulong.MaxValue).Prepend(0UL))
                 if (ImGui.Selectable(Label(id), stockFilter == id)) stockFilter = id;
-            ImGui.EndCombo();
+            EndCharacterCombo();
         }
         var selected = stockFilter == 0 ? owner : stockFilter;
         var rows = records.Where(p => selected == ulong.MaxValue || p.Key == selected).ToDictionary(p => p.Key, p => p.Value);
@@ -2600,12 +2600,12 @@ internal sealed partial class MainWindow : Window
         {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(220);
-            if (ImGui.BeginCombo("Character##salesCharacter", salesCharacter.Length == 0 ? "All characters" : salesCharacter))
+            if (BeginCharacterCombo("Character##salesCharacter", salesCharacter.Length == 0 ? "All characters" : salesCharacter))
             {
                 if (ImGui.Selectable("All characters", salesCharacter.Length == 0)) { salesCharacter = string.Empty; salesRetainer = string.Empty; }
                 foreach (var name in characters)
                     if (ImGui.Selectable(name, name == salesCharacter)) { salesCharacter = name; salesRetainer = string.Empty; }
-                ImGui.EndCombo();
+                EndCharacterCombo();
             }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("A retainer is linked to its character when that character is logged in. Sales of retainers not seen since then show as 'Unknown character'.");
         }
