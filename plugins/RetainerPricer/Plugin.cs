@@ -400,7 +400,7 @@ public sealed class Plugin : IDalamudPlugin
             companyTravel.Update();
             ttCards.Update();
             statusHistory.Observe("TT card sales", ttCards.Status);
-            if (IsAutoRetainerLoaded() && config.AutoRunVentures && ventures.IsRunning)
+            if (config.AutoRunVentures && ventures.IsRunning && IsAutoRetainerLoaded())
                 ventures.Cancel("Venture automation stopped because AutoRetainer is loaded.");
             controller.Update();
             if (controller.WaitingForPriceReviews || controller.HistoryReviewItem is not null || controller.MateriaWarningItem is not null || controller.PriceIncreaseItem is not null || controller.BelowVendorItem is not null || controller.LargeStackReviewItem is not null || controller.StrifeStockReviewItem is not null) window.IsOpen = true;
@@ -465,8 +465,17 @@ public sealed class Plugin : IDalamudPlugin
         if (jobPurchase.IsRunning) jobPurchase.Stop("Modern Vocation purchase stopped after an unexpected error. Check NPC dialogue and inventory.");
     }
 
-    private bool IsAutoRetainerLoaded() => pluginInterface.InstalledPlugins.Any(plugin =>
-        plugin.IsLoaded && string.Equals(plugin.InternalName, "AutoRetainer", StringComparison.OrdinalIgnoreCase));
+    // Listing installed plugins allocates; it runs every frame at the bell, so the answer is cached for two seconds.
+    private bool autoRetainerLoaded;
+    private long autoRetainerCheckedAt = long.MinValue;
+    private bool IsAutoRetainerLoaded()
+    {
+        var now = Environment.TickCount64;
+        if (now - autoRetainerCheckedAt < 2000) return autoRetainerLoaded;
+        autoRetainerCheckedAt = now;
+        return autoRetainerLoaded = pluginInterface.InstalledPlugins.Any(plugin =>
+            plugin.IsLoaded && string.Equals(plugin.InternalName, "AutoRetainer", StringComparison.OrdinalIgnoreCase));
+    }
 
     private DateTimeOffset nextStockCheck;
     private DateTimeOffset nextRetainerOwnerCheck;

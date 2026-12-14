@@ -1,3 +1,7 @@
+## 0.5.5.0
+
+- Settings profiles no longer keep their own copy of your sales history: switching profiles keeps every recorded sale, and saving settings writes about half as much. Small performance improvement at the summoning bell.
+
 ## 0.5.4.129
 
 - The Remote marketboard button is now a green button at the top of the window, next to Copy status, so it can be opened from any tab.

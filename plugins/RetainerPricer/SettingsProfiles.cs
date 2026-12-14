@@ -5,9 +5,30 @@ namespace RetainerPricer;
 
 internal static class SettingsProfiles
 {
+    // Records, not settings: they belong to the account and must survive a profile switch. Keeping them out also
+    // stops every save from writing a second copy of the sales history.
+    internal static readonly string[] Records =
+        [nameof(PluginConfig.SalesHistory), nameof(PluginConfig.RetainerOwners), nameof(PluginConfig.SubmarineOverviews)];
+
+    private static string Strip(string json)
+    {
+        if (JsonNode.Parse(json) is not JsonObject settings || !Records.Any(settings.ContainsKey)) return json;
+        foreach (var key in Records) settings.Remove(key);
+        return settings.ToJsonString();
+    }
+
     internal static bool Initialize(PluginConfig config)
     {
         config.SettingsProfiles ??= [];
+        var stripped = false;
+        foreach (var profile in config.SettingsProfiles.Keys.ToList())
+        {
+            var json = Strip(config.SettingsProfiles[profile]);
+            if (json.Length == config.SettingsProfiles[profile].Length) continue;
+            config.SettingsProfiles[profile] = json;
+            stripped = true;
+        }
+        if (stripped && config.ActiveSettingsProfile != null && config.SettingsProfiles.ContainsKey(config.ActiveSettingsProfile)) return true;
         if (config.SettingsProfiles.Count == 0)
         {
             config.ActiveSettingsProfile = "Default";
@@ -27,6 +48,7 @@ internal static class SettingsProfiles
     {
         if (string.IsNullOrEmpty(config.ActiveSettingsProfile)) return;
         var settings = SettingsBackup.Export(config)["Settings"]!.AsObject();
+        foreach (var key in Records) settings.Remove(key);
         settings[nameof(config.CharacterLists)] = JsonSerializer.SerializeToNode(config.CharacterLists);
         config.SettingsProfiles[config.ActiveSettingsProfile] = settings.ToJsonString();
     }
@@ -54,6 +76,7 @@ internal static class SettingsProfiles
         if (name == config.ActiveSettingsProfile) return;
         if (!config.SettingsProfiles.TryGetValue(name, out var json)) throw new InvalidOperationException("Profile not found.");
         var settings = JsonNode.Parse(json)?.AsObject() ?? throw new InvalidOperationException("Invalid profile settings.");
+        foreach (var key in Records) settings.Remove(key);
         _ = settings.Deserialize<PluginConfig>() ?? throw new InvalidOperationException("Invalid profile settings.");
         Capture(config);
         SettingsBackup.Apply(config, settings, false);

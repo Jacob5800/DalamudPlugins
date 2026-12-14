@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.4.129",
+  "AssemblyVersion": "0.5.5.0",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.4.129\n\n- The Remote marketboard button is now a green button at the top of the window, next to Copy status, so it can be opened from any tab.\n",
+  "Changelog": "## 0.5.5.0\n\n- Settings profiles no longer keep their own copy of your sales history: switching profiles keeps every recorded sale, and saving settings writes about half as much. Small performance improvement at the summoning bell.\n",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

@@ -115,6 +115,18 @@ var c = new PluginConfig { AutoRunFullSequence = true, ExcludedItemIds = [42], B
 c.UniversalisPendingItemIds.Add(99);
 Check(SettingsProfiles.Initialize(c) && c.ActiveSettingsProfile == "Default", "existing setup becomes Default");
 Check(!SettingsProfiles.Initialize(c), "initialization is idempotent");
+{
+    var sales = new PluginConfig();
+    SettingsProfiles.Initialize(sales);
+    SettingsProfiles.Create(sales, "Other");
+    var at = DateTimeOffset.UnixEpoch;
+    sales.SalesHistory.Add(new RetainerSaleRecord(1, "R", 402, 5, false, 1, 10, 9, at, at));
+    SettingsProfiles.Switch(sales, "Default");
+    Check(sales.SalesHistory.Count == 1, "switching profiles keeps sales recorded on another profile");
+    Check(sales.SettingsProfiles.Values.All(json => !json.Contains(nameof(PluginConfig.SalesHistory))), "profiles do not store sales history");
+    sales.SettingsProfiles["Old"] = "{\"SalesHistory\":[],\"ShowSniper\":true}";
+    Check(SettingsProfiles.Initialize(sales) && !sales.SettingsProfiles["Old"].Contains("SalesHistory"), "old profiles drop stored sales on load");
+}
 SettingsProfiles.Create(c, "Gathering");
 c.AutoRunFullSequence = false; c.ExcludedItemIds.Add(43); c.BatchSaleQuantities[42] = 8;
 SettingsProfiles.Switch(c, "Default");
