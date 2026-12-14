@@ -69,6 +69,10 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.4.125
+
+- Current character now appears in light blue in list dropdowns. The selector turns blue when it follows the logged-in character.
+
 ## 0.5.4.124
 
 - When a market request is rejected during automatic listing or repricing, Retainer Pricer tries once more to close the comparison after one second if the same item is still open and the search is idle. Timeout messages now distinguish an open comparison from a busy search.

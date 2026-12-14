@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.125 — Current character is blue in list selectors and has a blue background when selected. Check appearance in game.
 - Retainer Pricer 0.5.4.124 — New listings and updates retry a rejected comparison close once after one second with dialog checks. Verify visible and searchBusy diagnostics on a live rejection.
 - Retainer Pricer 0.5.4.123 — /rpm keepopen requires matching PreFinalize and window disappearance before reopening, then PostSetup. Check lifecycle and controls in game.
 - Retainer Pricer 0.5.4.122 — Post-purchase results still froze with input enabled and 12 collision regions. No results teardown or fresh setup logged during refresh.

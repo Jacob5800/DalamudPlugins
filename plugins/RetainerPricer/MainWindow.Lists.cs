@@ -22,14 +22,28 @@ internal sealed partial class MainWindow
             RuleList.Caps => "Edit listing limits",
             _ => "Edit list"
         };
-        if (ImGui.BeginCombo(caption, Label(selection)))
+        var followsLogin = selection == PluginConfig.FollowLogin;
+        if (followsLogin)
+        {
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, new System.Numerics.Vector4(0.06f, 0.29f, 0.57f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, new System.Numerics.Vector4(0.09f, 0.39f, 0.71f, 1f));
+        }
+        var open = ImGui.BeginCombo(caption, Label(selection));
+        if (followsLogin) ImGui.PopStyleColor(2);
+        if (open)
         {
             foreach (var choice in config.ListCharacters.Keys.OrderBy(Label).Prepend(PluginConfig.FollowLogin).Prepend(0UL))
-                if (ImGui.Selectable(Label(choice), selection == choice))
+            {
+                if (choice == PluginConfig.FollowLogin)
+                    ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(0.48f, 0.82f, 1f, 1f));
+                var picked = ImGui.Selectable(Label(choice), selection == choice);
+                if (choice == PluginConfig.FollowLogin) ImGui.PopStyleColor();
+                if (picked)
                 {
                     config.ListEditors[kind] = selection = choice;
                     save();
                 }
+            }
             ImGui.EndCombo();
         }
         var id = config.EditorId(kind);
