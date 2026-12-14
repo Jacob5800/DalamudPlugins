@@ -1,4 +1,4 @@
-## 0.5.5.3
+## 0.5.5.4
 
 - Listing: a skipped item no longer stops the full sequence when the previous item's comparison window is still closing; the leftover window is closed instead.
 
