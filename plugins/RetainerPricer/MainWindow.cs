@@ -485,7 +485,7 @@ internal sealed partial class MainWindow : Window
                 dispatch(() => { if (submarines.IsRunning) submarines.Stop(); else submarines.Start(); });
             ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(submarines.AutoRetainerLoaded ? "Disable AutoRetainer to redeploy submarines." : submarines.Status);
+                ImGui.SetTooltip(submarines.AutoRetainerLoaded ? "AutoRetainer is busy or in multi mode. Pause it to redeploy submarines here." : submarines.Status);
         }
         if (desynthesis.IsRunning)
         {
@@ -2136,7 +2136,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("Listing uses Exceptions, gear protections, quantity settings and available selling slots. Review these before enabling. Run ventures must be enabled when collection or reassignment is selected. Manual Auto update runs this same full sequence once without enabling automatic runs.");
         ImGui.EndDisabled();
         if (automation.AutoRetainerLoaded)
-            ImGui.TextWrapped("Blocked: AutoRetainer is loaded. Unload it before using Retainer Pricer automation to prevent both plugins controlling the retainer UI.");
+            ImGui.TextWrapped("Blocked: AutoRetainer is active (busy, multi mode, or Retainer Sense on). Pause it before using Retainer Pricer automation so both plugins do not control the retainer UI.");
         ImGui.TextWrapped("Runs once per picker visit. Stop cancels the remaining sequence; submitted changes stay applied. Close and reopen the picker for another automatic attempt.");
         ImGui.TextWrapped(automation.Status);
         ImGui.Separator();

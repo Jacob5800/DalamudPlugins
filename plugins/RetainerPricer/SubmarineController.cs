@@ -196,7 +196,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
     {
         if (IsRunning) return;
         // AutoRetainer drives the same panel on its own; two plugins answering the same windows is unsafe.
-        if (AutoRetainerLoaded) { Status = "Disable AutoRetainer before redeploying submarines; it controls the same voyage control panel."; return; }
+        if (AutoRetainerLoaded) { Status = "Pause AutoRetainer (busy, multi mode or Retainer Sense) before redeploying submarines; it controls the same voyage control panel."; return; }
         if (otherBusy()) { Status = "Wait for other Retainer Pricer operations to finish."; return; }
         if (bridge.IsClientStateUnavailable) { Status = "Log in first."; return; }
         var atPanel = PanelInReach();
@@ -293,7 +293,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
             Stop($"Submarine redeploy stopped: the game did not respond while '{Status}'. Check the open window.");
             return;
         }
-        if (AutoRetainerLoaded) { Stop("Submarine redeploy stopped: AutoRetainer was enabled."); return; }
+        if (AutoRetainerLoaded) { Stop("Submarine redeploy stopped: AutoRetainer became active."); return; }
         try { if (!SkipCutscene(now)) Tick(now); }
         catch (Exception ex) { Stop("Submarine redeploy stopped: " + ex.Message); }
     }

@@ -1,3 +1,7 @@
+## 0.5.5.1
+
+- AutoRetainer: Retainer Pricer now only steps aside while AutoRetainer is busy, in multi mode or has Retainer Sense on, instead of whenever it is loaded.
+
 ## 0.5.5.0
 
 - Settings profiles no longer keep their own copy of your sales history: switching profiles keeps every recorded sale, and saving settings writes about half as much. Small performance improvement at the summoning bell.

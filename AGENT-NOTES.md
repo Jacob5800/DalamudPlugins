@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.5.1 — `IsAutoRetainerActive` (was IsAutoRetainerLoaded): when AutoRetainer is loaded, asks IPC "AutoRetainer.PluginState.IsBusy" || "AutoRetainer.GetMultiModeEnabled" || "AutoRetainer.PluginState.GetOptionRetainerSense" (1 s cache); any IPC failure counts as active (old behaviour). The PluginState.* names are EzIPC-derived and unverified in game: if they are wrong, the plugin silently keeps stepping aside whenever AutoRetainer is loaded.
 - Retainer Pricer 0.5.5.0 (version jump requested by the user) — settings profiles no longer store `SettingsProfiles.Records` (SalesHistory, RetainerOwners, SubmarineOverviews): every Save had written a second ~200 KB copy of the sales history, and Switch restored the target profile's old copy (sales recorded on another profile vanished). Old profiles are stripped on load. `IsAutoRetainerLoaded` cached 2 s (it ran every frame at the bell).
 - Retainer Pricer 0.5.4.129 — green "Remote marketboard" SmallButton moved from Price lookup to the status panel header (next to Copy status). Check placement in game.
 - Retainer Pricer 0.5.4.128 — all character selectors (list scopes, Sales, Items left) use `BeginCharacterCombo`/`EndCharacterCombo`: blue box and every option blue, per user (0.5.4.125 only coloured Current character). Check appearance in game.

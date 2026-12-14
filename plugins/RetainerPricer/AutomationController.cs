@@ -127,7 +127,7 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
     {
         if (!IsRunning) return;
         if (AutoRetainerLoaded || bridge.IsClientStateUnavailable || bridge.IsCharacterOrWorldChanged(contentId, worldId))
-        { Cancel("Automation stopped: AutoRetainer loaded, disconnected, or character/world changed."); return; }
+        { Cancel("Automation stopped: AutoRetainer active, disconnected, or character/world changed."); return; }
         switch (stage)
         {
             case Stage.Desynthesize when Desynthesis is { } desynthesisStep:

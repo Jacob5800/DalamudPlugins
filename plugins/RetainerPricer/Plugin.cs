@@ -159,7 +159,7 @@ public sealed class Plugin : IDalamudPlugin
         sniper = new SniperMonitor(universalis, config, marketableItemChoices, worldNames);
         vendor = new AutoVendorController(bridge, universalis, config, marketableItemIds);
         ventures = new VentureController(bridge, config);
-        automation = new AutomationController(bridge, controller, ventures, vendor, config, IsAutoRetainerLoaded);
+        automation = new AutomationController(bridge, controller, ventures, vendor, config, IsAutoRetainerActive);
         dashboard = new UndercutNotifier(universalis, config, liveObservations: liveObservations);
         inventoryMenus = new InventoryListMenu(contextMenu, config, Save, bridge, itemSheet
             .Where(item => item.RowId != 0)
@@ -179,7 +179,7 @@ public sealed class Plugin : IDalamudPlugin
         multiCharacters = new MultiCharacterRun(multiCharacterHost);
         automation.Desynthesis = new DesynthesisStep(new DesynthesisHost(desynthesis, multiCharacterHost));
         submarines = new SubmarineController(gameGui, data, objects, targets, condition, bridge, () => controller.Busy || automation.IsRunning ||
-            vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || multiCharacters.IsRunning && !multiCharacterHost.SubmarineTurn, IsAutoRetainerLoaded, pluginInterface,
+            vendor.IsRunning || ventures.IsRunning || desynthesis.IsRunning || ttCards.IsRunning || jobPurchase.IsRunning || multiCharacters.IsRunning && !multiCharacterHost.SubmarineTurn, IsAutoRetainerActive, pluginInterface,
             new WorkshopEntry(gameGui, data, objects, targets, clientState, pluginInterface, bridge, () => config.UseAmberHousePath), () => config.SubmarineTravel,
             () => config.IncludeAirships, () => config.BorrowWorkshopSupplies, sigScanner, () => player.ContentId);
         multiCharacterHost.Submarines = submarines;
@@ -400,8 +400,8 @@ public sealed class Plugin : IDalamudPlugin
             companyTravel.Update();
             ttCards.Update();
             statusHistory.Observe("TT card sales", ttCards.Status);
-            if (config.AutoRunVentures && ventures.IsRunning && IsAutoRetainerLoaded())
-                ventures.Cancel("Venture automation stopped because AutoRetainer is loaded.");
+            if (config.AutoRunVentures && ventures.IsRunning && IsAutoRetainerActive())
+                ventures.Cancel("Venture automation stopped because AutoRetainer is active.");
             controller.Update();
             if (controller.WaitingForPriceReviews || controller.HistoryReviewItem is not null || controller.MateriaWarningItem is not null || controller.PriceIncreaseItem is not null || controller.BelowVendorItem is not null || controller.LargeStackReviewItem is not null || controller.StrifeStockReviewItem is not null) window.IsOpen = true;
             vendor.Update();
@@ -465,16 +465,29 @@ public sealed class Plugin : IDalamudPlugin
         if (jobPurchase.IsRunning) jobPurchase.Stop("Modern Vocation purchase stopped after an unexpected error. Check NPC dialogue and inventory.");
     }
 
-    // Listing installed plugins allocates; it runs every frame at the bell, so the answer is cached for two seconds.
-    private bool autoRetainerLoaded;
+    // True while AutoRetainer is working or set to act on its own (multi mode, or Retainer Sense taking over at the
+    // bell). Asked through AutoRetainer's IPC; if that is unavailable (older AutoRetainer), being loaded counts.
+    // Checked at most once a second: it runs every frame at the bell.
+    private bool autoRetainerActive;
     private long autoRetainerCheckedAt = long.MinValue;
-    private bool IsAutoRetainerLoaded()
+    private bool IsAutoRetainerActive()
     {
         var now = Environment.TickCount64;
-        if (now - autoRetainerCheckedAt < 2000) return autoRetainerLoaded;
+        if (now - autoRetainerCheckedAt < 1000) return autoRetainerActive;
         autoRetainerCheckedAt = now;
-        return autoRetainerLoaded = pluginInterface.InstalledPlugins.Any(plugin =>
+        var loaded = pluginInterface.InstalledPlugins.Any(plugin =>
             plugin.IsLoaded && string.Equals(plugin.InternalName, "AutoRetainer", StringComparison.OrdinalIgnoreCase));
+        if (!loaded) return autoRetainerActive = false;
+        try
+        {
+            bool Ask(string gate) => pluginInterface.GetIpcSubscriber<bool>(gate).InvokeFunc();
+            return autoRetainerActive = Ask("AutoRetainer.PluginState.IsBusy") || Ask("AutoRetainer.GetMultiModeEnabled") ||
+                Ask("AutoRetainer.PluginState.GetOptionRetainerSense");
+        }
+        catch (Exception)
+        {
+            return autoRetainerActive = true;
+        }
     }
 
     private DateTimeOffset nextStockCheck;
@@ -580,7 +593,7 @@ public sealed class Plugin : IDalamudPlugin
 
         if (automation.IsRunning)
         { ventureVisitHandled = true; venturePickerReadyAt = null; return; }
-        if (IsAutoRetainerLoaded())
+        if (IsAutoRetainerActive())
         { venturePickerReadyAt = null; return; }
         // Retainer UI has a single owner. Never start a cycle during pricing,
         // price lookups, listing, selling, or an existing venture operation.

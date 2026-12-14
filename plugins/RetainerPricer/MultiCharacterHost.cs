@@ -34,7 +34,7 @@ internal sealed unsafe class MultiCharacterHost(IDalamudPluginInterface pi, IGam
         pi.GetIpcSubscriber<string, string, int>("Lifestream.ChangeCharacter").InvokeFunc(name, world);
 
     public string? BlockedReason =>
-        automation.AutoRetainerLoaded ? "Unload AutoRetainer before starting a multi-character run."
+        automation.AutoRetainerLoaded ? "Pause AutoRetainer (busy, multi mode or Retainer Sense) before starting a multi-character run."
         : otherBusy() || automation.IsRunning ? "Finish other Retainer Pricer operations first."
         : condition[ConditionFlag.InCombat] || condition[ConditionFlag.BoundByDuty] ? "Leave combat and duties first."
         : null;
