@@ -10,9 +10,31 @@ internal static class SettingsProfiles
     internal static readonly string[] Records =
         [nameof(PluginConfig.SalesHistory), nameof(PluginConfig.RetainerOwners), nameof(PluginConfig.SubmarineOverviews)];
 
-    private static string Strip(string json)
+    // Removes the records from a stored profile, first merging any the account does not already have into config:
+    // before 0.5.5.0 a profile could hold sales recorded while it was active that are no longer in the main history.
+    private static string Strip(PluginConfig config, string json)
     {
         if (JsonNode.Parse(json) is not JsonObject settings || !Records.Any(settings.ContainsKey)) return json;
+        if (settings[nameof(PluginConfig.SalesHistory)] is JsonArray sales)
+        {
+            config.SalesHistory ??= [];
+            var known = config.SalesHistory.Select(sale => JsonSerializer.Serialize(sale)).ToHashSet();
+            foreach (var sale in sales.Deserialize<List<RetainerSaleRecord?>>() ?? [])
+                if (sale is not null && sale.ItemId != 0 && sale.Quantity != 0 && known.Add(JsonSerializer.Serialize(sale)))
+                    config.SalesHistory.Add(sale);
+        }
+        if (settings[nameof(PluginConfig.RetainerOwners)] is JsonObject owners)
+        {
+            config.RetainerOwners ??= [];
+            foreach (var (id, owner) in owners.Deserialize<Dictionary<ulong, string>>() ?? [])
+                config.RetainerOwners.TryAdd(id, owner);
+        }
+        if (settings[nameof(PluginConfig.SubmarineOverviews)] is JsonObject overviews)
+        {
+            config.SubmarineOverviews ??= [];
+            foreach (var (id, list) in overviews.Deserialize<Dictionary<ulong, List<SubmarineOverview>>>() ?? [])
+                if (list is not null) config.SubmarineOverviews.TryAdd(id, list);
+        }
         foreach (var key in Records) settings.Remove(key);
         return settings.ToJsonString();
     }
@@ -23,7 +45,7 @@ internal static class SettingsProfiles
         var stripped = false;
         foreach (var profile in config.SettingsProfiles.Keys.ToList())
         {
-            var json = Strip(config.SettingsProfiles[profile]);
+            var json = Strip(config, config.SettingsProfiles[profile]);
             if (json.Length == config.SettingsProfiles[profile].Length) continue;
             config.SettingsProfiles[profile] = json;
             stripped = true;

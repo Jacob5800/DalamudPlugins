@@ -1,3 +1,7 @@
+## 0.5.5.2
+
+- Settings profiles: sales, retainer owners and submarine data stored in older profiles are now moved into your main data on load instead of being discarded.
+
 ## 0.5.5.1
 
 - AutoRetainer: Retainer Pricer now only steps aside while AutoRetainer is busy, in multi mode or has Retainer Sense on, instead of whenever it is loaded.

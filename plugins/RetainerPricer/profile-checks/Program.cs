@@ -126,6 +126,14 @@ Check(!SettingsProfiles.Initialize(c), "initialization is idempotent");
     Check(sales.SettingsProfiles.Values.All(json => !json.Contains(nameof(PluginConfig.SalesHistory))), "profiles do not store sales history");
     sales.SettingsProfiles["Old"] = "{\"SalesHistory\":[],\"ShowSniper\":true}";
     Check(SettingsProfiles.Initialize(sales) && !sales.SettingsProfiles["Old"].Contains("SalesHistory"), "old profiles drop stored sales on load");
+    var only = new RetainerSaleRecord(2, "S", 403, 7, true, 2, 20, 18, at, at);
+    var profileJson = JsonSerializer.Serialize(new PluginConfig { SalesHistory = [sales.SalesHistory[0], only],
+        RetainerOwners = new() { [2] = "Alt" }, SubmarineOverviews = new() { [5] = [] } });
+    sales.SettingsProfiles["Older"] = profileJson;
+    SettingsProfiles.Initialize(sales);
+    Check(sales.SalesHistory.Count == 2 && sales.SalesHistory.Contains(only), "sales only in an inactive profile merge into history once");
+    Check(sales.RetainerOwners.ContainsKey(2) && sales.SubmarineOverviews.ContainsKey(5), "profile-only owners and submarines merge");
+    Check(!SettingsProfiles.Initialize(sales) && sales.SalesHistory.Count == 2, "merge is not repeated");
 }
 SettingsProfiles.Create(c, "Gathering");
 c.AutoRunFullSequence = false; c.ExcludedItemIds.Add(43); c.BatchSaleQuantities[42] = 8;
