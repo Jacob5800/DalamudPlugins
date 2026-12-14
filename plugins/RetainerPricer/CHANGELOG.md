@@ -1,3 +1,7 @@
+## 0.5.4.126
+
+- Sales: the Universalis check no longer marks a sale as a duplicate when two of your retainers sold the same item to the same buyer in the same second.
+
 ## 0.5.4.125
 
 - Current character now appears in light blue in list dropdowns. The selector turns blue when it follows the logged-in character.

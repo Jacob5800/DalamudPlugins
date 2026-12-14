@@ -68,6 +68,10 @@ internal static class SalesVerifier
                     if (known == 0) continue;
                     var list = group.ToList();
                     confirmed += Math.Min(known, list.Count);
+                    // Universalis keeps one row for identical purchases in the same second, so several retainers' own
+                    // Sale History rows at that exact second are separate sales, not duplicates.
+                    known += MergedSameSecond(list, second => entries.Count(entry => entry.Hq == key.IsHq &&
+                        entry.Quantity == key.Quantity && entry.Buyer == key.Buyer && entry.Timestamp == second));
                     if (list.Count <= known) continue;
                     // Keep records the plugin saw sell itself; drop history-only copies first.
                     extras.AddRange(list.OrderBy(sale => SalesDuplicates.IsImportOnly(sale) ? 1 : 0).Skip(known));
@@ -78,6 +82,14 @@ internal static class SalesVerifier
         catch (Exception ex) { return new(extras, records.Count, confirmed, $"Universalis could not be read: {ex.Message}"); }
         return new(extras, records.Count, confirmed, null);
     }
+
+    /// <summary>Sales Universalis likely merged: per exact second, Sale History rows from more than one retainer beyond
+    /// the rows Universalis shows for that second.</summary>
+    internal static int MergedSameSecond(IEnumerable<RetainerSaleRecord> group, Func<long, int> universalisRowsAt) =>
+        group.Where(sale => !sale.FromGameMessage && sale.RetainerId != 0 && sale.SoldAt != null)
+            .GroupBy(sale => sale.SoldAt!.Value.ToUnixTimeSeconds())
+            .Where(second => second.Select(sale => sale.RetainerId).Distinct().Count() > 1)
+            .Sum(second => Math.Max(0, second.Count() - Math.Max(1, universalisRowsAt(second.Key))));
 
     private static List<Entry> Read(JsonElement item)
     {

@@ -26,5 +26,7 @@
     <Compile Include="../GameSaleHistory.cs" Link="GameSaleHistory.cs" />
     <Compile Include="../DesynthesisStep.cs" Link="DesynthesisStep.cs" />
     <Compile Include="../SubmarineRepairPlan.cs" Link="SubmarineRepairPlan.cs" />
+    <Compile Include="../SalesVerifier.cs" Link="SalesVerifier.cs" />
+    <Compile Include="../SalesDuplicates.cs" Link="SalesDuplicates.cs" />
   </ItemGroup>
 </Project>

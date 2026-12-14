@@ -3,6 +3,16 @@ using RetainerPricer;
 
 var checks = 0;
 {
+    var t = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
+    RetainerSaleRecord Sale(ulong retainer, int second, bool message = false) =>
+        new(retainer, "R", 402, 23904, false, 1, 949999, 921500, t, t, message, t.AddSeconds(second), "Buyer");
+    var group = new[] { Sale(1, 0), Sale(1, 1), Sale(1, 2), Sale(2, 2) };
+    Check(SalesVerifier.MergedSameSecond(group, _ => 1) == 1, "same-second sales on two retainers are not duplicates");
+    Check(SalesVerifier.MergedSameSecond(group, s => s == 1_000_002 ? 2 : 1) == 0, "both same-second rows on Universalis need no allowance");
+    Check(SalesVerifier.MergedSameSecond(new[] { Sale(1, 2), Sale(1, 2) }, _ => 1) == 0, "same retainer twice stays a duplicate");
+    Check(SalesVerifier.MergedSameSecond(new[] { Sale(1, 2), Sale(2, 2, true) }, _ => 1) == 0, "game-notice copy stays a duplicate");
+}
+{
     var refreshTest = new BoardRefresh(5672, 1, 38);
     refreshTest.BeginClose(1000, 42);
     refreshTest.Reply(5673, 1);
