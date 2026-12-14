@@ -2539,7 +2539,7 @@ internal sealed partial class MainWindow : Window
         var stored = snapshots.Count(snapshot => snapshot.StoredParts != null);
         var partial = rows.Count == 0 || rows.Values.Any(c => c.Bags == null || c.RosterSize != c.Retainers.Count)
             || stored != snapshots.Count;
-        ImGui.TextWrapped("Only Strife parts with known stock are shown. Bell refresh updates the logged-in character only.");
+        ImGui.TextWrapped("All seven Strife parts are shown, including those at 0. Bell refresh updates the logged-in character only.");
         static string Stamp(DateTimeOffset time) => time == default ? "unknown" : time.LocalDateTime.ToString("g");
         foreach (var (id, row) in rows)
         {
@@ -2568,7 +2568,6 @@ internal sealed partial class MainWindow : Window
         foreach (var part in stockParts)
         {
             var counts = PartStock.Count(part.ItemId, bags, snapshots);
-            if (counts.Total == 0) continue;
             ImGui.TableNextRow();
             ImGui.TableNextColumn(); ImGui.TextUnformatted(part.Name);
             ImGui.TableNextColumn(); ImGui.TextUnformatted(bags == null ? "-" : $"{counts.Bags:N0}");
@@ -2932,7 +2931,7 @@ internal sealed partial class MainWindow : Window
         ImGui.Separator();
         ImGui.TextWrapped("Each list starts on All characters. Choose Current character to follow login or a name to edit that character. Automation uses the logged-in character. Portable backups include shared lists only.");
         ImGui.TextWrapped("Sales remembers your selected period and custom dates across character switches and plugin restarts.");
-        ImGui.TextWrapped("With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero known stock are hidden. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
+        ImGui.TextWrapped("With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero stock stay listed with 0. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");
         ImGui.TextWrapped("Profiles: create, rename and switch named settings presets in the Profiles tab. Changes save automatically to the active profile, including item lists and toggles. Stop active operations and watchers before switching. Import/export shares the active profile without including market caches.");
