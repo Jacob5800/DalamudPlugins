@@ -1970,10 +1970,13 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         return true;
     }
 
+    internal event Action<uint, int, int>? ListingHeader;
+
     private void OnRequestResult(InfoProxyItemSearch* proxy, byte count, int error)
     {
         try
         {
+            if (proxy != null) ListingHeader?.Invoke(proxy->SearchItemId, count, error);
             if (boardSearchItemId != 0 && proxy != null && proxy->SearchItemId == boardSearchItemId)
             {
                 boardSearchResultReceived = error == 0;

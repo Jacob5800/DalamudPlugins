@@ -264,6 +264,7 @@ public sealed class Plugin : IDalamudPlugin
         }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board. /rpm buytest buys the cheapest listing without confirmation. Yes in the purchase dialog buys normally." });
         boardLifecycle = addons;
         window.OpenRemoteBoard = () => _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(""); });
+        bridge.ListingHeader += boardProbe.OnListingHeader;
         boardProbe.Listen(addons, log);
         pluginInterface.UiBuilder.Draw += boardProbe.ObserveMouse;
         marketBoard.PurchaseRequested += OnPurchaseRequested;
@@ -817,6 +818,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("Login listener", () => clientState.Login -= OnLogin),
             ("Board input diagnostics", () => pluginInterface.UiBuilder.Draw -= boardProbe.ObserveMouse),
+            ("Board header", () => bridge.ListingHeader -= boardProbe.OnListingHeader),
             ("Board lifecycle", () => boardProbe.Unlisten(boardLifecycle)),
             ("Purchase request", () => marketBoard.PurchaseRequested -= OnPurchaseRequested),
             ("Purchase response", () => marketBoard.ItemPurchased -= OnItemPurchased),

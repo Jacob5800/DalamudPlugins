@@ -1,3 +1,3 @@
-## 0.5.4.120
+## 0.5.4.121
 
-- Experimental /rpm keepopen now reopens the same item once after a confirmed remote purchase and tries to restore your scroll position. It never retries the purchase. Use /rpm close if the window freezes.
+- Experimental /rpm keepopen now waits for all listings and the scrollbar to load before restoring your position. If the results freeze, use /rpm close.

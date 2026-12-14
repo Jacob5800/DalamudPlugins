@@ -475,6 +475,8 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         agent->Show();
     }
 
+    internal void OnListingHeader(uint item, int count, int error) => refresh?.Header(item, count, error);
+
     private bool TickRefresh(BoardRefresh job)
     {
         var now = Environment.TickCount64;
@@ -499,18 +501,30 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
             result->AtkUnitBase.Close(true);
             return true;
         }
-        if (now - job.ClosedAt >= 3000 || (selected != 0 && selected != job.Item))
+        if ((job.RequestedAt == 0 ? now - job.ClosedAt >= 3000 : now - job.RequestedAt >= 8000) ||
+            job.Expected == -2 || (selected != 0 && selected != job.Item))
         {
             refresh = null;
-            diagnostic?.Information("[BoardInput] Results refresh ended before scroll restore.");
+            diagnostic?.Information("[BoardInput] Refresh incomplete item={Item} expected={Count} selected={Selected} requested={Sent}", job.Item, job.Expected, selected, job.RequestedAt != 0);
+            if (visible && selected == job.Item) LogResultState("incomplete");
             return false;
         }
         if (job.RequestedAt != 0)
         {
             if (!visible || selected != job.Item || !result->IsReady || result->Results == null ||
-                result->Results->IsUpdatePending || result->Results->ListLength <= 0) return true;
+                result->Results->IsUpdatePending) return true;
+            var proxy = InfoProxyItemSearch.Instance();
+            var rows = result->Results;
+            if (proxy == null || proxy->SearchItemId != job.Item ||
+                !job.Ready((int)proxy->ListingCount, rows->ListLength, rows->VisibleRowCount,
+                    rows->IsScrollBarEnabled, rows->ScrollMaxIndex)) return true;
+            for (var index = 0; index < rows->ListLength; index++)
+            {
+                ref var row = ref proxy->Listings[index];
+                if (row.ItemId != job.Item || row.ListingId == 0 || row.Quantity == 0) return true;
+            }
             refresh = null;
-            var first = job.ScrollIndex(result->Results->ListLength);
+            var first = job.ScrollIndex(rows->ListLength);
             if (first > 0) result->Results->ScrollToItem(first);
             LogResultState("refreshed");
             return true;
@@ -522,7 +536,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         {
             if (agent->ListingPageItems[i].ItemId != job.Item) continue;
             if (list->GetItemDisabledState(i) || list->GetItemRenderer(i) == null) return true;
-            job.RequestedAt = now;
+            System.Threading.Volatile.Write(ref job.RequestedAt, now);
             diagnostic?.Information("[BoardInput] Reopening results for {Item}", job.Item);
             list->SelectItem(i);
             list->DispatchItemEvent(i, AtkEventType.ListItemClick);
