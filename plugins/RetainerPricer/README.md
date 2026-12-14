@@ -69,6 +69,12 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.5.3
+
+- Faster automatic repricing and listing: the plugin now moves between windows in 100 ms steps instead of 250 ms during automatic runs.
+- Market price checks are spaced to what the server accepts (about one every 1.85 seconds), so "Market request rejected" retries should become rare instead of costing time on about one in six items.
+- Faster venture cycles: retainer dialogue advances every 250 ms instead of 350 ms, and venture steps check for the next window every 100 ms instead of 200 ms.
+
 ## 0.5.4.125
 
 - Current character now appears in light blue in list dropdowns. The selector turns blue when it follows the logged-in character.

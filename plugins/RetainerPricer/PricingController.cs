@@ -617,7 +617,9 @@ internal sealed class PricingController : IDisposable
             // before changing a price, so don't abort the whole operation on visibility alone.
         }
         if (now < nextTick) return;
-        nextTick = now.AddMilliseconds(listingTraversal ? 100 : 250);
+        // 100 ms for automated runs: window steps no longer wait up to a quarter second each, and market
+        // requests are paced separately (MarketRequestSpacingMs) so the faster steps do not cause rejections.
+        nextTick = now.AddMilliseconds(listingTraversal || work is Work.Scan or Work.AutoUpdateAllRetainers or Work.BatchListing or Work.SnapshotAllRetainers ? 100 : 250);
         CurrentItem = bridge.TryReadSellItem(out var selected, out _) ? selected : null;
         if (work == Work.Manual) { TickManual(now); return; }
         if (work == Work.MarketboardLookup) { TickMarketboardLookup(now); return; }
@@ -2701,6 +2703,7 @@ internal sealed class PricingController : IDisposable
                 return;
             }
             if (!localRetry.IsReady(now)) return;
+            if (MarketRequestPaced(waiting, now)) return;
             if (!StartRequest(waiting, now, out var error)) { ScanFailed(row, error, RunPriceKey(waiting)); return; }
             Status = $"Checking {waiting.Name} using {(workSource == PriceSource.Local ? "live home-world marketboard listings" : "Universalis")}.";
             step = Step.Quote;
@@ -2710,6 +2713,7 @@ internal sealed class PricingController : IDisposable
             if (snapshot is null && workSource == PriceSource.Local &&
                 localRetry.TrySchedule(bridge.LastLocalRequestError, now))
             {
+                ForgetRejectedMarketRequest();
                 if (!bridge.TryCloseCompare(workingItem, out var closeError))
                 { Cancel($"Could not close the rejected comparison for {row.Item.Name}: {closeError}"); return; }
                 row.Status = $"Market request rejected; retry {localRetry.Attempts}/{MarketComparisonRetry.MaxAttempts} after {localRetry.DelayMilliseconds} ms.";
@@ -3055,6 +3059,13 @@ internal sealed class PricingController : IDisposable
 
             if (AwaitMateriaDecision(opened, () => deadline = DateTimeOffset.UtcNow.AddSeconds(8), () => { listingPriceRejections.Decline(opened.ItemId, opened.IsHq); SkipBatchItem($"Skipped {opened.Name}: materia warning declined."); })) return;
             workingItem = opened;
+            if (MarketRequestPaced(opened, now))
+            {
+                // Wait in WaitingToCompare so the quantity and materia steps above are not repeated.
+                deadline = now.AddSeconds(20);
+                step = Step.WaitingToCompare;
+                return;
+            }
             if (!StartRequest(opened, now, out var requestError))
             {
                 if (requestError.Contains("previous marketboard search is still finishing", StringComparison.OrdinalIgnoreCase))
@@ -3094,6 +3105,7 @@ internal sealed class PricingController : IDisposable
                 if (now > deadline) Cancel("Automatic listing stopped because the previous marketboard response did not finish. Close any market comparison and retry.");
                 return;
             }
+            if (MarketRequestPaced(current, now)) return;
             if (!StartRequest(current, now, out var retryError))
             {
                 if (retryError.Contains("previous marketboard search is still finishing", StringComparison.OrdinalIgnoreCase))
@@ -3120,6 +3132,7 @@ internal sealed class PricingController : IDisposable
             if (snapshot is null && workSource == PriceSource.Local &&
                 localRetry.TrySchedule(bridge.LastLocalRequestError, now))
             {
+                ForgetRejectedMarketRequest();
                 if (bridge.IsComparisonVisible && !bridge.TryCloseCompare(current, out var rejectedError))
                 { Cancel($"Automatic listing stopped while closing the rejected comparison for {current.Name}: {rejectedError}"); return; }
                 Status = $"{current.Name}: market request rejected; retry {localRetry.Attempts}/{MarketComparisonRetry.MaxAttempts} after {localRetry.DelayMilliseconds} ms.";
@@ -3439,12 +3452,31 @@ internal sealed class PricingController : IDisposable
         else { AdvanceScanIndex(row); step = Step.Start; }
     }
 
+    // The server accepts about one market comparison per ~1.8 s; earlier ones come back rejected (0x70000003)
+    // and cost a 0.5 s+ retry. Logs from 14-12-2026: every rejection came at most 1800 ms after the previous
+    // accepted request, and nothing at 1850 ms or more was rejected. Rejected requests do not reset the timer.
+    internal const int MarketRequestSpacingMs = 1850;
+    private DateTimeOffset lastMarketRequestAt, previousMarketRequestAt;
+
+    private bool TryGetRunPrice(SellItem item, DateTimeOffset now, out PriceSnapshot cached)
+    {
+        var maximumAge = config.UseMaximumPriceAge ? TimeSpan.FromMinutes(config.MaximumAgeMinutes) : (TimeSpan?)null;
+        cached = null!;
+        return CanReuseRunPrices && runPrices.TryGet(RunPriceKey(item), now, maximumAge, out cached);
+    }
+
+    // True while a new live market request would arrive too soon after the last accepted one.
+    private bool MarketRequestPaced(SellItem item, DateTimeOffset now) =>
+        workSource == PriceSource.Local && now < lastMarketRequestAt.AddMilliseconds(MarketRequestSpacingMs) &&
+        !TryGetRunPrice(item, now, out _);
+
+    private void ForgetRejectedMarketRequest() => lastMarketRequestAt = previousMarketRequestAt;
+
     private bool StartRequest(SellItem item, DateTimeOffset now, out string error)
     {
         error = "";
         deadline = now.AddSeconds(25);
-        var maximumAge = config.UseMaximumPriceAge ? TimeSpan.FromMinutes(config.MaximumAgeMinutes) : (TimeSpan?)null;
-        if (CanReuseRunPrices && runPrices.TryGet(RunPriceKey(item), now, maximumAge, out var cached))
+        if (TryGetRunPrice(item, now, out var cached))
         {
             quoteTask = Task.FromResult(cached);
             if (RunSummary is { } summary) summary.CacheHits++;
@@ -3465,6 +3497,8 @@ internal sealed class PricingController : IDisposable
         else
         {
             if (!bridge.RequestCompare(item, out error)) return false;
+            previousMarketRequestAt = lastMarketRequestAt;
+            lastMarketRequestAt = now;
             localRequested = true;
             localRequestedAt = DateTimeOffset.UtcNow.AddSeconds(-1);
         }

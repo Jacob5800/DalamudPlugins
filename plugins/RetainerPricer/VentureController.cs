@@ -27,8 +27,10 @@ internal sealed class VentureController(NativeMarketBridge bridge, PluginConfig 
     private static readonly TimeSpan ScreenTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ActionDelay = TimeSpan.FromMilliseconds(700);
     // Steps wait for the next window themselves; the short delay only paces the checks.
-    private static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan DialogueDelay = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(100);
+    // Logs (14-12-2026) show each dialogue screen needs 2 clicks; the 4-click cap per step leaves room if a
+    // faster click only finishes the text instead of advancing it.
+    private static readonly TimeSpan DialogueDelay = TimeSpan.FromMilliseconds(250);
     private Func<bool>? awaitClose;
     private DateTimeOffset awaitUntil;
 
