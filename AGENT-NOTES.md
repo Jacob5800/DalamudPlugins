@@ -37,7 +37,8 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
-- Retainer Pricer 0.5.4.121 — /rpm keepopen waits for matching response count, rows and scroll range. Verify controls in game and check [BoardInput] for incomplete refreshes.
+- Retainer Pricer 0.5.4.122 — Added opt-in pointer hit, input-ignore and collision diagnostics to /rpm keepopen. Compare hover before and after purchase in game.
+- Retainer Pricer 0.5.4.121 — 11 listings became 10 with all rows loaded and no reported blockers, but controls still froze. No checkbox event logged.
 - Retainer Pricer 0.5.4.120 — Visible count updated to 46, but refresh reported completion at 10 rows with scrolling disabled and the user still had a frozen window.
 - Retainer Pricer 0.5.4.119 — [BoardInput] showed 39 to 38 internal listings after purchase while the visible count stayed at 39 and controls froze.
 - Retainer Pricer 0.5.4.117 — with /rpm keepopen on, logs "keepopen yes chain" (SelectYesno button) and "keepopen purchase chain" (inside Dalamud PurchaseRequested, i.e. inside SendPurchaseRequestPacket) as ffxiv_dx11.exe offsets: walk[] from RtlCaptureStackBackTrace, scan[] from a stack scan for post-call addresses (bounded by GetCurrentThreadStackLimits). Disassemble with Iced.dll from XIVLauncher addon\Hooks\dev. Both Savage Aim Materia IX buys confirmed. Remote results remained draggable but unresponsive.

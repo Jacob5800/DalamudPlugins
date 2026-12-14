@@ -1,3 +1,7 @@
+## 0.5.4.122
+
+- With /rpm keepopen enabled, the Dalamud log now shows which window is under the pointer and whether the results window is ignoring input. Search for [BoardInput] to help diagnose frozen controls.
+
 ## 0.5.4.121
 
 - Experimental /rpm keepopen now waits for all listings and the scrollbar to load before restoring your position. If the results freeze, use /rpm close.

@@ -290,6 +290,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
         var source = sessionSource ?? (owned || handler != null ? "rpm" : "other");
         if (args.AddonName == "ItemSearchResult")
         {
+            lastHover = null;
             inputSession = stage == AddonEvent.PostSetup ? source : null;
             sampleNextFrame = inputSession != null && keepOpen;
         }

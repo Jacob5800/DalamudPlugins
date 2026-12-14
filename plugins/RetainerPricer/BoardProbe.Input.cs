@@ -12,6 +12,8 @@ internal sealed unsafe partial class BoardProbe
     private string? inputSession;
     private long nextWheel, nextNativeWheel;
     private bool sampleNextFrame;
+    private long nextHoverSample;
+    private string? lastHover;
 
     private void OnResultInput(AddonEvent stage, AddonArgs args)
     {
@@ -36,13 +38,34 @@ internal sealed unsafe partial class BoardProbe
         var wheel = ImGui.GetIO().MouseWheel;
         var left = ImGui.IsMouseClicked(ImGuiMouseButton.Left);
         var right = ImGui.IsMouseClicked(ImGuiMouseButton.Right);
-        if (!left && !right && wheel == 0) return;
+        var hoverOnly = !left && !right && wheel == 0;
+        var now = Environment.TickCount64;
+        if (hoverOnly && now < nextHoverSample) return;
+        nextHoverSample = now + 250;
         var unit = (AtkUnitBase*)gui.GetAddonByName("ItemSearchResult").Address;
         if (unit == null || !unit->IsReady || !unit->IsVisible || unit->RootNode == null) return;
         var root = unit->RootNode;
         var mouse = ImGui.GetMousePos() - ImGui.GetMainViewport().Pos;
         if (!BoardInputGate.Inside(mouse.X - root->ScreenX, mouse.Y - root->ScreenY,
-            root->Width * unit->Scale, root->Height * unit->Scale)) return;
+            root->Width * unit->Scale, root->Height * unit->Scale)) { lastHover = null; return; }
+        var stage = AtkStage.Instance();
+        if (stage != null)
+        {
+            var collision = stage->AtkCollisionManager;
+            var hit = collision == null ? null : collision->IntersectingAddon;
+            var node = collision == null ? null : collision->IntersectingCollisionNode;
+            var target = hit == null ? "none" : hit == unit ? "results" :
+                hit == (AtkUnitBase*)gui.GetAddonByName("SelectYesno").Address ? "confirmation" :
+                hit == (AtkUnitBase*)gui.GetAddonByName("ItemSearch").Address ? "search" : "other";
+            var area = node == null ? "none" : node == unit->WindowHeaderCollisionNode ? "header" :
+                node == unit->WindowCollisionNode ? "window" : "control";
+            var state = $"hit={target} area={area} ignore={unit->ShouldIgnoreInputs()} collisions={unit->CollisionNodeListCount} imguiCapture={ImGui.GetIO().WantCaptureMouse}";
+            if (!hoverOnly || state != lastHover)
+                diagnostic.Information("[BoardInput] {Source} pointer {State} relative={X},{Y}", inputSession, state,
+                    (int)(mouse.X - root->ScreenX), (int)(mouse.Y - root->ScreenY));
+            lastHover = state;
+        }
+        if (hoverOnly) return;
         if (!left && !right && !BoardInputGate.AllowWheel(ref nextWheel, Environment.TickCount64)) return;
         LogControls(left ? "mouse-left" : right ? "mouse-right" : wheel > 0 ? "wheel-up" : "wheel-down");
         sampleNextFrame = true;
@@ -62,6 +85,7 @@ internal sealed unsafe partial class BoardProbe
         var window = unit->WindowNode == null ? null : (AtkComponentWindow*)unit->WindowNode->Component;
         var close = window == null || window->NodeIds[2] <= 0 ? null : window->GetNodeById((uint)window->NodeIds[2]);
         var details = new System.Text.StringBuilder();
+        details.Append($" ignore={unit->ShouldIgnoreInputs()} collisions={unit->CollisionNodeListCount}");
         var list = ((AddonItemSearchResult*)unit)->Results;
         var proxy = InfoProxyItemSearch.Instance();
         if (proxy != null) details.Append($" item={proxy->SearchItemId} listings={proxy->ListingCount}");
