@@ -1819,8 +1819,11 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         if (!MatchesCurrentDialog(expected, false, out _, out error)) return false;
         var comparison = (AtkUnitBase*)gameGui.GetAddonByName("ItemSearchResult").Address;
         if (comparison == null || !comparison->IsReady || !comparison->IsVisible) { error = string.Empty; return true; }
+        // No comparison was requested since this price window opened, so the one on screen is a leftover from
+        // the previous item that was still closing (seen 14-12-2026 after a listing). Closing it loses nothing.
+        if (compareItem == null) { comparison->Close(true); error = string.Empty; return true; }
         var search = AgentItemSearch.Instance();
-        if (compareItem == null || !SameStock(compareItem, expected) ||
+        if (!SameStock(compareItem, expected) ||
             compareItem.DialogGeneration != expected.DialogGeneration || search == null ||
             search->ResultItemId != expected.ItemId)
         {
