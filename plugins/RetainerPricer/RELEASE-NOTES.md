@@ -1,3 +1,3 @@
-## 0.5.4.123
+## 0.5.4.124
 
-- Experimental /rpm keepopen now waits for the old results window to close fully before reopening listings after a purchase. If the window stays open, the refresh stops. Use /rpm close to dismiss it.
+- When a market request is rejected during automatic listing or repricing, Retainer Pricer tries once more to close the comparison after one second if the same item is still open and the search is idle. Timeout messages now distinguish an open comparison from a busy search.

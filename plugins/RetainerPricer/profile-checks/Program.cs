@@ -242,6 +242,16 @@ SettingsBackup.Apply(restoredVisibility, SettingsBackup.Export(visibility)["Sett
 Check(restoredVisibility.ShowSniper && restoredVisibility.ShowDesynthesisList && !restoredVisibility.ShowDebugStatus,
     "visibility choices including false survive settings backup/restore");
 Check(new PluginConfig().ShowDontMarket, "Don't market visible by default");
+var closeTest = new MarketComparisonRetry();
+var closeStart = DateTimeOffset.UnixEpoch;
+Check(!closeTest.TakeCloseRetry(closeStart, true, false), "no close without rejection");
+Check(closeTest.TrySchedule(0x70000003, closeStart) && !closeTest.TakeCloseRetry(closeStart.AddMilliseconds(999), true, false), "allow initial close to finish");
+Check(!closeTest.TakeCloseRetry(closeStart.AddSeconds(1), false, false) && !closeTest.TakeCloseRetry(closeStart.AddSeconds(1), true, true), "leave closed and busy searches alone");
+Check(closeTest.TakeCloseRetry(closeStart.AddSeconds(2), true, false) && !closeTest.TakeCloseRetry(closeStart.AddSeconds(3), true, false), "only one extra close");
+Check(closeTest.StateChanged(true, false) && !closeTest.StateChanged(true, false) && closeTest.StateChanged(false, true), "log transitions only");
+Check(closeTest.TrySchedule(0x70000003, closeStart.AddSeconds(4)) && closeTest.TakeCloseRetry(closeStart.AddSeconds(5), true, false), "new rejection resets close guard");
+closeTest.Reset();
+Check(!closeTest.TakeCloseRetry(closeStart.AddSeconds(6), true, false), "reset disarms extra close");
 var retry = new MarketComparisonRetry();
 Check(!retry.TrySchedule(1, clock) && retry.Attempts == 0, "unknown market errors are not retried");
 Check(retry.TrySchedule(0x70000003, clock) && !retry.IsReady(clock.AddMilliseconds(499)), "market retry waits at least half a second");

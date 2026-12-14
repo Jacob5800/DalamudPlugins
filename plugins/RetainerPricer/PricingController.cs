@@ -2722,11 +2722,7 @@ internal sealed class PricingController : IDisposable
         }
         if (step == Step.ExistingRetryClosingCompare)
         {
-            if (bridge.IsComparisonVisible || bridge.IsLocalSearchBusy)
-            {
-                if (now > deadline) Cancel("The rejected market comparison did not close; no further prices were submitted.");
-                return;
-            }
+            if (!RejectedComparisonClosed(now)) return;
             step = Step.ExistingWaitingToCompare;
             deadline = now.AddSeconds(25);
             return;
@@ -3078,11 +3074,7 @@ internal sealed class PricingController : IDisposable
 
         if (step == Step.ListingRetryClosingCompare)
         {
-            if (bridge.IsComparisonVisible || bridge.IsLocalSearchBusy)
-            {
-                if (now > deadline) Cancel("Automatic listing stopped because the rejected market comparison did not close. No sale was submitted.");
-                return;
-            }
+            if (!RejectedComparisonClosed(now)) return;
             if (!localRetry.IsReady(now)) return;
             step = Step.WaitingToCompare;
             deadline = now.AddSeconds(20);
@@ -3480,6 +3472,37 @@ internal sealed class PricingController : IDisposable
     }
 
     // Returns true once a request finishes, including failures; false means still waiting.
+    private bool RejectedComparisonClosed(DateTimeOffset now)
+    {
+        if (workingItem is not { } item)
+        {
+            Cancel("Stopped because the item being checked was lost.");
+            return false;
+        }
+        var visible = bridge.IsComparisonVisible;
+        var busy = bridge.IsLocalSearchBusy;
+        if (localRetry.StateChanged(visible, busy))
+            bridge.LogAutomationDiagnostic($"Rejected comparison step={step} item={item.ItemId} retry={localRetry.Attempts} visible={visible} searchBusy={busy}");
+        if (!visible && !busy) return true;
+        if (now >= deadline)
+        {
+            var reason = visible && busy ? "the comparison stayed open and the search stayed busy"
+                : visible ? "the comparison stayed open" : "the market search stayed busy";
+            Cancel($"Stopped checking {item.Name} because {reason} for too long. No price was submitted for this item.");
+            return false;
+        }
+        if (!localRetry.TakeCloseRetry(now, visible, busy)) return false;
+        if (!bridge.TryReadSellItem(out var current, out _) || !SameDialog(item, current))
+        {
+            Cancel($"Stopped checking {item.Name} because the sale window changed or was unavailable. The comparison was left open.");
+            return false;
+        }
+        bridge.LogAutomationDiagnostic($"Retrying rejected comparison close once step={step} item={item.ItemId} retry={localRetry.Attempts}");
+        if (!bridge.TryCloseCompare(item, out var error))
+            Cancel($"Could not close the rejected comparison for {item.Name}: {error}");
+        return false;
+    }
+
     private bool ReadRequest(SellItem item, DateTimeOffset now, out PriceSnapshot? snapshot, out string error)
     {
         snapshot = null;
