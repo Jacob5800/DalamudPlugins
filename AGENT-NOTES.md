@@ -37,6 +37,7 @@ Working notes for any coding agent or person working in this repository. They ar
 ## Hand-over log
 
 Newest first. One line per release or open item: what changed, and anything left unverified.
+- Retainer Pricer 0.5.4.129 — green "Remote marketboard" SmallButton moved from Price lookup to the status panel header (next to Copy status). Check placement in game.
 - Retainer Pricer 0.5.4.128 — all character selectors (list scopes, Sales, Items left) use `BeginCharacterCombo`/`EndCharacterCombo`: blue box and every option blue, per user (0.5.4.125 only coloured Current character). Check appearance in game.
 - Retainer Pricer 0.5.4.127 — keepopen is ON by default (`BoardProbe.keepOpen = true`); `/rpm keepopen` turns it off for the session. Research logging (call chains, byte diffs, [BoardInput] samples, SelectYesno controls) moved behind `/rpm debug` (`probe`). Default-on not yet tested in game.
 - /rpm keepopen CONFIRMED WORKING in game on 0.5.4.126 (14-12-2026 08:56): after a remote buy the results tore down (PreFinalize 46.552), reopened with a fresh PostSetup (46.609), refreshed 14>13 listings with blocked=false, and the user confirmed hover, toggle and controls respond.

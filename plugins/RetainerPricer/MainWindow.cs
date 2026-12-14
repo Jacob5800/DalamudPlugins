@@ -601,6 +601,17 @@ internal sealed partial class MainWindow : Window
             ImGui.SameLine();
             if (ImGui.SmallButton("Copy status"))
                 ImGui.SetClipboardText($"Retainer Pricer {typeof(MainWindow).Assembly.GetName().Version}\n{operation}: {status}\n{controller.Progress}");
+            if (OpenRemoteBoard != null)
+            {
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(.15f, .50f, .22f, 1));
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(.20f, .62f, .28f, 1));
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(.12f, .42f, .18f, 1));
+                if (ImGui.SmallButton("Remote marketboard")) OpenRemoteBoard();
+                ImGui.PopStyleColor(3);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Opens the in-game market board from anywhere (same as /rpm). After a purchase the results reopen with fresh listings.");
+            }
             if (anyRunning)
             {
                 ImGui.SameLine();
@@ -3947,12 +3958,6 @@ internal sealed partial class MainWindow : Window
     private void DrawManualLookup()
     {
         ImGui.TextWrapped("Search any item and retrieve its Universalis price from your selected market scope without opening a retainer sale window. This lookup is read-only; it never changes a listing.");
-        if (OpenRemoteBoard != null)
-        {
-            if (ImGui.Button("Remote marketboard")) OpenRemoteBoard();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Opens the in-game market board from anywhere (same as /rpm). Experimental.");
-        }
         if (ImGui.BeginTabBar("##manualLookupTabs"))
         {
             if (ImGui.BeginTabItem("Search"))

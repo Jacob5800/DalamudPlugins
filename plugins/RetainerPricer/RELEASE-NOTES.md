@@ -1,3 +1,7 @@
+## 0.5.4.129
+
+- The Remote marketboard button is now a green button at the top of the window, next to Copy status, so it can be opened from any tab.
+
 ## 0.5.4.128
 
 - Character selectors (list scopes, Market > Sales and Items left) are blue throughout, including every option, so they stand out from other menus.
