@@ -266,10 +266,14 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
 
     private void Snapshot(AddonEvent stage, AddonArgs args)
     {
-        if (stage == AddonEvent.PostSetup && args.AddonName == "ItemSearchResult" &&
-            refresh is { ClosedAt: > 0, RequestedAt: 0 }) refresh = null;
-        if (stage == AddonEvent.PreFinalize && (args.AddonName == "ItemSearch" ||
-            (args.AddonName == "ItemSearchResult" && refresh is { ClosedAt: 0 })))
+        if (args.AddonName == "ItemSearchResult" && refresh is { } pending &&
+            ((stage == AddonEvent.PreFinalize && !pending.AcceptFinalize(args.Addon.Address)) ||
+             (stage == AddonEvent.PostSetup && !pending.AcceptSetup())))
+        {
+            refresh = null;
+            remoteBuyAt = 0;
+        }
+        if (stage == AddonEvent.PreFinalize && args.AddonName == "ItemSearch")
         {
             refresh = null;
             remoteBuyAt = 0;
@@ -498,21 +502,23 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
             if (!visible || selected != job.Item) { refresh = null; remoteBuyAt = 0; return false; }
             if (!job.Confirmed) return false;
             remoteBuyAt = 0;
-            job.ClosedAt = now;
+            // Close can synchronously raise PreFinalize. Record the original window first.
+            job.BeginClose(now, (nint)result);
             result->AtkUnitBase.Close(true);
             return true;
         }
-        if ((job.RequestedAt == 0 ? now - job.ClosedAt >= 3000 : now - job.RequestedAt >= 8000) ||
+        if (job.Expired(now) ||
             job.Expected == -2 || (selected != 0 && selected != job.Item))
         {
             refresh = null;
-            diagnostic?.Information("[BoardInput] Refresh incomplete item={Item} expected={Count} selected={Selected} requested={Sent}", job.Item, job.Expected, selected, job.RequestedAt != 0);
+            diagnostic?.Information("[BoardInput] Refresh incomplete item={Item} expected={Count} selected={Selected} requested={Sent} preFinalize={Finalizing} windowPresent={Present} postSetup={Setup}",
+                job.Item, job.Expected, selected, job.RequestedAt != 0, job.Finalizing, result != null, job.Setup);
             if (visible && selected == job.Item) LogResultState("incomplete");
             return false;
         }
         if (job.RequestedAt != 0)
         {
-            if (!visible || selected != job.Item || !result->IsReady || result->Results == null ||
+            if (!job.Setup || !visible || selected != job.Item || !result->IsReady || result->Results == null ||
                 result->Results->IsUpdatePending) return true;
             var proxy = InfoProxyItemSearch.Instance();
             var rows = result->Results;
@@ -530,7 +536,7 @@ internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard marke
             LogResultState("refreshed");
             return true;
         }
-        if (visible || !job.CanRequest(now, selected) || !board->IsReady || !agent->ListingPageLoaded) return true;
+        if (!job.CanRequest(now, selected, result == null) || !board->IsReady || !agent->ListingPageLoaded) return true;
         var list = board->ResultsList;
         if (list == null || list->IsUpdatePending) return true;
         for (var i = 0; i < Math.Min((int)agent->ListingPageItemCount, 100) && i < list->ListLength; i++)

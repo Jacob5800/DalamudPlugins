@@ -69,6 +69,10 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.4.123
+
+- Experimental /rpm keepopen now waits for the old results window to close fully before reopening listings after a purchase. If the window stays open, the refresh stops. Use /rpm close to dismiss it.
+
 ## 0.5.4.122
 
 - With /rpm keepopen enabled, the Dalamud log now shows which window is under the pointer and whether the results window is ignoring input. Search for [BoardInput] to help diagnose frozen controls.

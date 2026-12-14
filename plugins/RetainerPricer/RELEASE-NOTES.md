@@ -1,3 +1,3 @@
-## 0.5.4.122
+## 0.5.4.123
 
-- With /rpm keepopen enabled, the Dalamud log now shows which window is under the pointer and whether the results window is ignoring input. Search for [BoardInput] to help diagnose frozen controls.
+- Experimental /rpm keepopen now waits for the old results window to close fully before reopening listings after a purchase. If the window stays open, the refresh stops. Use /rpm close to dismiss it.

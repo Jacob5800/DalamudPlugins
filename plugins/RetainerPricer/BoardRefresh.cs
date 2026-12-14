@@ -5,6 +5,32 @@ internal sealed class BoardRefresh(uint item, uint quantity, int first)
     internal uint Item => item;
     internal volatile bool Confirmed;
     internal long ClosedAt, RequestedAt;
+    private nint closing;
+    internal bool Finalizing { get; private set; }
+    internal bool Setup { get; private set; }
+
+    internal void BeginClose(long now, nint address)
+    {
+        closing = address;
+        ClosedAt = now;
+    }
+
+    internal bool AcceptFinalize(nint address)
+    {
+        if (address == 0 || address != closing || RequestedAt != 0) return false;
+        Finalizing = true;
+        return true;
+    }
+
+    internal bool AcceptSetup()
+    {
+        if (!Finalizing || RequestedAt == 0 || Setup) return false;
+        Setup = true;
+        return true;
+    }
+
+    internal bool Expired(long now) =>
+        RequestedAt == 0 ? now - ClosedAt >= 3000 : now - RequestedAt >= 8000;
     internal volatile int Expected = -1;
     internal void Header(uint id, int count, int error)
     {
@@ -15,7 +41,7 @@ internal sealed class BoardRefresh(uint item, uint quantity, int first)
     internal bool Ready(int listings, int rows, int visible, bool scroll, int max)
     {
         var expected = Expected;
-        if (expected < 0 || listings != expected || rows != expected) return false;
+        if (!Setup || expected < 0 || listings != expected || rows != expected) return false;
         return expected == 0 || (visible > 0 && (rows <= visible || (scroll && max >= rows - visible)));
     }
     internal void Reply(uint catalog, uint count)
@@ -23,8 +49,8 @@ internal sealed class BoardRefresh(uint item, uint quantity, int first)
         if (item != 0 && catalog % 1000000 == item && count == quantity && count > 0)
             Confirmed = true;
     }
-    internal bool CanRequest(long now, uint selected) =>
-        Confirmed && ClosedAt > 0 && now - ClosedAt is >= 100 and < 3000 &&
+    internal bool CanRequest(long now, uint selected, bool windowGone) =>
+        Confirmed && Finalizing && windowGone && ClosedAt > 0 && now - ClosedAt is >= 100 and < 3000 &&
         RequestedAt == 0 && (selected == 0 || selected == item);
     internal short ScrollIndex(int length) => (short)Math.Clamp(first, 0, Math.Max(0, length - 1));
 }
