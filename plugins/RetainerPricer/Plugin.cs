@@ -265,6 +265,7 @@ public sealed class Plugin : IDalamudPlugin
         boardLifecycle = addons;
         window.OpenRemoteBoard = () => _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(""); });
         boardProbe.Listen(addons, log);
+        pluginInterface.UiBuilder.Draw += boardProbe.ObserveMouse;
         marketBoard.PurchaseRequested += OnPurchaseRequested;
         marketBoard.ItemPurchased += OnItemPurchased;
         if (!rpmRegistered) log.Warning("/rpm is in use. Use /retainerpricer board-test.");
@@ -815,6 +816,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Board test", () => boardProbe.Stop()), ("Framework update", () => framework.Update -= Update),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("Login listener", () => clientState.Login -= OnLogin),
+            ("Board input diagnostics", () => pluginInterface.UiBuilder.Draw -= boardProbe.ObserveMouse),
             ("Board lifecycle", () => boardProbe.Unlisten(boardLifecycle)),
             ("Purchase request", () => marketBoard.PurchaseRequested -= OnPurchaseRequested),
             ("Purchase response", () => marketBoard.ItemPurchased -= OnItemPurchased),

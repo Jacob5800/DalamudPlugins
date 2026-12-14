@@ -69,6 +69,10 @@ Inventory Add options are filtered per action: market options require a tradable
 
 Experimental remote board command
 
+## 0.5.4.119
+
+- With /rpm keepopen enabled, search the Dalamud log for [BoardInput] to compare listing counts, focus, clicks, scrolling and control states before and after a purchase. If the results freeze, use /rpm close.
+
 ## 0.5.4.117
 
 - Experimental `/rpm keepopen`: logs more diagnostics while researching how to make the purchase confirmation work normally on the remote market board. No change unless you turn it on.

@@ -3,6 +3,13 @@ using RetainerPricer;
 
 var checks = 0;
 {
+    Check(BoardInputGate.Inside(0, 0, 20, 10) && BoardInputGate.Inside(19, 9, 20, 10), "results bounds include interior");
+    Check(!BoardInputGate.Inside(-1, 0, 20, 10) && !BoardInputGate.Inside(20, 9, 20, 10) && !BoardInputGate.Inside(0, 10, 20, 10), "exclude outside clicks");
+    long wheel = 0, native = 0;
+    Check(BoardInputGate.AllowWheel(ref wheel, 5) && !BoardInputGate.AllowWheel(ref wheel, 254) && BoardInputGate.AllowWheel(ref wheel, 255), "throttle wheel logs");
+    Check(BoardInputGate.AllowWheel(ref native, 5), "separate native event throttle");
+}
+{
     Check(!PurchaseTrace.InErrorWindow(null, 5) && !PurchaseTrace.InErrorWindow(6, 5), "ignore unrelated errors");
     Check(PurchaseTrace.InErrorWindow(1, 1) && PurchaseTrace.InErrorWindow(1, 5000) && !PurchaseTrace.InErrorWindow(1, 5001), "only five seconds after dialog input");
     Check(PurchaseTrace.ErrorText("a\nb") == "a b" && PurchaseTrace.ErrorText(new string('A', 200)).Length == 180, "bounded single-line error");

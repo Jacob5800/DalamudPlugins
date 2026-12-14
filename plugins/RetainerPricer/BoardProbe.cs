@@ -13,7 +13,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace RetainerPricer;
 
-internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChatGui chat,
+internal sealed unsafe partial class BoardProbe(IGameGui gui, IMarketBoard market, IChatGui chat,
     IClientState client, IObjectTable objects, ICondition conditions, ITargetManager targets, IToastGui toasts, Func<bool> busy)
 {
     private readonly ConcurrentQueue<(long Run, uint Item)> replies = new();
@@ -45,6 +45,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     public void Listen(IAddonLifecycle addons, IPluginLog log)
     {
         diagnostic = log;
+        addons.RegisterListener(AddonEvent.PreReceiveEvent, "ItemSearchResult", OnResultInput);
         addons.RegisterListener(AddonEvent.PreReceiveEvent, "SelectYesno", OnDialogInput);
         toasts.ErrorToast += OnError;
         market.ItemPurchased += OnBought;
@@ -58,6 +59,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
     public void Unlisten(IAddonLifecycle addons)
     {
         diagnostic = null;
+        addons.UnregisterListener(AddonEvent.PreReceiveEvent, "ItemSearchResult", OnResultInput);
         addons.UnregisterListener(AddonEvent.PreReceiveEvent, "SelectYesno", OnDialogInput);
         toasts.ErrorToast -= OnError;
         market.ItemPurchased -= OnBought;
@@ -235,6 +237,7 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
 
     private void LogResultState(string when)
     {
+        LogControls(when);
         var proxy = (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
         var agent = AgentItemSearch.Instance();
         var results = (AtkUnitBase*)gui.GetAddonByName("ItemSearchResult").Address;
@@ -272,6 +275,13 @@ internal sealed unsafe class BoardProbe(IGameGui gui, IMarketBoard market, IChat
             dialogInput = null;
         }
         var source = sessionSource ?? (owned || handler != null ? "rpm" : "other");
+        if (args.AddonName == "ItemSearchResult")
+        {
+            inputSession = stage == AddonEvent.PostSetup ? source : null;
+            sampleNextFrame = inputSession != null && keepOpen;
+        }
+        if (args.AddonName == "ItemSearch" && stage == AddonEvent.PreFinalize) inputSession = null;
+        if (keepOpen && args.AddonName == "SelectYesno") LogControls(stage.ToString());
         if (args.AddonName == "SelectYesno" && stage == AddonEvent.PostSetup)
         {
             dialogSource = source;

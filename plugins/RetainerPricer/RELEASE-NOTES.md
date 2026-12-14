@@ -1,7 +1,3 @@
-## 0.5.4.118
+## 0.5.4.119
 
-- Strife: Items left always lists all seven Strife parts; a part you have none of shows 0 instead of disappearing.
-
-## 0.5.4.117
-
-- Experimental `/rpm keepopen`: logs more diagnostics while researching how to make the purchase confirmation work normally on the remote market board. No change unless you turn it on.
+- With /rpm keepopen enabled, search the Dalamud log for [BoardInput] to compare listing counts, focus, clicks, scrolling and control states before and after a purchase. If the results freeze, use /rpm close.
