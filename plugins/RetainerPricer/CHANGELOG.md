@@ -1,3 +1,7 @@
+## 0.5.5.5
+
+- Remote market board: /market now opens it too, and takes the same options as /rpm (for example /market close).
+
 ## 0.5.5.4
 
 - Listing: a skipped item no longer stops the full sequence when the previous item's comparison window is still closing; the leftover window is closed instead.

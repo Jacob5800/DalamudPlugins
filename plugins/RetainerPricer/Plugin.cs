@@ -64,6 +64,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ShutdownSequence shutdown = new();
     private readonly bool rpAliasRegistered;
     private readonly bool rpmRegistered;
+    private readonly bool marketRegistered;
     private readonly BoardProbe boardProbe;
     private readonly PurchaseTrace purchaseTrace = new();
     private readonly IAddonLifecycle boardLifecycle;
@@ -258,10 +259,11 @@ public sealed class Plugin : IDalamudPlugin
         { HelpMessage = "Open Retainer Pricer." });
         rpAliasRegistered = commands.AddHandler("/rp", new CommandInfo((_, _) => Toggle())
         { HelpMessage = "Open Retainer Pricer." });
-        rpmRegistered = commands.AddHandler("/rpm", new CommandInfo((command, args) =>
-        {
+        void RemoteBoard(string command, string args) =>
             _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(args.Trim()); });
-        }) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board. /rpm buytest buys the cheapest listing without confirmation. Yes in the purchase dialog buys normally." });
+        marketRegistered = commands.AddHandler("/market", new CommandInfo(RemoteBoard)
+        { HelpMessage = "Open the remote market board (same as /rpm). Use /market close to close it." });
+        rpmRegistered = commands.AddHandler("/rpm", new CommandInfo(RemoteBoard) { HelpMessage = "Experimental remote market board. Use /rpm close to close search results and the board. /rpm buytest buys the cheapest listing without confirmation. Yes in the purchase dialog buys normally." });
         boardLifecycle = addons;
         window.OpenRemoteBoard = () => _ = framework.RunOnFrameworkThread(() => { if (!disposed) boardProbe.Command(""); });
         bridge.ListingHeader += boardProbe.OnListingHeader;
@@ -269,6 +271,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += boardProbe.ObserveMouse;
         marketBoard.PurchaseRequested += OnPurchaseRequested;
         marketBoard.ItemPurchased += OnItemPurchased;
+        if (!marketRegistered) log.Warning("/market is in use by another plugin. Use /rpm.");
         if (!rpmRegistered) log.Warning("/rpm is in use. Use /retainerpricer board-test.");
         if (!rpAliasRegistered) log.Warning("The /rp command is already registered by another plugin. Use /retainerpricer or /retainer.");
     }
@@ -859,6 +862,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Inventory menus", inventoryMenus.Dispose),
             ("Main command", () => commands.RemoveHandler("/retainerpricer")),
             ("Retainer command", () => commands.RemoveHandler("/retainer")),
+            ("Market command", () => { if (marketRegistered) commands.RemoveHandler("/market"); }),
             ("RPM command", () => { if (rpmRegistered) commands.RemoveHandler("/rpm"); }),
             ("RP command", () => { if (rpAliasRegistered) commands.RemoveHandler("/rp"); }),
             ("Server bar", () => { serverInfoBarEntry.OnClick = null; serverInfoBarEntry.Remove(); }),
