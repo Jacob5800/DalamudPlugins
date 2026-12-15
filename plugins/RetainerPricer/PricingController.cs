@@ -812,6 +812,7 @@ internal sealed class PricingController : IDisposable
         }
         ResetPriceReviews();
         session = active;
+        saleRecovery = null;
         batchCandidates = candidates;
         batchSellingOnly = batchOnly;
         index = 0;
@@ -2845,6 +2846,89 @@ internal sealed class PricingController : IDisposable
         }
     }
 
+    private SaleListRecovery? saleRecovery;
+
+    private void RecoverSaleList(DateTimeOffset now, string reason)
+    {
+        if (session == null || bridge.IsSessionIdentityChanged(session))
+        { Cancel("Stopped because the retainer session changed."); return; }
+        if (saleRecovery == null)
+        {
+            saleRecovery = new(now);
+            Status = $"Waiting up to three seconds for the sale list. {reason}";
+            bridge.LogAutomationDiagnostic($"Sale list unavailable at candidate {index + 1}: {reason}");
+        }
+        if (!listingTraversal)
+        {
+            if (now >= saleRecovery.Started.AddSeconds(3)) Cancel($"Automatic listing stopped: {reason}");
+            return;
+        }
+        if (autoRetainerIndex >= autoRetainers.Count || session.ContentId != autoContentId ||
+            session.WorldId != autoWorldId || session.RetainerId != autoRetainers[autoRetainerIndex].RetainerId)
+        { Cancel("Sale list recovery stopped because the queued retainer changed."); return; }
+        var target = autoRetainers[autoRetainerIndex];
+        var picker = bridge.IsRetainerPickerVisible;
+        var menu = bridge.IsRetainerMenuVisible;
+        var list = bridge.IsRetainerSellListVisible;
+        var selected = bridge.TryGetSelectedRetainerId(out var id) && id == target.RetainerId;
+        var verified = list && bridge.TryGetSession(out var current, out _) &&
+            current.ContentId == autoContentId && current.WorldId == autoWorldId && current.RetainerId == target.RetainerId;
+        var action = saleRecovery.Next(now, bridge.IsSellWindowVisible || bridge.IsComparisonVisible || bridge.IsLocalSearchBusy,
+            picker, menu, bridge.IsRetainerDialogueVisible, list, selected, verified);
+        if (action == SaleListRecovery.Decision.Wait) return;
+        var error = string.Empty;
+        if (action != SaleListRecovery.Decision.Greet)
+            bridge.LogAutomationDiagnostic($"Sale list recovery {target.Name}: {action}, picker={picker}, menu={menu}, list={list}, selected={selected}, verified={verified}, reason={reason}");
+        switch (action)
+        {
+            case SaleListRecovery.Decision.Close:
+                if (!bridge.TryCloseRetainerSellList(session, out error)) break;
+                Status = $"Reopening sale list for {target.Name}...";
+                return;
+            case SaleListRecovery.Decision.Select:
+                if (!bridge.TrySelectRetainerById(target, out var unavailable, out error))
+                {
+                    if (unavailable) goto case SaleListRecovery.Decision.Skip;
+                    break;
+                }
+                autoRetainerDialogueClicks = 0;
+                autoRetainerNextDialogueClick = now;
+                Status = $"Returning to {target.Name}...";
+                return;
+            case SaleListRecovery.Decision.Greet:
+                if (autoRetainerDialogueClicks >= 4 || now < autoRetainerNextDialogueClick) return;
+                if (!bridge.TryAdvanceRetainerDialogue(target, autoLastSelectedRetainerId, out error)) break;
+                autoRetainerDialogueClicks++;
+                autoRetainerNextDialogueClick = now.AddMilliseconds(250);
+                return;
+            case SaleListRecovery.Decision.Reopen:
+                if (!bridge.TrySelectRetainerMenuEntry(text =>
+                    text.Contains("sell", StringComparison.OrdinalIgnoreCase) &&
+                    text.Contains("retainer", StringComparison.OrdinalIgnoreCase) &&
+                    text.Contains("market", StringComparison.OrdinalIgnoreCase), out _, out error)) break;
+                Status = $"Waiting for the sale list for {target.Name} to reopen...";
+                return;
+            case SaleListRecovery.Decision.Stop:
+                Cancel($"Cannot safely leave {target.Name}. {reason}");
+                return;
+            case SaleListRecovery.Decision.Skip:
+                break;
+        }
+        if (!picker && !(menu && selected) && !verified)
+        { Cancel($"Could not verify a safe exit for {target.Name}. {error}"); return; }
+        bridge.LogAutomationDiagnostic($"Skipping {target.Name} after sale list recovery: {reason} {error}");
+        RunSummary?.Skip("Sale list recovery failed", target.Name);
+        ResetPriceReviews();
+        saleRecovery = null;
+        FinishBatchListing($"Skipping {target.Name}. {reason}");
+        if (!list)
+        {
+            autoRetainerDialogueClicks = 0;
+            autoRetainerNextDialogueClick = now;
+            step = Step.AutoWaitRetainerMenu;
+        }
+    }
+
     private void TickBatchListing(DateTimeOffset now)
     {
         if (step == Step.Start)
@@ -2897,7 +2981,22 @@ internal sealed class PricingController : IDisposable
                 return;
             }
             var listedBefore = bridge.ReadExistingListings(out var listingError);
-            if (listingError.Length != 0) { Cancel($"Automatic listing stopped: {listingError}"); return; }
+            if (listingError.Length != 0 || saleRecovery != null && (bridge.IsLocalSearchBusy || !bridge.IsRetainerSellListVisible ||
+                bridge.IsSellWindowVisible || bridge.IsComparisonVisible || bridge.IsRetainerPickerVisible ||
+                bridge.IsRetainerMenuVisible || bridge.IsRetainerDialogueVisible))
+            {
+                RecoverSaleList(now, listingError.Length == 0 ? "Waiting for a clear sale list." : listingError);
+                return;
+            }
+            if (saleRecovery != null)
+            {
+                if (session == null || !bridge.TryGetSession(out var verified, out _) ||
+                    verified.ContentId != session.ContentId || verified.WorldId != session.WorldId ||
+                    verified.RetainerId != session.RetainerId)
+                { Cancel("Sale list recovery stopped because the retainer session changed."); return; }
+                bridge.LogAutomationDiagnostic($"Recovered sale list at candidate {index + 1}, reopened={saleRecovery.Reopened}");
+                saleRecovery = null;
+            }
             CaptureSalesBaseline(listedBefore);
             if (listedBefore.Count >= NativeMarketBridge.RetainerMarketSlotLimit)
             {

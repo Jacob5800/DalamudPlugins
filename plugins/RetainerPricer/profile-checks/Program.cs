@@ -3,6 +3,28 @@ using RetainerPricer;
 
 var checks = 0;
 {
+    var t = DateTimeOffset.UnixEpoch;
+    var state = new SaleListRecovery(t);
+    SaleListRecovery.Decision At(double seconds, bool picker = false, bool menu = false, bool list = false,
+        bool selected = true, bool same = true, bool blocked = false, bool dialogue = false) =>
+        state.Next(t.AddSeconds(seconds), blocked, picker, menu, dialogue, list, selected, same);
+    Check(At(2.99, menu:true) == SaleListRecovery.Decision.Wait, "three seconds to settle");
+    Check(At(3, menu:true, selected:false) == SaleListRecovery.Decision.Wait, "no action on unknown retainer menu");
+    Check(At(4, menu:true) == SaleListRecovery.Decision.Reopen && At(5, menu:true) == SaleListRecovery.Decision.Wait, "one sell menu request");
+    Check(At(16, menu:true) == SaleListRecovery.Decision.Skip, "skip after failed reopen from verified menu");
+    state = new(t);
+    Check(At(3, picker:true) == SaleListRecovery.Decision.Select && At(4, picker:true) == SaleListRecovery.Decision.Wait, "reselect once");
+    Check(At(5, dialogue:true) == SaleListRecovery.Decision.Greet && At(6, menu:true) == SaleListRecovery.Decision.Reopen, "recover through greeting and menu");
+    Check(At(18, picker:true) == SaleListRecovery.Decision.Skip, "skip at picker without repeated selection");
+    state = new(t);
+    Check(At(3, list:true, same:false) == SaleListRecovery.Decision.Wait && At(13, list:true, same:false) == SaleListRecovery.Decision.Stop, "never close another list");
+    state = new(t);
+    Check(At(3, list:true) == SaleListRecovery.Decision.Close && At(4, menu:true) == SaleListRecovery.Decision.Reopen &&
+        At(16, list:true) == SaleListRecovery.Decision.Skip, "recover stock read or leave verified list");
+    state = new(t);
+    Check(At(3, menu:true, blocked:true) == SaleListRecovery.Decision.Wait && At(13, blocked:true) == SaleListRecovery.Decision.Stop, "stop if dialog remains blocked");
+}
+{
     var file = Path.Combine(Path.GetTempPath(), $"rp-loot-{Guid.NewGuid():N}.json");
     try
     {
@@ -10,6 +32,9 @@ var checks = 0;
         var loot = new SubmarineLoot(file, _ => {});
         var report = new LootVoyage(21, "A", 0, 100, "One", 1999999, "ABC", time,
             [new(22500, "Ring", 1, 3, 10, false), new(22500, "Ring", 1, 2, 10, false), new(7, "Other", 2, 1, 25, true)]);
+        loot.RememberCompany(0, "Invalid");
+        loot.RememberCompany(99, "New FC");
+        Check(loot.Companies().Count == 1 && loot.Filter(99, time).Count() == 0, "FC available before first voyage");
         loot.Observe(report);
         loot.CheckReturn(21, 100, report.ReturnTime, time);
         Check(loot.Archive.Voyages.Count == 0, "viewing report alone is not collection");
@@ -29,6 +54,7 @@ var checks = 0;
         loot.Archive.Collections["Test"] = [22500];
         loot.Save();
         var copy = new SubmarineLoot(file, _ => {});
+        Check(copy.Companies().Count == 3 && copy.Companies()[99] == "New FC", "retain newly seen and historical FCs across reloads");
         Check(copy.Filter(0, time).Count() == 2 && copy.Filter(21, time).Single().Label == "A", "all FCs and single FC after reload");
         Check(copy.Filter(0, time.AddDays(1)).Single().Label == "B" && copy.Archive.Collections["Test"].Contains(22500), "time filter and custom collection persist");
         File.WriteAllText(file, "invalid");

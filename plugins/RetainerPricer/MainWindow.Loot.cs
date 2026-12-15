@@ -24,7 +24,7 @@ internal sealed partial class MainWindow
         ImGui.PushID("SubLoot");
         if (history.Error != null) ImGui.TextWrapped(history.Error);
         var archive = history.Archive;
-        var companies = archive.Voyages.GroupBy(v => v.Company).ToDictionary(g => g.Key, g => g.Last().Label);
+        var companies = history.Companies();
         if (ImGui.BeginCombo("Free company", companies.GetValueOrDefault(lootCompany) ?? "All"))
         {
             if (ImGui.Selectable("All", lootCompany == 0)) lootCompany = 0;
@@ -32,6 +32,9 @@ internal sealed partial class MainWindow
                 if (ImGui.Selectable($"{label}##{id}", lootCompany == id)) lootCompany = id;
             ImGui.EndCombo();
         }
+        if (companies.Count == 0) ImGui.TextDisabled("No FC detected yet. Open the Free Company window to load its details.");
+        else if (lootCompany != 0 && !archive.Voyages.Any(v => v.Company == lootCompany))
+            ImGui.TextDisabled("No voyages recorded for this free company yet.");
         if (ImGui.BeginCombo("Collection", lootSet))
         {
             foreach (var key in archive.Collections.Keys.Order().Prepend("All loot").Prepend("Default"))

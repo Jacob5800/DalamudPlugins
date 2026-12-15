@@ -36,6 +36,8 @@ Working notes for any coding agent or person working in this repository. They ar
 
 ## Hand-over log
 
+- Retainer Pricer 0.5.5.7 — Added guarded new-listing recovery and FC selection before first voyage. Verify retainer transitions and FC detection across logins in game.
+
 - Retainer Pricer 0.5.5.6 — Submarine loot overview stores observed voyage rewards separately from profiles. Verify FC identity, manual and automated collections, icons and value totals in a workshop.
 
 Newest first. One line per release or open item: what changed, and anything left unverified.

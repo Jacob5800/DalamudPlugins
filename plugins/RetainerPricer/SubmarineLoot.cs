@@ -9,6 +9,7 @@ internal sealed record LootVoyage(ulong Company, string Label, int Slot, uint Re
 
 internal sealed class LootArchive
 {
+    public Dictionary<ulong, string> Companies { get; set; } = [];
     public List<LootVoyage> Voyages { get; set; } = [];
     public Dictionary<string, HashSet<uint>> Collections { get; set; } = [];
 }
@@ -33,6 +34,7 @@ internal sealed class SubmarineLoot
             if (saved?.Voyages == null || saved.Collections == null ||
                 saved.Voyages.Any(v => v?.Drops == null || v.Drops.Any(d => d == null)) ||
                 saved.Collections.Values.Any(v => v == null)) throw new InvalidDataException("Invalid loot history.");
+            saved.Companies ??= [];
             Archive = saved;
         }
         catch (Exception e)
@@ -58,6 +60,22 @@ internal sealed class SubmarineLoot
             Error = "Loot history could not be saved. Changes are in memory only.";
             warn(Error + " " + e.Message);
         }
+    }
+
+    internal void RememberCompany(ulong id, string label)
+    {
+        if (readOnly || id == 0 || string.IsNullOrWhiteSpace(label) ||
+            Archive.Companies.GetValueOrDefault(id) == label) return;
+        Archive.Companies[id] = label;
+        Save();
+    }
+
+    internal Dictionary<ulong, string> Companies()
+    {
+        var result = new Dictionary<ulong, string>(Archive.Companies);
+        foreach (var voyage in Archive.Voyages.AsEnumerable().Reverse())
+            result.TryAdd(voyage.Company, voyage.Label);
+        return result;
     }
 
     internal void Cancel() => Pending = null;

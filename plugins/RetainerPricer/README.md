@@ -2,7 +2,7 @@
 
 Dalamud API 15 plugin for pricing items in the retainer sale window.
 
-Open **Ventures & Subs > Submarines > Loot overview** to review voyages collected while the plugin is running. Filter by free company and period. Default tracks eight salvaged accessories. Choose All loot or create a collection. History supports clipboard export, and Routes shows average gil per voyage. Values use NPC prices before expenses. History is local, shared across settings profiles and starts with newly observed collections.
+Open **Ventures & Subs > Submarines > Loot overview** to review voyages collected while the plugin is running. Filter by free company and period. The dropdown remembers detected companies even before their first collection. Default tracks eight salvaged accessories. Choose All loot or create a collection. History supports clipboard export, and Routes shows average gil per voyage. Values use NPC prices before expenses. History is local, shared across settings profiles and starts with newly observed collections.
 
 Enable **Show Grand Company seal turn-ins** under Settings > Visible tabs to review items at your Expert Delivery officer. Desynthesis buff confirmations automatically expand the plugin window. The automation banner shows the final result when a run ends.
 

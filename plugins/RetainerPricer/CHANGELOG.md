@@ -1,3 +1,8 @@
+## 0.5.5.7
+
+- Automatic listing waits three seconds for a missing sale list, then tries to reopen it once. If recovery fails, it skips the retainer when safe and reports the reason.
+- Submarine loot filters remember detected free companies even before their first recorded voyage.
+
 ## 0.5.5.6
 
 - Submarines > Loot overview tracks newly collected voyages by free company, period and route. View salvage or custom collections, estimated NPC value and gil per voyage, and copy filtered history to the clipboard.

@@ -10,22 +10,41 @@ namespace RetainerPricer;
 internal sealed unsafe class LootObserver(SubmarineLoot loot, IGameGui gui, IDataManager data,
     IClientState client, ICondition conditions, IPluginLog log)
 {
-    private long next;
+    private long next, nextCompany;
+
+    private string CompanyLabel(InfoProxyFreeCompany* fc)
+    {
+        var world = data.GetExcelSheet<World>().GetRowOrDefault(fc->HomeWorldId)?.Name.ExtractText();
+        var label = string.IsNullOrWhiteSpace(fc->NameString) ? $"FC {fc->Id}" : fc->NameString;
+        return string.IsNullOrEmpty(world) ? label : label + "@" + world;
+    }
     private ulong house;
     private DateTimeOffset lastReport;
 
     internal void Update(bool collecting = false)
     {
-        if (!client.IsLoggedIn || client.TerritoryType is not (423 or 424 or 425 or 653 or 984) ||
+        if (!client.IsLoggedIn ||
             conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51])
         {
             if (loot.Pending != null) loot.Cancel();
             return;
         }
         var ticks = Environment.TickCount64;
-        if (!collecting && ticks < next) return;
+        var workshop = client.TerritoryType is 423 or 424 or 425 or 653 or 984;
+        if (!collecting && ticks < next && (!workshop || next != nextCompany)) return;
         next = ticks + 100;
-        try { Sample(DateTimeOffset.UtcNow); }
+        try
+        {
+            if (ticks >= nextCompany)
+            {
+                nextCompany = ticks + 5000;
+                var fc = InfoProxyFreeCompany.Instance();
+                if (fc != null && fc->Id != 0 && !string.IsNullOrWhiteSpace(fc->NameString))
+                    loot.RememberCompany(fc->Id, CompanyLabel(fc));
+            }
+            if (workshop) Sample(DateTimeOffset.UtcNow);
+            else { loot.Cancel(); next = nextCompany; }
+        }
         catch (Exception e)
         {
             loot.Cancel();
@@ -74,9 +93,7 @@ internal sealed unsafe class LootObserver(SubmarineLoot loot, IGameGui gui, IDat
         foreach (var id in active->CurrentExplorationPoints)
             if (id != 0 && data.GetExcelSheet<SubmarineExploration>().TryGetRow(id, out var point))
                 route += point.Location.ExtractText();
-        var world = data.GetExcelSheet<World>().GetRowOrDefault(fc->HomeWorldId)?.Name.ExtractText();
-        var label = string.IsNullOrWhiteSpace(fc->NameString) ? $"FC {fc->Id}" : fc->NameString;
-        if (!string.IsNullOrEmpty(world)) label += "@" + world;
+        var label = CompanyLabel(fc);
         lastReport = now;
         house = workshop->HouseId.Id;
         loot.Observe(new(fc->Id, label, slot, active->RegisterTime, active->NameString,

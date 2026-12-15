@@ -263,24 +263,31 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         session = null!;
         error = "Open a retainer's sale list on your home world.";
         if (!retainerFieldsSupported) { error = RetainerAvailabilityError ?? "Retainer data is unavailable on this client build."; return false; }
-        if (disposed || !player.IsLoaded || player.ContentId == 0 || player.CurrentWorld.RowId == 0 ||
-            player.CurrentWorld.RowId != player.HomeWorld.RowId)
-            return false;
+        if (disposed || !player.IsLoaded || player.ContentId == 0 || player.CurrentWorld.RowId == 0)
+        { error = "Character or world data is unavailable."; return false; }
+        if (player.CurrentWorld.RowId != player.HomeWorld.RowId)
+        { error = "Return to your home world before listing items."; return false; }
         var manager = RetainerManager.Instance();
         var agent = AgentRetainer.Instance();
         var agentView = RetainerAgentView.For(agent);
         var list = (AtkUnitBase*)gameGui.GetAddonByName("RetainerSellList").Address;
-        if (manager == null || !manager->IsReady || manager->LastSelectedRetainerId == 0 ||
-            agentView == null || !agent->IsAgentActive() || list == null || !list->IsReady ||
-            agentView->SellListAddonId != list->Id)
-            return false;
+        if (manager == null || !manager->IsReady)
+        { error = "Retainer data is still loading."; return false; }
+        if (manager->LastSelectedRetainerId == 0)
+        { error = "No retainer is selected."; return false; }
+        if (agentView == null || !agent->IsAgentActive())
+        { error = "The retainer session is inactive."; return false; }
+        if (list == null || !list->IsReady)
+        { error = list == null ? "The sale list is closed." : "The sale list is still loading."; return false; }
+        if (agentView->SellListAddonId != list->Id)
+        { error = "The sale list does not match the current retainer session."; return false; }
         var active = manager->GetActiveRetainer();
         if (active == null || active->RetainerId != manager->LastSelectedRetainerId)
-            return false;
+        { error = active == null ? "No active retainer." : "The active retainer changed."; return false; }
         // The parent list may be visually hidden by its modal sell/compare window.
         var sell = (AtkUnitBase*)gameGui.GetAddonByName("RetainerSell").Address;
         if (!list->IsVisible && (sell == null || !sell->IsReady))
-            return false;
+        { error = "The sale list is hidden."; return false; }
         session = new MarketSession(player.ContentId, active->RetainerId,
             player.CurrentWorld.RowId, player.CurrentWorld.Value.Name.ToString(), GetHomeDataCenterName());
         error = string.Empty;
