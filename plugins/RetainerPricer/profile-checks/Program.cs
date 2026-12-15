@@ -3,6 +3,42 @@ using RetainerPricer;
 
 var checks = 0;
 {
+    var file = Path.Combine(Path.GetTempPath(), $"rp-loot-{Guid.NewGuid():N}.json");
+    try
+    {
+        var time = DateTimeOffset.FromUnixTimeSeconds(2000000);
+        var loot = new SubmarineLoot(file, _ => {});
+        var report = new LootVoyage(21, "A", 0, 100, "One", 1999999, "ABC", time,
+            [new(22500, "Ring", 1, 3, 10, false), new(22500, "Ring", 1, 2, 10, false), new(7, "Other", 2, 1, 25, true)]);
+        loot.Observe(report);
+        loot.CheckReturn(21, 100, report.ReturnTime, time);
+        Check(loot.Archive.Voyages.Count == 0, "viewing report alone is not collection");
+        loot.CheckReturn(21, 100, 0, time);
+        loot.Observe(report);
+        loot.CheckReturn(21, 100, 0, time);
+        Check(loot.Archive.Voyages.Count == 1, "same voyage collected once");
+        Check(SubmarineLoot.Value(report.Drops) == 75 && SubmarineLoot.Value(report.Drops.Where(x => PluginConfig.SalvageItemIds.Contains(x.Item))) == 50, "count both reward slots and default salvage only");
+        loot.Observe(report with { Slot = 1 });
+        loot.CheckReturn(22, 100, 0, time);
+        Check(loot.Archive.Voyages.Count == 1 && loot.Pending == null, "company change discards pending report");
+        loot.Observe(report with { Slot = 1 });
+        loot.CheckReturn(21, 101, 0, time);
+        Check(loot.Archive.Voyages.Count == 1, "replacement vessel cannot confirm previous collection");
+        loot.Observe(report with { Company = 22, Label = "B" });
+        loot.CheckReturn(22, 100, 3000000, time.AddDays(2));
+        loot.Archive.Collections["Test"] = [22500];
+        loot.Save();
+        var copy = new SubmarineLoot(file, _ => {});
+        Check(copy.Filter(0, time).Count() == 2 && copy.Filter(21, time).Single().Label == "A", "all FCs and single FC after reload");
+        Check(copy.Filter(0, time.AddDays(1)).Single().Label == "B" && copy.Archive.Collections["Test"].Contains(22500), "time filter and custom collection persist");
+        File.WriteAllText(file, "invalid");
+        var bad = new SubmarineLoot(file, _ => {});
+        bad.Save();
+        Check(bad.Error != null && File.ReadAllText(file) == "invalid", "never overwrite unreadable loot history");
+    }
+    finally { File.Delete(file); }
+}
+{
     var t = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
     RetainerSaleRecord Sale(ulong retainer, int second, bool message = false) =>
         new(retainer, "R", 402, 23904, false, 1, 949999, 921500, t, t, message, t.AddSeconds(second), "Buyer");

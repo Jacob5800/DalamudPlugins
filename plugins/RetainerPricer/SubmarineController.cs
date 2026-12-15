@@ -259,6 +259,8 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
         bridge.LogAutomationDiagnostic($"Submarines: {Status}");
     }
 
+    internal System.Action? BeforeSubmarineCollection { get; set; }
+
     public void Update()
     {
         if (!IsRunning) return;
@@ -448,6 +450,7 @@ internal sealed unsafe class SubmarineController(IGameGui gui, IDataManager data
                 var finished = Addon("AirShipExplorationResult");
                 if (finished == null) return;
                 // 0 finalizes: the rewards are collected before anything else is decided.
+                if (!airships) BeforeSubmarineCollection?.Invoke();
                 Fire(finished, 0);
                 finalized++;
                 Move(Stage.AfterFinalize, now, $"Finalizing {vessel!.Name}'s voyage...");

@@ -1,3 +1,7 @@
+## 0.5.5.6
+
+- Submarines > Loot overview tracks newly collected voyages by free company, period and route. View salvage or custom collections, estimated NPC value and gil per voyage, and copy filtered history to the clipboard.
+
 ## 0.5.5.5
 
 - Remote market board: /market now opens it too, and takes the same options as /rpm (for example /market close).

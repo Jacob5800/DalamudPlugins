@@ -40,6 +40,7 @@ public sealed class Plugin : IDalamudPlugin
     private int observedFullSequences;
     private int observedVendorRuns;
     private readonly SubmarineController submarines;
+    private readonly LootObserver lootObserver;
     private readonly IMarketBoard marketBoard;
     private readonly MultiCharacterHost multiCharacterHost;
     private readonly MultiCharacterRun multiCharacters;
@@ -72,7 +73,7 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
         IGameGui gameGui, IDataManager data, IPlayerState player, IClientState clientState,
         ICondition condition, IAddonLifecycle addons, IDtrBar dtrBar,
-        IGameInteropProvider interop, ISigScanner sigScanner, IPluginLog log, IContextMenu contextMenu, IChatGui chat, INotificationManager notifications, IObjectTable objects, ITargetManager targets, IKeyState keyState, IMarketBoard marketBoard, IToastGui toasts)
+        IGameInteropProvider interop, ISigScanner sigScanner, IPluginLog log, IContextMenu contextMenu, IChatGui chat, INotificationManager notifications, IObjectTable objects, ITargetManager targets, IKeyState keyState, IMarketBoard marketBoard, IToastGui toasts, ITextureProvider lootTextures)
     {
         (this.pluginInterface, this.commands, this.framework, this.log) = (pluginInterface, commands, framework, log);
         this.keyState = keyState;
@@ -219,6 +220,17 @@ public sealed class Plugin : IDalamudPlugin
         window.OperationHistory = statusHistory;
         window.MultiCharacters = multiCharacters;
         window.Submarines = submarines;
+        var loot = new SubmarineLoot(System.IO.Path.Combine(pluginInterface.GetPluginConfigDirectory(), "submarine-loot.json"),
+            message => log.Warning("{Message}", message));
+        lootObserver = new LootObserver(loot, gameGui, data, clientState, condition, log);
+        submarines.BeforeSubmarineCollection = () => lootObserver.Update(collecting: true);
+        window.Loot = loot;
+        window.LootDefaults = PluginConfig.SalvageItemIds.Select(id =>
+        {
+            var item = data.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault(id);
+            return new LootDrop(id, item?.Name.ExtractText() ?? $"Item {id}", item?.Icon ?? 0, 0, 0, false);
+        }).ToArray();
+        window.LootTextures = lootTextures;
         window.AmberMember = () => WorkshopEntry.IsAmberCharacter(objects);
         window.CurrentContentId = () => clientState.IsLoggedIn ? player.ContentId : 0;
         window.LifestreamLoaded = () => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
@@ -394,6 +406,7 @@ public sealed class Plugin : IDalamudPlugin
                         Message = new SeStringBuilder().AddText($"[Retainer Pricer] Retainer sell complete: {vendor.StacksSold} stack(s) sold to the NPC for {vendor.GilEarned:N0} gil.").Build() });
             }            if (submarines.IsRunning && (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]) && config.ShiftStopsAutomation)
                 submarines.Stop("Submarine redeploy stopped: Shift held.");
+            lootObserver.Update();
             submarines.Update();
             if (submarines.MaterialsQuestion is not null) window.IsOpen = true;
             statusHistory.Observe("Submarines", submarines.Status);
