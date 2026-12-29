@@ -84,6 +84,26 @@ public sealed class Plugin : IDalamudPlugin
         config = pluginInterface.GetPluginConfig() as PluginConfig ?? new PluginConfig();
         config.LoggedIn = () => clientState.IsLoggedIn && player.IsLoaded ? player.ContentId : 0;
         var migrateConfig = config.Version < 20;
+        salesFile = new SalesHistoryFile(System.IO.Path.Combine(pluginInterface.GetPluginConfigDirectory(), "sales-history.json"),
+            message => log.Warning("{Message}", message));
+        salesFile.Load(config);
+        if (config.SalesStorage != SalesStorage.OwnFile)
+        {
+            // Moves the sales to their own file on the save below. The old settings file is kept once.
+            try
+            {
+                var before = pluginInterface.ConfigFile.FullName + ".before-sales-file";
+                if (config.SalesHistory.Count > 0 && pluginInterface.ConfigFile.Exists && !System.IO.File.Exists(before))
+                    pluginInterface.ConfigFile.CopyTo(before);
+                migrateConfig = true;
+            }
+            catch (Exception ex)
+            {
+                config.SalesStorage = SalesStorage.Settings;
+                moveSales = false;
+                log.Warning(ex, "Sales history stays in the settings file because the settings backup failed.");
+            }
+        }
         if (config.Version < 8)
         {
             // Move users from the former 0.10 default while preserving any custom threshold.
@@ -125,7 +145,11 @@ public sealed class Plugin : IDalamudPlugin
         if (config.SalesConfirmationSince is null) { config.SalesConfirmationSince = DateTimeOffset.UtcNow; migrateConfig = true; }
         if (config.SeedSalvageWhitelist()) migrateConfig = true;
         if (config.SeedVoyageExceptions()) migrateConfig = true;
-        if (SettingsProfiles.Initialize(config) || migrateConfig) pluginInterface.SavePluginConfig(config);
+        if (SettingsProfiles.Initialize(config) || migrateConfig)
+        {
+            if (moveSales) salesFile.Save(config);
+            pluginInterface.SavePluginConfig(config);
+        }
         serverInfoBarEntry = dtrBar.Get("Retainer Pricer", "RP");
         serverInfoBarEntry.Tooltip = "Click to open Retainer Pricer";
         serverInfoBarEntry.OnClick = _ => Toggle();
@@ -829,6 +853,8 @@ public sealed class Plugin : IDalamudPlugin
         submarines.IsRunning || desynthesis?.IsRunning == true || ttCards?.IsRunning == true || jobPurchase?.IsRunning == true ||
         multiCharacters?.IsRunning == true;
     private DateTimeOffset? saveRetryAt;
+    private readonly SalesHistoryFile salesFile;
+    private readonly bool moveSales = true;
 
     // Another program holding the settings file must not stop a run: keep the settings in memory and save again shortly.
     private void Save()
@@ -837,6 +863,7 @@ public sealed class Plugin : IDalamudPlugin
         SettingsProfiles.Capture(config);
         try
         {
+            if (moveSales) salesFile.Save(config);
             pluginInterface.SavePluginConfig(config);
             saveRetryAt = null;
         }

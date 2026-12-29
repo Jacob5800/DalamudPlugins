@@ -186,6 +186,10 @@ public sealed partial class PluginConfig : IPluginConfiguration
     public Dictionary<uint, uint> BatchSaleMaxQuantities { get; set; } = [];
     public Dictionary<ulong, RetainerListingCache> UniversalisRetainerListings { get; set; } = [];
     public List<RetainerSaleRecord> SalesHistory { get; set; } = [];
+    // Which copy of the sales history is complete; see SalesHistoryFile.
+    public SalesStorage SalesStorage { get; set; }
+    // Read by Newtonsoft (Dalamud's settings writer): leaves the sales out once they are in their own file.
+    public bool ShouldSerializeSalesHistory() => SalesStorage != SalesStorage.OwnFile;
     /// <summary>Which character ("Name @ World") owns each retainer, so sales can be split per character.</summary>
     public Dictionary<ulong, CharacterPartStock> StrifeStock { get; set; } = [];
     public Dictionary<ulong, string> RetainerOwners { get; set; } = [];

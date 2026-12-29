@@ -2677,6 +2677,7 @@ internal sealed class PricingController : IDisposable
             ResetRequest();
             localRetry.Reset();
             pendingHistoryListings = null;
+            if (TryKeepRepeatListing(row, now)) { AdvanceScanIndex(row); return; }
             if (!bridge.TryOpenExisting(row.Item, out var openError)) { ScanFailed(row, openError); return; }
             deadline = now.AddSeconds(8);
             step = Step.Opening;
@@ -3477,6 +3478,29 @@ internal sealed class PricingController : IDisposable
             step = Step.AutoCloseSellList;
             deadline = DateTimeOffset.UtcNow.AddSeconds(10);
         }
+    }
+
+    // Finishes a repeated item without opening its sale window when this run's earlier check leaves its price alone.
+    private bool TryKeepRepeatListing(PriceRow row, DateTimeOffset now)
+    {
+        var item = row.Item;
+        if (applyingPriceReviews || row.Review is not null ||
+            withdrawRequests.Contains(WithdrawKey(item.Session.RetainerId, item.ItemId, item.IsHq, item.Quantity)) ||
+            !TryGetRunPrice(item, now, out var cached)) return false;
+        var proposal = Calculate(cached, item);
+        if (RepeatListing.UnchangedStatus(proposal, item.CurrentPrice, config.AllowListingPriceIncreases,
+                PriceReviewReason(item, proposal).Length > 0) is not { } status) return false;
+        row.Snapshot = cached;
+        row.Proposal = proposal;
+        row.Status = status;
+        if (RunSummary is { } summary)
+        {
+            summary.CacheHits++;
+            summary.ResolveLookup(RunPriceKey(item));
+        }
+        Status = $"{item.Name}: {status}.";
+        bridge.LogAutomationDiagnostic($"Repeat listing kept without opening item={item.ItemId}, HQ={item.IsHq}, retainer={item.Session.RetainerId}, slot={item.Slot}, price={item.CurrentPrice}, target={proposal.SuggestedPrice}, source={cached.Source}, observed={cached.ObservedAt:O}: {status}.");
+        return true;
     }
 
     private void ScanReceived(PriceRow row, PriceSnapshot snapshot)

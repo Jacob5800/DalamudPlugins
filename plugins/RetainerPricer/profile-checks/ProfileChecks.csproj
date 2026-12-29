@@ -30,5 +30,7 @@
     <Compile Include="../SubmarineRepairPlan.cs" Link="SubmarineRepairPlan.cs" />
     <Compile Include="../SalesVerifier.cs" Link="SalesVerifier.cs" />
     <Compile Include="../SalesDuplicates.cs" Link="SalesDuplicates.cs" />
+    <Compile Include="../SalesHistoryFile.cs" Link="SalesHistoryFile.cs" />
+    <Compile Include="../RepeatListing.cs" Link="RepeatListing.cs" />
   </ItemGroup>
 </Project>

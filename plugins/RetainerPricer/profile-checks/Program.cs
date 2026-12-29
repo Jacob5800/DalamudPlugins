@@ -197,6 +197,66 @@ Check(!SettingsProfiles.Initialize(c), "initialization is idempotent");
     Check(sales.RetainerOwners.ContainsKey(2) && sales.SubmarineOverviews.ContainsKey(5), "profile-only owners and submarines merge");
     Check(!SettingsProfiles.Initialize(sales) && sales.SalesHistory.Count == 2, "merge is not repeated");
 }
+{
+    PriceProposal Priced(uint price, uint? cheaperHq = null) => new(price + 1, price, 5, null) { CheaperHqPrice = cheaperHq };
+    Check(RepeatListing.UnchangedStatus(Priced(100), 100, true, false) == "Already priced", "correct repeat listing is not opened");
+    Check(RepeatListing.UnchangedStatus(Priced(90), 100, true, false) is null, "undercut repeat listing is opened");
+    Check(RepeatListing.UnchangedStatus(Priced(110), 100, true, false) is null, "allowed increase is opened");
+    Check(RepeatListing.UnchangedStatus(Priced(110), 100, null, true) is null, "increase that needs asking is opened");
+    Check(RepeatListing.UnchangedStatus(Priced(110), 100, false, false) == "Price increase disabled in Settings", "disabled increase is not opened");
+    Check(RepeatListing.UnchangedStatus(Priced(110, 80), 100, false, true) is null, "cheaper HQ review is opened");
+    Check(RepeatListing.UnchangedStatus(Priced(100), 100, true, true) is null, "review reason is opened");
+    Check(RepeatListing.UnchangedStatus(new PriceProposal(0, 0, 0, "No price"), 100, false, false) is null, "failed price is opened");
+}
+{
+    var folder = Path.Combine(Path.GetTempPath(), "rp-sales-" + Guid.NewGuid().ToString("N"));
+    var file = Path.Combine(folder, "sales-history.json");
+    var warnings = new List<string>();
+    SalesHistoryFile New() => new(file, warnings.Add);
+    RetainerSaleRecord Sale(uint item, uint price = 10) => new(1, "R", 402, item, false, 1, price, 9, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+    PluginConfig Loaded(SalesStorage storage, params RetainerSaleRecord[] inSettings)
+    {
+        var loaded = new PluginConfig { SalesStorage = storage, SalesHistory = [.. inSettings] };
+        New().Load(loaded);
+        return loaded;
+    }
+    try
+    {
+        var config = Loaded(SalesStorage.Unknown, Sale(1), Sale(2));
+        Check(config.SalesHistory.Count == 2 && config.ShouldSerializeSalesHistory(), "sales stay in settings until the file is written");
+        var store = New(); store.Load(config); store.Save(config);
+        Check(File.Exists(file) && !config.ShouldSerializeSalesHistory(), "sales move to their own file");
+        Check(Loaded(SalesStorage.OwnFile).SalesHistory.SequenceEqual(config.SalesHistory), "moved sales load unchanged and in order");
+        var stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(file, stamp); store.Save(config);
+        Check(File.GetLastWriteTimeUtc(file) == stamp, "unchanged sales are not rewritten");
+        config.SalesHistory[0] = Sale(1, 20); store.Save(config);
+        Check(Loaded(SalesStorage.OwnFile).SalesHistory[0].UnitPrice == 20, "edited sale is written");
+        config.SalesHistory.RemoveAt(1); store.Save(config);
+        Check(Loaded(SalesStorage.OwnFile).SalesHistory.Count == 1, "removed sale stays removed");
+        Check(Loaded(SalesStorage.Unknown, Sale(9)).SalesHistory.Count == 2, "sales recorded by an older version merge");
+        Check(Loaded(SalesStorage.Settings, Sale(7)).SalesHistory is [{ ItemId: 7 }], "settings copy wins after a failed file write");
+        SettingsBackup.Apply(config, SettingsBackup.Export(new PluginConfig())["Settings"]!.AsObject(), false);
+        Check(config.SalesStorage == SalesStorage.OwnFile, "backups and profiles do not change where sales are stored");
+        File.WriteAllText(file, "{broken");
+        Check(Loaded(SalesStorage.OwnFile).SalesHistory.Count == 2 && Directory.GetFiles(folder, "*.unreadable-*").Length == 1, "broken file falls back to backup and is kept");
+        store = New(); config = new PluginConfig { SalesStorage = SalesStorage.OwnFile }; store.Load(config); store.Save(config);
+        Check(Loaded(SalesStorage.OwnFile).SalesHistory.Count == 2, "restored sales repair the file");
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            File.Delete(file + ".bak");
+            store = New(); config = new PluginConfig { SalesStorage = SalesStorage.OwnFile }; store.Load(config);
+            config.SalesHistory.Add(Sale(5)); store.Save(config);
+            Check(config.ShouldSerializeSalesHistory(), "locked file keeps new sales in settings");
+        }
+        store.Save(config);
+        Check(Loaded(config.SalesStorage, [.. config.SalesHistory]).SalesHistory.Count == 3, "locked file is not replaced and merges later");
+        Directory.Delete(folder, true); File.WriteAllText(folder, "");
+        config = new PluginConfig { SalesHistory = [Sale(1)] }; New().Save(config);
+        Check(config.SalesStorage == SalesStorage.Settings && config.ShouldSerializeSalesHistory(), "failed write keeps sales in settings");
+    }
+    finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); if (File.Exists(folder)) File.Delete(folder); }
+}
 SettingsProfiles.Create(c, "Gathering");
 c.AutoRunFullSequence = false; c.ExcludedItemIds.Add(43); c.BatchSaleQuantities[42] = 8;
 SettingsProfiles.Switch(c, "Default");

@@ -36,6 +36,8 @@ Working notes for any coding agent or person working in this repository. They ar
 
 ## Hand-over log
 
+- Retainer Pricer 0.5.5.8 — repeat listings whose reused run price leaves them unchanged no longer open the sale window (`TryKeepRepeatListing`, `RepeatListing.cs`; live World checks unchanged). Sales history moved to `pluginConfigs/RetainerPricer/sales-history.json` + `.bak` (`SalesHistoryFile.cs`; `PluginConfig.SalesStorage` says which copy is complete; falls back to the settings file). First start copies the settings to `RetainerPricer.json.before-sales-file`. Rolling back to an older version hides the sales until updating again. Verify the sales move and a full listing update in game.
+
 - Retainer Pricer 0.5.5.7 — Added guarded new-listing recovery and FC selection before first voyage. Verify retainer transitions and FC detection across logins in game.
 
 - Retainer Pricer 0.5.5.6 — Submarine loot overview stores observed voyage rewards separately from profiles. Verify FC identity, manual and automated collections, icons and value totals in a workshop.
