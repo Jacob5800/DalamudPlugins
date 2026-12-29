@@ -9,6 +9,9 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
     private bool collectEnabled, repriceEnabled, listEnabled, assignEnabled;
     private ulong contentId;
     private uint worldId;
+    // Vendor totals reset on every run; a sequence can sell on the last update visit and again afterwards.
+    private int soldRuns, soldStacks;
+    private long soldGil;
     public AutomationRunSummary? LastSummary { get; private set; }
     public int CompletedRuns { get; private set; }
     /// <summary>Gil from whitelist selling in the latest completed run.</summary>
@@ -45,6 +48,7 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
         { Status = error; return; }
         LastSummary = new AutomationRunSummary();
         pricing.BeginAutomationPriceSession(LastSummary);
+        (soldRuns, soldStacks, soldGil) = (vendor.CompletedRuns, 0, 0);
         stage = Stage.Idle;
         Advance();
     }
@@ -52,6 +56,12 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
     private void Advance()
     {
         var previous = stage;
+        if (vendor.CompletedRuns != soldRuns)
+        {
+            soldRuns = vendor.CompletedRuns;
+            soldStacks += vendor.StacksSold;
+            soldGil += vendor.GilEarned;
+        }
         if (previous < Stage.Collect && collectEnabled && !AllVenturesStillAway(DateTimeOffset.UtcNow))
         {
             if (assignEnabled)
@@ -97,11 +107,12 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
         if (previous < Stage.Reprice && repriceEnabled)
         {
             LastSummary?.BeginPhase("Update existing listings");
-            stage = Stage.Reprice; pricing.AutoUpdateAllRetainers(); Status = "Updating existing listings...";
+            stage = Stage.Reprice; pricing.AutoUpdateAllRetainers(config.AutoSellWhitelist ? vendor : null); Status = "Updating existing listings...";
             if (!pricing.Busy) Fail(pricing.Status);
             return;
         }
         // Last, so listing has had its chance first. Only items the player put on the whitelist are sold.
+        // Normally already done during the last update visit; this covers runs without one and anything left.
         if (previous < Stage.Vendor && config.AutoSellWhitelist && vendor.HasWhitelistedItems())
         {
             LastSummary?.BeginPhase("Sell whitelisted items");
@@ -109,9 +120,8 @@ internal sealed class AutomationController(NativeMarketBridge bridge, PricingCon
             if (!pricing.Busy) Fail(pricing.Status);
             return;
         }
-        var sold = previous == Stage.Vendor && vendor.StacksSold > 0
-            ? $" Sold {vendor.StacksSold} whitelisted stack(s) to the NPC for {vendor.GilEarned:N0} gil." : "";
-        WhitelistGil = previous == Stage.Vendor ? vendor.GilEarned : 0;
+        var sold = soldStacks > 0 ? $" Sold {soldStacks} whitelisted stack(s) to the NPC for {soldGil:N0} gil." : "";
+        WhitelistGil = soldGil;
         CompleteSummary("Completed", "Selected automation steps complete." + sold);
         pricing.EndAutomationPriceSession();
         stage = Stage.Idle; CompletedRuns++; Status = "Selected automation steps complete." + sold;

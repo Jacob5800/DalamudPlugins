@@ -1,4 +1,5 @@
-## 0.5.5.8
+## 0.5.5.9
 
-- Faster listing updates: when an item was already checked in the same run and its listing already has the right price, its sale window is no longer opened.
-- Sales history is now kept in its own file with a backup copy, so saving settings writes much less. Existing sales are moved automatically. If you go back to an older version, your sales history looks empty there until you update again.
+- Full sequence: whitelisted items are now sold to the NPC during the last retainer visit of the listing update, instead of opening one more retainer at the end. An extra retainer is only opened when there was no suitable update visit or something is left to sell.
+- Stopping a run while whitelisted items are being sold now stops the selling too.
+- Fixed: after stopping such a sale, refreshing retainer snapshots could sell whitelisted items.

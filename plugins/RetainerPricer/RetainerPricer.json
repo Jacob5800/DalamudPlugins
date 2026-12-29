@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.5.8",
+  "AssemblyVersion": "0.5.5.9",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.5.8\n\n- Faster listing updates: when an item was already checked in the same run and its listing already has the right price, its sale window is no longer opened.\n- Sales history is now kept in its own file with a backup copy, so saving settings writes much less. Existing sales are moved automatically. If you go back to an older version, your sales history looks empty there until you update again.\n",
+  "Changelog": "## 0.5.5.9\n\n- Full sequence: whitelisted items are now sold to the NPC during the last retainer visit of the listing update, instead of opening one more retainer at the end. An extra retainer is only opened when there was no suitable update visit or something is left to sell.\n- Stopping a run while whitelisted items are being sold now stops the selling too.\n- Fixed: after stopping such a sale, refreshing retainer snapshots could sell whitelisted items.\n",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

@@ -1314,7 +1314,38 @@ internal sealed class PricingController : IDisposable
             (config.StrifeMatchPricing && bridge.IsSubmarinePartItem(item.ItemId)) || config.ListingCapFor(item.ItemId) > 0);
     }
 
-    public void AutoUpdateAllRetainers() => StartRetainerPriceUpdate(runVenturesAfter: false);
+    /// <param name="whitelistVendor">When set, sells the carried whitelisted items during the last retainer visit.</param>
+    public void AutoUpdateAllRetainers(AutoVendorController? whitelistVendor = null)
+    {
+        if (Busy) return;
+        StartRetainerPriceUpdate(runVenturesAfter: false);
+        if (work == Work.AutoUpdateAllRetainers) lastVisitVendor = whitelistVendor;
+    }
+
+    private AutoVendorController? lastVisitVendor;
+
+    // Runs once, after the last retainer's prices are done and before its selling list is closed. If it cannot start,
+    // the sequence still sells through a separate visit afterwards.
+    private bool TrySellWhitelistOnLastVisit()
+    {
+        if (lastVisitVendor is not { } vendor || work != Work.AutoUpdateAllRetainers || listingTraversal || sweepVendor is not null ||
+            !LastRetainerVisit.IsLast(autoRetainers.Select(retainer => retainer.RetainerId).ToArray(), autoRetainerIndex, autoPickerCounts)) return false;
+        lastVisitVendor = null;
+        if (!vendor.HasWhitelistedItems()) return false;
+        vendor.StartWhitelistOnly();
+        if (!vendor.IsRunning)
+        {
+            bridge.LogAutomationDiagnostic($"Whitelist selling did not start on the last retainer visit: {vendor.Status}");
+            return false;
+        }
+        sellingVendor = vendor;
+        Status = vendor.Status;
+        step = Step.VendorSweeping;
+        return true;
+    }
+
+    // The whitelist sale in progress, from either a separate visit or the last update visit.
+    private AutoVendorController? sellingVendor;
 
     private AutoVendorController? sweepVendor;
 
@@ -1332,7 +1363,7 @@ internal sealed class PricingController : IDisposable
         LastTraversalSucceeded = false;
         StartStandalonePriceSession();
         listingTraversal = false;
-        sweepVendor = null;
+        sweepVendor = lastVisitVendor = sellingVendor = null;
         listingPriceRejections.Clear();
         largeStackPlans.Clear();
         skipMateriaWarningsThisRun = false;
@@ -2076,6 +2107,7 @@ internal sealed class PricingController : IDisposable
                 {
                     selling.StartWhitelistOnly();
                     if (!selling.IsRunning) { Cancel($"Whitelist selling did not start: {selling.Status}"); return; }
+                    sellingVendor = selling;
                     step = Step.VendorSweeping;
                     return;
                 }
@@ -2129,16 +2161,18 @@ internal sealed class PricingController : IDisposable
                 return;
             }
             case Step.VendorSweeping:
-                if (sweepVendor is not { } vendorRun) { Cancel("Whitelist selling was lost."); return; }
+                if (sellingVendor is not { } vendorRun) { Cancel("Whitelist selling was lost."); return; }
                 if (vendorRun.IsRunning) { Status = vendorRun.Status; return; }
                 if (!vendorRun.LastRunSucceeded) { Cancel($"Whitelist selling stopped: {vendorRun.Status}"); return; }
                 // One retainer is enough: carried inventory is shared.
                 if (vendorRun.StacksSold > 0 && session is { } soldThrough)
                     vendorSalesAwaitingDeparture[soldThrough.RetainerId] = soldThrough;
+                sellingVendor = null;
                 step = Step.AutoCloseSellList;
                 deadline = now.AddSeconds(10);
                 return;
             case Step.AutoCloseSellList:
+                if (TrySellWhitelistOnLastVisit()) return;
                 if (session is null || session.RetainerId != autoRetainers[autoRetainerIndex].RetainerId ||
                     !bridge.TryCloseRetainerSellList(session, out error))
                 { Cancel($"{TraversalOperation} stopped before leaving {autoRetainers[autoRetainerIndex].Name}'s selling list: {error}"); return; }
@@ -2377,7 +2411,7 @@ internal sealed class PricingController : IDisposable
         approvedIncrease = null;
         listingTraversal = false;
         LastTraversalSucceeded = true;
-        sweepVendor = null;
+        sweepVendor = lastVisitVendor = sellingVendor = null;
         Rows.Clear();
         Rows.AddRange(completedRetainerRows);
         completedRetainerRows.Clear();
@@ -3893,6 +3927,9 @@ internal sealed class PricingController : IDisposable
         StrifeStockReviewItem = null; strifeStockApproved.Clear(); strifeStockSkipped.Clear(); strifeRunListed.Clear(); strifeListAfterSnapshot = false;
         listingTraversal = false;
         LastTraversalSucceeded = false;
+        // A stop must also end a sale in progress; NPC sales cannot be undone.
+        if (sellingVendor is { IsRunning: true } selling) selling.Cancel(message);
+        sweepVendor = lastVisitVendor = sellingVendor = null;
         MateriaWarningItem = null;
         materiaProceed = materiaSkip = null;
         approvedMateriaItem = null;

@@ -209,6 +209,14 @@ Check(!SettingsProfiles.Initialize(c), "initialization is idempotent");
     Check(RepeatListing.UnchangedStatus(new PriceProposal(0, 0, 0, "No price"), 100, false, false) is null, "failed price is opened");
 }
 {
+    ulong[] ids = [1, 2, 3];
+    Check(LastRetainerVisit.IsLast(ids, 2, new Dictionary<ulong, int>()), "final retainer is the last visit");
+    Check(!LastRetainerVisit.IsLast(ids, 0, new Dictionary<ulong, int> { [2] = 0, [3] = 4 }), "a later retainer with listings is still visited");
+    Check(LastRetainerVisit.IsLast(ids, 0, new Dictionary<ulong, int> { [2] = 0, [3] = 0 }), "later empty retainers are not visited");
+    Check(!LastRetainerVisit.IsLast(ids, 1, new Dictionary<ulong, int> { [2] = 0 }), "unknown listing count may still be visited");
+    Check(!LastRetainerVisit.IsLast(ids, 3, new Dictionary<ulong, int>()), "no visit after the queue ends");
+}
+{
     var folder = Path.Combine(Path.GetTempPath(), "rp-sales-" + Guid.NewGuid().ToString("N"));
     var file = Path.Combine(folder, "sales-history.json");
     var warnings = new List<string>();

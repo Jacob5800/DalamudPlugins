@@ -2116,7 +2116,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("On by default; it only does anything when an item on your desynthesis list is carried. After the venture steps and before listing, leaves the bell, desynthesizes the items on your desynthesis list using its settings, then opens the same bell again.");
         var sellWhitelist = config.AutoSellWhitelist;
         if (ImGui.Checkbox("Sell whitelisted items at the end of a sequence", ref sellWhitelist)) { config.AutoSellWhitelist = sellWhitelist; save(); }
-        ImGui.TextWrapped("Sells carried items on your retainer sale whitelist to the NPC through one retainer and reports the gil. Salvaged and Extravagant Salvaged accessories are on the whitelist by default. NPC sales cannot be undone.");
+        ImGui.TextWrapped("Sells carried items on your retainer sale whitelist to the NPC during the last retainer visit of the listing update and reports the gil. Without an update visit, one retainer is opened for it. Salvaged and Extravagant Salvaged accessories are on the whitelist by default. NPC sales cannot be undone.");
         var autoVentures = config.AutoRunVentures;
         if (ImGui.Checkbox("Auto collect venture rewards", ref autoVentures))
         { config.AutoRunVentures = autoVentures; save(); }
