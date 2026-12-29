@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.5.9",
+  "AssemblyVersion": "0.5.5.10",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.5.9\n\n- Full sequence: whitelisted items are now sold to the NPC during the last retainer visit of the listing update, instead of opening one more retainer at the end. An extra retainer is only opened when there was no suitable update visit or something is left to sell.\n- Stopping a run while whitelisted items are being sold now stops the selling too.\n- Fixed: after stopping such a sale, refreshing retainer snapshots could sell whitelisted items.\n",
+  "Changelog": "## 0.5.5.10\n\n- New **Desynth now** button on the game's Inventory window. It does the same as Run Desynthesis: it uses your desynthesis list, covers your bags and armoury chest, and keeps the same item protections and questions. It shows how many items it would desynthesize and becomes a Stop button during a run.\n- The button shows when Show Desynthesis list is enabled. Turn it off in the Desynthesis tab or the setup wizard.\n- Fixed: the question about retrieving materia before desynthesis could stay hidden while the plugin window was collapsed.\n",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

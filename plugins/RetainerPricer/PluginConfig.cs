@@ -79,6 +79,7 @@ public sealed partial class PluginConfig : IPluginConfiguration
     public bool ShowRetainerVentureButton { get; set; } = true;
     public bool ShowRetainerListingButton { get; set; } = true;
     public bool ShowRetainerVendorButton { get; set; } = true;
+    public bool ShowInventoryDesynthesisButton { get; set; } = true;
     public bool ShowMarketboardRoi { get; set; } = false;
     public bool ShowItemTooltipPrices { get; set; } = false;
     public bool ShowInventoryContextMenu { get; set; } = true;

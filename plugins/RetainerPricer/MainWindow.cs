@@ -193,7 +193,7 @@ internal sealed partial class MainWindow : Window
         if (controller.WaitingForPriceReviews || controller.HistoryReviewItem is not null ||
             controller.MateriaWarningItem is not null || controller.PriceIncreaseItem is not null ||
             controller.BelowVendorItem is not null || controller.LargeStackReviewItem is not null ||
-            controller.StrifeStockReviewItem is not null || desynthesis.WaitingForBuff)
+            controller.StrifeStockReviewItem is not null || desynthesis.WaitingForBuff || desynthesis.WaitingForMateria)
             ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
     }
 
@@ -846,12 +846,14 @@ internal sealed partial class MainWindow : Window
                 break;
             case 4:
                 ImGui.TextUnformatted("Shortcut buttons and reminders");
-                ImGui.TextWrapped("These put buttons on the game's own retainer windows, so you do not need to open the plugin.");
+                ImGui.TextWrapped("These put buttons on the game's own windows, so you do not need to open the plugin.");
                 ImGui.Spacing();
                 Option("Update existing listings", "On the retainer menu and the Markets window: reprices what you have listed.", config.ShowRetainerUpdateButton, v => config.ShowRetainerUpdateButton = v);
                 Option("Start venture cycle", "On the retainer menu: collects and reassigns ventures.", config.ShowRetainerVentureButton, v => config.ShowRetainerVentureButton = v);
                 Option("Start listing items", "On the Markets window: lists the eligible items in your inventory.", config.ShowRetainerListingButton, v => config.ShowRetainerListingButton = v);
                 Option("Retainer vendor items", "On the Markets window: has the retainer sell cheap items to the vendor. Sales cannot be undone.", config.ShowRetainerVendorButton, v => config.ShowRetainerVendorButton = v);
+                if (config.ShowDesynthesisList)
+                    Option("Desynth now", "On your Inventory window: desynthesizes the items on your desynthesis list. This cannot be undone.", config.ShowInventoryDesynthesisButton, v => config.ShowInventoryDesynthesisButton = v);
                 Option("Remind me about unsold listings", "Asks what to do with listings that have not sold for a while.", config.StaleListingAlerts, v => config.StaleListingAlerts = v);
                 if (config.StaleListingAlerts)
                 {
@@ -2950,7 +2952,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("Automation can run selected collection, reassignment, listing and repricing steps in order; full sequence enables all four. Venture visits skip live timers still running. Desynthesis extracts 100%-spiritbond materia before destroying the item.");
         ImGui.TextWrapped("Existing listing price increases ask for confirmation by default. Remember Yes or No to allow or skip future increases; restore prompts in Settings. Optional listing-selector debugging records opening attempts in the Dalamud log.");
         ImGui.TextWrapped("Optional blue desynthesis-list fill is available in Settings and Desynthesis. It marks list membership in bags, saddlebags and armoury chest; item protections still apply.");
-        ImGui.TextWrapped("Desynthesis: add items through the inventory right-click menu or Desynthesis tab, then use the blue Run Desynthesis button. Matching copies in carried bags and armoury chest are processed. Eligible armoury items move into a free carried slot first; Exceptions, saved gear sets and collectables stay protected. Melded items ask before automatically retrieving materia; choose Yes, Skip or Stop. Stop Desynthesis cancels further requests.");
+        ImGui.TextWrapped("Desynthesis: add items through the inventory right-click menu or Desynthesis tab, then use the blue Run Desynthesis button or Desynth now on the game's Inventory window (hide it in the Desynthesis tab). Matching copies in carried bags and armoury chest are processed. Eligible armoury items move into a free carried slot first; Exceptions, saved gear sets and collectables stay protected. Melded items ask before automatically retrieving materia; choose Yes, Skip or Stop. Stop Desynthesis cancels further requests.");
         ImGui.TextWrapped("Optional Use Bacon Broth and Use Tinker's Calm in Desynthesis apply each buff once per run, HQ before NQ, and reuse an active one. Tinker's Calm lasts 10 minutes; enable Renew Tinker's Calm when it runs out to use another during long runs. If a buff is unavailable, choose Continue without it or Stop. With another food active, Replace food eats Bacon Broth over it. Stand still while buffs are used: the plugin waits for you to stop, tries up to three times, and does not use them while mounted.");
         ImGui.TextWrapped("Quick guide: choose a pricing rule in Settings (match lowest, 1 gil, custom gil, or percentage with up to two decimal places), set your exclusions and optional batch sizes once, open a retainer's selling list, then choose the action you need.");
         ImGui.TextDisabled("Open this window with /retainerpricer, /retainer, or /rp.");
@@ -2993,7 +2995,7 @@ internal sealed partial class MainWindow : Window
         ImGui.BulletText("Ventures: opt in with Run ventures. Each retainer defaults to Quick Exploration; available item tasks are generated from its job and level, and gathering jobs are filtered by your Gathering Log. Open the retainer picker at a summoning bell to load your roster, then select a task in Which Venture? Refresh available ventures after unlocking new gathering items. You can choose whether to assign the selected venture to idle retainers and whether to repeat completed ventures. Jobs are auto-detected and can be overridden per retainer. The cycle does not use or require AutoRetainer.");
         ImGui.BulletText("Automation: the bottom-right checkbox on the game retainer picker mirrors Automatically run the full sequence and saves the same preference. Auto sell TT cards or Run now uses normal teleport plus vnavmesh to reach the Gold Saucer trader. Only registered duplicate cards in carried bags are sold; Exceptions stay protected. Stop cancels the trip.");
         ImGui.BulletText("Settings offers optional gearset tooltips with set numbers, names and class/job icons and separate switches for Listings dashboard, Ventures, Don't reprice, Batch selling and Retainer sell tabs. Hidden lists keep their rules; dashboard auto-refresh continues when enabled.");
-        ImGui.BulletText("Visible tabs: Show sniper controls Sniper, Sniper results and Buy list together. Show Desynthesis list also hides the top Run Desynthesis button. Show don't market controls its tab while preserving its rules. Debug status is visible by default; visibility choices are saved.");
+        ImGui.BulletText("Visible tabs: Show sniper controls Sniper, Sniper results and Buy list together. Show Desynthesis list also hides the top Run Desynthesis button and Desynth now on the Inventory window. Show don't market controls its tab while preserving its rules. Debug status is visible by default; visibility choices are saved.");
         ImGui.BulletText("Settings: choose whether prices match the lowest eligible listing or undercut by 1 gil, set the minimum price, optionally reject old price data, choose how long successful Universalis results are reused, and select a pricing scope: World (home world), Data Center, or Region (including Materia). Sniper's market scope is set separately on its tab. You can also show or hide the server info bar shortcut.");
 
         ImGui.Separator();
@@ -3624,6 +3626,9 @@ internal sealed partial class MainWindow : Window
         var markItems = config.MarkDesynthesisItems;
         if (ImGui.Checkbox("Blue fill on items in the desynthesis list", ref markItems)) { config.MarkDesynthesisItems = markItems; save(); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Marks listed item types in carried bags, chocobo saddlebags and armoury chest, including HQ copies. This marks list membership, not eligibility: exceptions and gear-set protections still apply. Red saved-gear-set markers take priority in the armoury chest.");
+        var inventoryButton = config.ShowInventoryDesynthesisButton;
+        if (ImGui.Checkbox("Show Desynth now on the Inventory window", ref inventoryButton)) { config.ShowInventoryDesynthesisButton = inventoryButton; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Same action as Run Desynthesis. The number is how many listed, unprotected items a run would desynthesize. It becomes a Stop button during a run.");
         var useBroth = config.UseBaconBroth;
         ImGui.BeginDisabled(desynthesis.IsRunning);
         if (ImGui.Checkbox("Use Bacon Broth", ref useBroth)) { config.UseBaconBroth = useBroth; save(); }

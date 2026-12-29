@@ -265,6 +265,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerVentureButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
+        pluginInterface.UiBuilder.Draw += DrawInventoryDesynthesisButton;
         expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save) { Travel = companyTravel, Report = message => statusHistory.Add("Grand Company", message) };
         window.GrandCompanyRunning = () => expertDelivery.IsActive;
         window.GrandCompanyStatus = () => expertDelivery.Status;
@@ -800,6 +801,63 @@ public sealed class Plugin : IDalamudPlugin
         Dalamud.Bindings.ImGui.ImGui.PopStyleVar();
     }
 
+    private int inventoryDesynthesisCount;
+    private string? inventoryDesynthesisBlock;
+    private DateTimeOffset nextInventoryDesynthesisCheck;
+
+    private string? InventoryDesynthesisBlock() =>
+        submarines.IsRunning || expertDelivery.IsActive || automation.IsRunning
+            ? "Wait for other Retainer Pricer operations to finish." : desynthesis.InventoryStartBlock;
+
+    private void DrawInventoryDesynthesisButton()
+    {
+        if (disposed || !config.ShowDesynthesisList || !config.ShowInventoryDesynthesisButton ||
+            !bridge.TryGetInventoryButtonPosition(out var position)) return;
+        var running = desynthesis.IsRunning;
+        var now = DateTimeOffset.UtcNow;
+        // Counting walks every bag and the armoury chest, so refresh it twice a second instead of every frame.
+        if (!running && now >= nextInventoryDesynthesisCheck)
+        {
+            nextInventoryDesynthesisCheck = now.AddMilliseconds(500);
+            inventoryDesynthesisBlock = InventoryDesynthesisBlock();
+            inventoryDesynthesisCount = inventoryDesynthesisBlock is null ? desynthesis.CountItems() : 0;
+        }
+        Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos(position, Dalamud.Bindings.ImGui.ImGuiCond.Always, new System.Numerics.Vector2(1, 0));
+        var flags = Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoDecoration | Dalamud.Bindings.ImGui.ImGuiWindowFlags.AlwaysAutoResize |
+            Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoSavedSettings | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoMove |
+            Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoBackground | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoFocusOnAppearing;
+        Dalamud.Bindings.ImGui.ImGui.PushStyleVar(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowPadding, System.Numerics.Vector2.Zero);
+        if (Dalamud.Bindings.ImGui.ImGui.Begin("Inventory desynthesis shortcut##RetainerPricer", flags))
+        {
+            if (running)
+            {
+                if (Dalamud.Bindings.ImGui.ImGui.Button("Stop desynth###inventoryDesynth")) Dispatch(() => desynthesis.Stop());
+                if (Dalamud.Bindings.ImGui.ImGui.IsItemHovered()) Dalamud.Bindings.ImGui.ImGui.SetTooltip(desynthesis.Status);
+            }
+            else
+            {
+                Dalamud.Bindings.ImGui.ImGui.BeginDisabled(inventoryDesynthesisCount == 0);
+                var label = inventoryDesynthesisCount > 0 ? $"Desynth now ({inventoryDesynthesisCount})" : "Desynth now";
+                if (Dalamud.Bindings.ImGui.ImGui.Button(label + "###inventoryDesynth")) Dispatch(StartInventoryDesynthesis);
+                Dalamud.Bindings.ImGui.ImGui.EndDisabled();
+                if (Dalamud.Bindings.ImGui.ImGui.IsItemHovered(Dalamud.Bindings.ImGui.ImGuiHoveredFlags.AllowWhenDisabled))
+                    Dalamud.Bindings.ImGui.ImGui.SetTooltip(inventoryDesynthesisBlock ?? (inventoryDesynthesisCount == 0
+                        ? "Nothing on your desynthesis list is in your bags or armoury chest. Protected items are skipped."
+                        : "Desynthesizes the items on your desynthesis list, from your bags and armoury chest. This cannot be undone. Exceptions, gear-set items and collectables are skipped."));
+            }
+        }
+        Dalamud.Bindings.ImGui.ImGui.End();
+        Dalamud.Bindings.ImGui.ImGui.PopStyleVar();
+    }
+
+    private void StartInventoryDesynthesis()
+    {
+        // The label can be half a second old, so check again before anything is destroyed.
+        nextInventoryDesynthesisCheck = DateTimeOffset.MinValue;
+        if (desynthesis.IsRunning || InventoryDesynthesisBlock() is not null || desynthesis.CountItems() == 0) return;
+        desynthesis.Start();
+    }
+
     private void DrawRetainerAutomationToggle()
     {
         if (disposed || !bridge.TryGetRetainerAutomationTogglePosition(out var position)) return;
@@ -893,6 +951,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Venture button", () => pluginInterface.UiBuilder.Draw -= DrawRetainerVentureButton),
             ("Listing button", () => pluginInterface.UiBuilder.Draw -= DrawRetainerListingButton),
             ("Automation toggle", () => pluginInterface.UiBuilder.Draw -= DrawRetainerAutomationToggle),
+            ("Inventory desynthesis button", () => pluginInterface.UiBuilder.Draw -= DrawInventoryDesynthesisButton),
             ("Expert delivery", () => pluginInterface.UiBuilder.Draw -= DrawExpertDelivery),
             ("Tooltip drawing", () => pluginInterface.UiBuilder.Draw -= itemPriceTooltip.Draw),
             ("ROI drawing", () => pluginInterface.UiBuilder.Draw -= marketboardRoi.Draw),

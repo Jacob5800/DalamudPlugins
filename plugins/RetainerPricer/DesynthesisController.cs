@@ -82,11 +82,15 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
     public bool LastRunSucceeded { get; private set; }
 
     /// <summary>True when a listed, unprotected item the character can desynthesize is carried or in the armoury chest.</summary>
-    public bool HasWork()
+    public bool HasWork() => CountItems(stopAtFirst: true) > 0;
+
+    /// <summary>Number of listed items a run would desynthesize, by the same rules the run applies.</summary>
+    public int CountItems(bool stopAtFirst = false)
     {
+        var count = 0;
         var inventory = InventoryManager.Instance();
         if (bridge.IsClientStateUnavailable || inventory == null || !QuestManager.IsQuestComplete(65688) ||
-            config.Active(RuleList.Desynthesis).Items.Count == 0 || !TryGetProtections(out var protectedIds, out _)) return false;
+            config.Active(RuleList.Desynthesis).Items.Count == 0 || !TryGetProtections(out var protectedIds, out _)) return 0;
         foreach (var type in Bags.Concat(Armoury))
         {
             var bag = inventory->GetInventoryContainer(type);
@@ -96,11 +100,26 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 var slot = bag->GetInventorySlot(i);
                 if (slot == null || slot->IsEmpty() || slot->IsCollectable()) continue;
                 uint id = slot->GetBaseItemId();
-                if (config.Active(RuleList.Desynthesis).Items.Contains(id) && !protectedIds.Contains(id) && CanDesynthesize(id)) return true;
+                if (config.Active(RuleList.Desynthesis).Items.Contains(id) && !protectedIds.Contains(id) && CanDesynthesize(id))
+                {
+                    count += (int)slot->GetQuantity();
+                    if (stopAtFirst) return count;
+                }
             }
         }
-        return false;
+        return count;
     }
+
+    /// <summary>Why a run cannot start from the inventory window right now, or null when it can.</summary>
+    public string? InventoryStartBlock =>
+        otherBusy() ? "Wait for other Retainer Pricer operations to finish."
+        : bridge.IsClientStateUnavailable ? "Your character is not available right now."
+        : !QuestManager.IsQuestComplete(65688) ? "Unlock desynthesis first."
+        : condition[ConditionFlag.InCombat] ? "Not available in combat."
+        : condition[ConditionFlag.OccupiedSummoningBell] ? "Close the retainer window first."
+        : config.Active(RuleList.Desynthesis).Items.Count == 0 ? "Your desynthesis list is empty. Right-click an item to add it."
+        : !TryGetProtections(out _, out var error) ? error
+        : null;
     public string Status { get; private set; } = "Ready.";
     private DateTimeOffset next, deadline;
     private (InventoryType Bag, int Slot, uint Id, uint Quantity)? pending;

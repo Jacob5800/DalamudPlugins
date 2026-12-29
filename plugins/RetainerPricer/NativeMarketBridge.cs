@@ -111,6 +111,21 @@ public sealed unsafe class NativeMarketBridge : IDisposable
         return true;
     }
 
+    /// <summary>Top-right anchor in the title bar of whichever inventory layout is open, left of its corner buttons.</summary>
+    public bool TryGetInventoryButtonPosition(out System.Numerics.Vector2 position)
+    {
+        position = default;
+        foreach (var name in new[] { "InventoryExpansion", "InventoryLarge", "Inventory" })
+        {
+            var addon = (AtkUnitBase*)gameGui.GetAddonByName(name).Address;
+            if (addon == null || !addon->IsReady || !addon->IsVisible) continue;
+            position = new System.Numerics.Vector2(
+                addon->X + addon->GetScaledWidth(true) - 60 * addon->Scale, addon->Y + 8 * addon->Scale);
+            return true;
+        }
+        return false;
+    }
+
     public bool TryGetRetainerAutomationTogglePosition(out System.Numerics.Vector2 position)
     {
         position = default;

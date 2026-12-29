@@ -137,7 +137,8 @@ void Reject(Action action, string name) { try { action(); } catch (InvalidOperat
     ulong login = 1;
     var rules = new PluginConfig { LoggedIn = () => login, ExcludedItemIds = [100], DesynthesisItemIds = [200] };
     Check(Enum.GetValues<RuleList>().All(k => rules.EditorId(k) == 0), "all lists default to shared");
-    rules.ListEditors[RuleList.Desynthesis] = PluginConfig.FollowLogin;
+    Check(new PluginConfig().ShowInventoryDesynthesisButton && !new PluginConfig().ShowDesynthesisList, "inventory desynthesis button defaults on, behind the hidden list");
+rules.ListEditors[RuleList.Desynthesis] = PluginConfig.FollowLogin;
     rules.Edit(RuleList.Desynthesis).Items.Add(201);
     rules.Edit(RuleList.Exceptions).Items.Add(101);
     rules.Normalize();

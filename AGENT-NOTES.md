@@ -36,6 +36,8 @@ Working notes for any coding agent or person working in this repository. They ar
 
 ## Hand-over log
 
+- Retainer Pricer 0.5.5.10 — "Desynth now" overlay on the Inventory window title bar (`DrawInventoryDesynthesisButton`, `TryGetInventoryButtonPosition`; setting `ShowInventoryDesynthesisButton`). `DesynthesisController.CountItems` gives the count and backs `HasWork`; `InventoryStartBlock` gives the disabled reason. Verify placement on the normal, large and expanded layouts, and one single-item run, in game.
+
 - Retainer Pricer 0.5.5.9 — whitelist NPC sales run in the last update visit (`TrySellWhitelistOnLastVisit`, `LastRetainerVisit.cs`); the separate `Stage.Vendor` visit remains as fallback. `Cancel` now also stops a sale in progress and clears the vendor fields. Verify the sale, the departure buyback prompt and the gil total in game.
 
 - Retainer Pricer 0.5.5.8 — repeat listings whose reused run price leaves them unchanged no longer open the sale window (`TryKeepRepeatListing`, `RepeatListing.cs`; live World checks unchanged). Sales history moved to `pluginConfigs/RetainerPricer/sales-history.json` + `.bak` (`SalesHistoryFile.cs`; `PluginConfig.SalesStorage` says which copy is complete; falls back to the settings file). First start copies the settings to `RetainerPricer.json.before-sales-file`. Rolling back to an older version hides the sales until updating again. Verify the sales move and a full listing update in game.
