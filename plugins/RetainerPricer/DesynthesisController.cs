@@ -50,7 +50,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 var item = source->GetInventorySlot(i);
                 if (item == null || item->IsEmpty() || item->IsCollectable()) continue;
                 uint id = item->GetBaseItemId();
-                if (!config.Active(RuleList.Desynthesis).Items.Contains(id) || protectedIds.Contains(id) || !CanDesynthesize(id)) continue;
+                if (!InScope(item) || protectedIds.Contains(id) || !CanDesynthesize(id)) continue;
                 foreach (var bagType in Bags)
                 {
                     var bag = inventory->GetInventoryContainer(bagType);
@@ -76,6 +76,78 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
             }
         }
         return false;
+    }
+
+    // Set only for a run that was approved item by item; null means the run uses the desynthesis list.
+    private Dictionary<uint, int>? approved;
+    private uint pendingKey;
+
+    /// <summary>Approved copies the latest approved run did not use, or null when the latest run used the list.</summary>
+    public IReadOnlyDictionary<uint, int>? ApprovedLeft => approved;
+
+    private void SpendApproved()
+    {
+        if (approved != null && approved.TryGetValue(pendingKey, out var left)) approved[pendingKey] = left - 1;
+    }
+
+    private static uint Key(InventoryItem* slot) => slot->GetBaseItemId() + (slot->IsHighQuality() ? 1_000_000u : 0u);
+
+    // As it dropped. Older copies that were worn, melded, dyed or glamoured never match, so they are never used in place of a new one.
+    private static bool Untouched(InventoryItem* slot)
+    {
+        for (int i = 0; i < 5; i++) if (slot->Materia[i] != 0) return false;
+        foreach (var stain in slot->Stains) if (stain != 0) return false;
+        return slot->GetSpiritbondOrCollectability() == 0 && slot->Condition == 30000 && slot->GlamourId == 0;
+    }
+
+    private bool InScope(InventoryItem* slot)
+    {
+        if (slot == null || slot->IsEmpty()) return false;
+        return approved == null ? config.Active(RuleList.Desynthesis).Items.Contains(slot->GetBaseItemId())
+            : approved.GetValueOrDefault(Key(slot)) > 0 && Untouched(slot);
+    }
+
+    /// <summary>All desynthesizable gear in the bags, armoury chest and worn, or null while any of it is not loaded.</summary>
+    public List<GearCopy>? ReadGear()
+    {
+        var inventory = InventoryManager.Instance();
+        if (inventory == null) return null;
+        var gear = new List<GearCopy>();
+        foreach (var type in Bags.Concat(Armoury).Append(InventoryType.EquippedItems))
+        {
+            var bag = inventory->GetInventoryContainer(type);
+            if (bag == null || !bag->IsLoaded) return null;
+            for (int i = 0; i < bag->Size; i++)
+            {
+                var slot = bag->GetInventorySlot(i);
+                if (slot == null || slot->IsEmpty() || slot->IsCollectable()) continue;
+                if (data.GetExcelSheet<Item>().GetRowOrDefault(slot->GetBaseItemId()) is not { } item ||
+                    item.Desynth <= 0 || item.EquipSlotCategory.RowId == 0) continue;
+                gear.Add(new(Key(slot), Untouched(slot), type == InventoryType.EquippedItems));
+            }
+        }
+        return gear;
+    }
+
+    /// <summary>The gained gear that is still here, unprotected and possible for this character to desynthesize.</summary>
+    public IReadOnlyList<DutyGearChoice> DutyChoices(IReadOnlyDictionary<uint, int> gained)
+    {
+        if (gained.Count == 0 || bridge.IsClientStateUnavailable || !QuestManager.IsQuestComplete(65688) ||
+            !TryGetProtections(out var protectedIds, out _) || ReadGear() is not { } gear) return [];
+        uint ItemLevel(uint key) => data.GetExcelSheet<Item>().GetRow(key % 1_000_000).LevelItem.RowId;
+        var worn = gear.Where(copy => copy.Worn).Select(copy => (double)ItemLevel(copy.Key)).ToList();
+        var result = new List<DutyGearChoice>();
+        foreach (var (key, count) in gained)
+        {
+            var id = key % 1_000_000;
+            var here = Math.Min(count, gear.Count(copy => copy.Key == key && copy.Untouched && !copy.Worn));
+            if (here <= 0 || protectedIds.Contains(id) || !CanDesynthesize(id)) continue;
+            var item = data.GetExcelSheet<Item>().GetRow(id);
+            var level = ItemLevel(key);
+            result.Add(new(key, item.Name.ExtractText() + (key > 1_000_000 ? " HQ" : ""), here, level,
+                !item.IsUntradable ? "Can be sold" : worn.Count == 0 || level >= worn.Average() ? "May be an upgrade" : null));
+        }
+        return result.OrderBy(choice => choice.Reason is not null).ThenBy(choice => choice.Name).ToList();
     }
 
     public bool IsRunning { get; private set; }
@@ -111,13 +183,16 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
     }
 
     /// <summary>Why a run cannot start from the inventory window right now, or null when it can.</summary>
-    public string? InventoryStartBlock =>
+    public string? InventoryStartBlock => StartBlock ??
+        (config.Active(RuleList.Desynthesis).Items.Count == 0 ? "Your desynthesis list is empty. Right-click an item to add it." : null);
+
+    /// <summary>Why no run of any kind can start right now, or null when one can.</summary>
+    public string? StartBlock =>
         otherBusy() ? "Wait for other Retainer Pricer operations to finish."
         : bridge.IsClientStateUnavailable ? "Your character is not available right now."
         : !QuestManager.IsQuestComplete(65688) ? "Unlock desynthesis first."
         : condition[ConditionFlag.InCombat] ? "Not available in combat."
         : condition[ConditionFlag.OccupiedSummoningBell] ? "Close the retainer window first."
-        : config.Active(RuleList.Desynthesis).Items.Count == 0 ? "Your desynthesis list is empty. Right-click an item to add it."
         : !TryGetProtections(out _, out var error) ? error
         : null;
     public string Status { get; private set; } = "Ready.";
@@ -377,13 +452,22 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 : " Use Add to include an item in your list.");
         return ids.OrderBy(id => data.GetExcelSheet<Item>().GetRow(id).Name.ToString()).ToArray();
     }
-    public void Stop(string reason = "Desynthesis stopped.") { IsRunning = false; transfer = null; extractionItem = null; pending = null; review = null; WaitingForMateria = false; materiaItem = null; retrieveApproved = retrievalSent = retrievalMenuOpened = false; Status = reason; }
-    public void Start()
+    public void Stop(string reason = "Desynthesis stopped.") { if (pending != null && desynthesisConfirmed) SpendApproved(); IsRunning = false; transfer = null; extractionItem = null; pending = null; review = null; WaitingForMateria = false; materiaItem = null; retrieveApproved = retrievalSent = retrievalMenuOpened = false; Status = reason; }
+    public void Start() => Begin(null);
+
+    /// <summary>One run over exactly these newly gained copies, without using or changing the desynthesis list.</summary>
+    public void StartApproved(IReadOnlyDictionary<uint, int> copies)
     {
+        if (!IsRunning && copies.Count > 0) Begin(new(copies));
+    }
+
+    private void Begin(Dictionary<uint, int>? copies)
+    {
+        approved = copies;
         if (otherBusy()) { Status = "Wait for other Retainer Pricer operations to finish."; return; }
         if (bridge.IsClientStateUnavailable || !QuestManager.IsQuestComplete(65688))
         { Status = "Log in and unlock desynthesis first."; return; }
-        if (config.Active(RuleList.Desynthesis).Items.Count == 0) { Status = "Add items to the desynthesis list first."; return; }
+        if (approved == null && config.Active(RuleList.Desynthesis).Items.Count == 0) { Status = "Add items to the desynthesis list first."; return; }
         if (!TryGetProtections(out _, out var error)) { Status = error; return; }
         skippedMateria.Clear(); materiaItem = null; retrieveApproved = retrievalSent = retrievalMenuOpened = WaitingForMateria = false;
         extractionItem = null;
@@ -474,7 +558,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 if (before == null || before->ItemId != moving.RawId || before->GetQuantity() != moving.Quantity || Melds(before) != moving.Materia)
                 { Stop("Armoury item changed before Return to Inventory; no transfer requested."); return; }
                 if (!TryGetProtections(out var protectedNow, out var transferProtectionError)) { Stop(transferProtectionError); return; }
-                if (protectedNow.Contains(before->GetBaseItemId()) || !config.Active(RuleList.Desynthesis).Items.Contains(before->GetBaseItemId()))
+                if (protectedNow.Contains(before->GetBaseItemId()) || !InScope(before))
                 { Stop("Armoury item became protected or was removed from the desynthesis list."); return; }
                 if (MateriaRetrieval.TrySelect(gui, data, moving.Source, moving.SourceSlot, before,
                     out var menuPending, out var menuError, actionOverride: "Return to Inventory"))
@@ -525,7 +609,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
             if (bag == null || !bag->IsLoaded) { Stop("Inventory is loading."); return; }
             var slot = bag->GetInventorySlot(wait.Slot);
             if (slot != null && (slot->GetBaseItemId() != wait.Id || slot->GetQuantity() < wait.Quantity))
-            { completed++; pending = null; next = now; Status = $"Desynthesized {completed} item(s)."; }
+            { SpendApproved(); completed++; pending = null; next = now; Status = $"Desynthesized {completed} item(s)."; }
             else if (now >= deadline)
                 Stop($"Desynthesis stopped: item {wait.Id} in {wait.Bag}, slot {wait.Slot} was not consumed. {desynthesisDiagnostic} Check game errors or inventory space.");
             else if (desynthesisConfirmed)
@@ -560,7 +644,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
             else if (!desynthesisConfirmed)
             {
                 if (!TryGetProtections(out var protectedNow, out var error)) { Stop(error); return; }
-                if (protectedNow.Contains(wait.Id) || !config.Active(RuleList.Desynthesis).Items.Contains(wait.Id))
+                if (protectedNow.Contains(wait.Id) || !InScope(slot))
                 { Stop("Desynthesis stopped: selected item is now protected or removed from the list."); return; }
                 var agent = AgentSalvage.Instance();
                 var dialog = gui.GetAddonByName<AddonSalvageDialog>("SalvageDialog");
@@ -615,7 +699,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 var slot = bag->GetInventorySlot(i);
                 if (slot == null || slot->IsEmpty()) continue;
                 uint id = slot->GetBaseItemId();
-                if (!config.Active(RuleList.Desynthesis).Items.Contains(id) || protectedIds.Contains(id) || slot->IsCollectable()) continue;
+                if (!InScope(slot) || protectedIds.Contains(id) || slot->IsCollectable()) continue;
                 var row = data.GetExcelSheet<Item>().GetRowOrDefault(id);
                 if (row is not { } item || item.Desynth <= 0 || !item.ClassJobRepair.IsValid) continue;
                 var index = item.ClassJobRepair.Value.ExpArrayIndex;
@@ -646,7 +730,7 @@ internal sealed unsafe class DesynthesisController(PluginConfig config, NativeMa
                 if (!EnsureBuffs(inventory, now)) return;
                 var agent = AgentSalvage.Instance();
                 if (agent == null) { Stop("Desynthesis agent unavailable."); return; }
-                pending = (type, i, id, slot->GetQuantity()); deadline = now.AddSeconds(15);
+                pending = (type, i, id, slot->GetQuantity()); pendingKey = Key(slot); deadline = now.AddSeconds(15);
                 desynthesisConfirmed = false;
                 confirmationAttempts = 0;
                 desynthesisCastObserved = false;

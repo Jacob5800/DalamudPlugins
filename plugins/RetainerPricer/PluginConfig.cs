@@ -80,6 +80,10 @@ public sealed partial class PluginConfig : IPluginConfiguration
     public bool ShowRetainerListingButton { get; set; } = true;
     public bool ShowRetainerVendorButton { get; set; } = true;
     public bool ShowInventoryDesynthesisButton { get; set; } = true;
+    // Off by default: a question after every duty is only for people who want it.
+    public bool AskDesynthesisAfterDuty { get; set; }
+    // Gear gained per duty (ContentFinderCondition), so its sets can be found by the duty's name. A local record, not a setting.
+    public Dictionary<uint, List<uint>> DutyGearSeen { get; set; } = [];
     public bool ShowMarketboardRoi { get; set; } = false;
     public bool ShowItemTooltipPrices { get; set; } = false;
     public bool ShowInventoryContextMenu { get; set; } = true;
@@ -221,6 +225,7 @@ public sealed partial class PluginConfig : IPluginConfiguration
     {
         CommitLists();
         ListCharacters ??= [];
+        DutyGearSeen ??= [];
         CharacterLists ??= [];
         ListEditors ??= [];
         MultiCharacters = (MultiCharacters ?? []).Where(character => character is { ContentId: not 0 })

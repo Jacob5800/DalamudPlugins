@@ -30,6 +30,13 @@ internal sealed partial class MainWindow : Window
     private readonly IReadOnlySet<uint> desynthesizableIds;
     private string profileName = "", selectedProfile = "", profileStatus = "";
     private string desynthesisSearch = "";
+    private bool openDesynthesisTab, openGearSets;
+    private string gearSetSearch = "", gearSetSearched = "";
+    private IReadOnlyList<GearSet> gearSetResults = [];
+    // Built on first use: it reads every piece of gear in the game.
+    internal Lazy<IReadOnlyList<GearSet>>? GearSets { get; set; }
+    internal Func<uint, string> DutyName { get; set; } = _ => "";
+    private int gearSetSeen;
     private string strifeNewName = "";
     private static readonly System.Numerics.Vector4 StrifeCyan = new(0.25f, 0.9f, 1f, 1f);
     private IReadOnlyList<uint> desynthesisSnapshot = [];
@@ -688,7 +695,7 @@ internal sealed partial class MainWindow : Window
                 ImGui.EndTabItem();
             }
             if (config.ShowBatchSelling && ImGui.BeginTabItem("Batch selling", RestoreFlag(nameof(DrawBatchSelling)))) { DrawTabContents(nameof(DrawBatchSelling), DrawBatchSelling); ImGui.EndTabItem(); }
-            if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1), RestoreFlag(nameof(DrawDesynthesis)))) { DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
+            if (config.ShowDesynthesisList && BeginColoredTab("Desynthesis", new Vector4(.08f, .35f, .70f, 1), RestoreFlag(nameof(DrawDesynthesis), openDesynthesisTab))) { openDesynthesisTab = false; DrawTabContents(nameof(DrawDesynthesis), DrawDesynthesis); ImGui.EndTabItem(); }
             if (config.ShowAutomationList && BeginColoredTab("Automation", new Vector4(.65f, .12f, .12f, 1), RestoreFlag(nameof(DrawAutomation)))) { DrawTabContents(nameof(DrawAutomation), DrawAutomation); ImGui.EndTabItem(); }
             var delivery = config.ShowExpertDelivery ? ExpertDelivery : null;
             if ((delivery is not null || config.ShowSubmarines || config.ShowVentures) &&
@@ -863,6 +870,8 @@ internal sealed partial class MainWindow : Window
                 Option("Retainer vendor items", "On the Markets window: has the retainer sell cheap items to the vendor. Sales cannot be undone.", config.ShowRetainerVendorButton, v => config.ShowRetainerVendorButton = v);
                 if (config.ShowDesynthesisList)
                     Option("Desynth now", "On your Inventory window: desynthesizes the items on your desynthesis list. This cannot be undone.", config.ShowInventoryDesynthesisButton, v => config.ShowInventoryDesynthesisButton = v);
+                if (config.ShowDesynthesisList)
+                    Option("Ask after a duty", "Shows the gear you just got and asks which pieces to desynthesize. Nothing happens unless you click.", config.AskDesynthesisAfterDuty, v => config.AskDesynthesisAfterDuty = v);
                 Option("Remind me about unsold listings", "Asks what to do with listings that have not sold for a while.", config.StaleListingAlerts, v => config.StaleListingAlerts = v);
                 if (config.StaleListingAlerts)
                 {
@@ -2978,6 +2987,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("Existing listing price increases ask for confirmation by default. Remember Yes or No to allow or skip future increases; restore prompts in Settings. Optional listing-selector debugging records opening attempts in the Dalamud log.");
         ImGui.TextWrapped("Optional blue desynthesis-list fill is available in Settings and Desynthesis. It marks list membership in bags, saddlebags and armoury chest; item protections still apply.");
         ImGui.TextWrapped("Desynthesis: add items through the inventory right-click menu or Desynthesis tab, then use the blue Run Desynthesis button or Desynth now on the game's Inventory window (hide it in the Desynthesis tab). Matching copies in carried bags and armoury chest are processed. Eligible armoury items move into a free carried slot first; Exceptions, saved gear sets and collectables stay protected. Melded items ask before automatically retrieving materia; choose Yes, Skip or Stop. Stop Desynthesis cancels further requests.");
+        ImGui.TextWrapped("Ask after a duty (Desynthesis tab, off by default) shows the gear you just got and asks which pieces to desynthesize. Only ticked pieces are used and your list does not change. Add a dungeon or gear set puts a whole set on your list at once.");
         ImGui.TextWrapped("Optional Use Bacon Broth and Use Tinker's Calm in Desynthesis apply each buff once per run, HQ before NQ, and reuse an active one. Tinker's Calm lasts 10 minutes; enable Renew Tinker's Calm when it runs out to use another during long runs. If a buff is unavailable, choose Continue without it or Stop. With another food active, Replace food eats Bacon Broth over it. Stand still while buffs are used: the plugin waits for you to stop, tries up to three times, and does not use them while mounted.");
         ImGui.TextWrapped("Quick guide: choose a pricing rule in Settings (match lowest, 1 gil, custom gil, or percentage with up to two decimal places), set your exclusions and optional batch sizes once, open a retainer's selling list, then choose the action you need.");
         ImGui.TextDisabled("Open this window with /retainerpricer, /retainer, or /rp.");
@@ -3655,6 +3665,9 @@ internal sealed partial class MainWindow : Window
         var inventoryButton = config.ShowInventoryDesynthesisButton;
         if (ImGui.Checkbox("Show Desynth now on the Inventory window", ref inventoryButton)) { config.ShowInventoryDesynthesisButton = inventoryButton; save(); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Same action as Run Desynthesis. The number is how many listed, unprotected items a run would desynthesize. It becomes a Stop button during a run.");
+        var askAfterDuty = config.AskDesynthesisAfterDuty;
+        if (ImGui.Checkbox("Ask after a duty", ref askAfterDuty)) { config.AskDesynthesisAfterDuty = askAfterDuty; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("When you leave a duty, a small window shows the gear you got there and asks which pieces to desynthesize. Only the pieces you tick are used, once. Gear you already had, saved gear sets and Exceptions are never offered.");
         var useBroth = config.UseBaconBroth;
         ImGui.BeginDisabled(desynthesis.IsRunning);
         if (ImGui.Checkbox("Use Bacon Broth", ref useBroth)) { config.UseBaconBroth = useBroth; save(); }
@@ -3686,6 +3699,8 @@ internal sealed partial class MainWindow : Window
             ImGui.SameLine(); ImGui.TextUnformatted(ItemName(id)); ImGui.PopID();
         }
         ImGui.Separator();
+        DrawGearSets();
+        ImGui.Separator();
         ImGui.InputText("Search desynthesis items", ref desynthesisSearch, 128);
         if (!string.IsNullOrWhiteSpace(desynthesisSearch))
             foreach (var item in itemChoices.Where(item => desynthesizableIds.Contains(item.ItemId)
@@ -3706,6 +3721,63 @@ internal sealed partial class MainWindow : Window
             ImGui.SameLine(); ImGui.TextUnformatted(ItemName(id)); ImGui.PopID();
         }
         ImGui.EndDisabled();
+    }
+
+    internal void ShowGearSet(uint itemId)
+    {
+        var set = GearSets?.Value.FirstOrDefault(set => set.Pieces.Any(piece => piece.ItemId == itemId));
+        gearSetSearch = set?.Name ?? ItemName(itemId);
+        IsOpen = openDesynthesisTab = openGearSets = true;
+    }
+
+    private void DrawGearSets()
+    {
+        if (openGearSets) { openGearSets = false; ImGui.SetNextItemOpen(true); }
+        if (GearSets is null || !ImGui.CollapsingHeader("Add a dungeon or gear set")) return;
+        ImGui.TextWrapped("Type a dungeon, gear set or item name. Dungeons you got gear from are found by name; the plugin remembers what dropped. Otherwise search the name of any piece that drops there.");
+        ImGui.InputText("Search gear sets", ref gearSetSearch, 128);
+        var seenCount = config.DutyGearSeen.Sum(duty => duty.Value.Count);
+        if (gearSetSearch != gearSetSearched || seenCount != gearSetSeen)
+        {
+            gearSetSearched = gearSetSearch;
+            gearSetSeen = seenCount;
+            var search = gearSetSearch.Trim();
+            var dropped = search.Length < 3 ? [] : config.DutyGearSeen
+                .Where(duty => DutyName(duty.Key).Contains(search, StringComparison.CurrentCultureIgnoreCase))
+                .SelectMany(duty => duty.Value).ToHashSet();
+            // Sets with a piece that really dropped there come first; the rest only match by name.
+            bool Dropped(GearSet set) => set.Pieces.Any(piece => dropped.Contains(piece.ItemId));
+            gearSetResults = GearSets.Value.Where(set => Dropped(set) || set.Matches(search))
+                .OrderByDescending(Dropped).Take(20).ToList();
+        }
+        if (gearSetResults.Count == 0) { if (gearSetSearch.Trim().Length >= 3) ImGui.TextDisabled("No gear set found."); return; }
+        if (gearSetResults.Count == 20) ImGui.TextDisabled("Showing the first 20 sets. Type more of the name to narrow it down.");
+        var list = config.Edit(RuleList.Desynthesis).Items;
+        foreach (var set in gearSetResults)
+        {
+            var listed = set.Pieces.Count(piece => list.Contains(piece.ItemId));
+            ImGui.PushID("gearSet" + set.Pieces[0].ItemId);
+            if (ImGui.TreeNode($"{set.Name} - item level {set.ItemLevel} - {listed}/{set.Pieces.Count} on the list{(set.Sellable ? " - can be sold" : "")}###set"))
+            {
+                ImGui.TextWrapped("Every run desynthesizes all copies you carry of what is on the list, now and later. Saved gear sets and Exceptions stay protected.");
+                ImGui.BeginDisabled(listed == set.Pieces.Count);
+                if (ImGui.Button($"Add all {set.Pieces.Count}")) { list.AddRange(set.Pieces.Select(piece => piece.ItemId).Where(id => !list.Contains(id)).ToArray()); save(); }
+                ImGui.EndDisabled();
+                ImGui.SameLine();
+                ImGui.BeginDisabled(listed == 0);
+                if (ImGui.Button("Remove all")) { var ids = set.Pieces.Select(piece => piece.ItemId).ToHashSet(); list.RemoveAll(ids.Contains); save(); }
+                ImGui.EndDisabled();
+                foreach (var piece in set.Pieces)
+                {
+                    ImGui.PushID((int)piece.ItemId);
+                    var on = list.Contains(piece.ItemId);
+                    if (ImGui.SmallButton(on ? "Remove" : "Add")) { if (on) list.Remove(piece.ItemId); else list.Add(piece.ItemId); save(); }
+                    ImGui.SameLine(); ImGui.TextUnformatted(piece.Name); ImGui.PopID();
+                }
+                ImGui.TreePop();
+            }
+            ImGui.PopID();
+        }
     }
 
     private void DrawAutoVendor()

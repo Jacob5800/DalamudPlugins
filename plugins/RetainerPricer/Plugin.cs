@@ -34,6 +34,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly AutomationController automation;
     private readonly MainWindow window;
     private readonly DesynthesisController desynthesis;
+    private readonly DutyGearPopup dutyGear;
     private readonly TtCardSaleController ttCards;
     private readonly GrandCompanyTravel companyTravel;
     private readonly RetainerJobPurchaseController jobPurchase;
@@ -232,6 +233,17 @@ public sealed class Plugin : IDalamudPlugin
             PluginLoaded = name => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded &&
                 string.Equals(plugin.InternalName, name, StringComparison.OrdinalIgnoreCase)),
         };
+        var english = data.GetExcelSheet<Item>(Dalamud.Game.ClientLanguage.English);
+        window.GearSets = new(() => GearSet.Build(itemSheet.Where(item => item.Desynth > 0 && item.EquipSlotCategory.RowId != 0)
+            .Select(item => new GearPiece(item.RowId, item.Name.ExtractText(), english.GetRow(item.RowId).Name.ExtractText(),
+                item.LevelItem.RowId, item.LevelEquip, !item.IsUntradable))
+            .Where(piece => piece.Name.Length > 0 && piece.EnglishName.Length > 0)));
+        dutyGear = new DutyGearPopup(config, desynthesis, Save, Dispatch, DutyDesynthesisBlock, window.ShowGearSet)
+        {
+            CurrentDuty = () => { unsafe { var main = FFXIVClientStructs.FFXIV.Client.Game.GameMain.Instance(); return main == null ? 0u : main->CurrentContentFinderConditionId; } }
+        };
+        var dutyNames = data.GetExcelSheet<Lumina.Excel.Sheets.ContentFinderCondition>();
+        window.DutyName = id => dutyNames.GetRowOrDefault(id)?.Name.ExtractText() ?? "";
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
         if (offerSetup) window.IsOpen = true;
@@ -266,6 +278,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.Draw += DrawRetainerListingButton;
         pluginInterface.UiBuilder.Draw += DrawRetainerAutomationToggle;
         pluginInterface.UiBuilder.Draw += DrawInventoryDesynthesisButton;
+        pluginInterface.UiBuilder.Draw += dutyGear.Draw;
         expertDelivery = new ExpertDeliveryAuto(gameGui, data, bridge, config, log, Save) { Travel = companyTravel, Report = message => statusHistory.Add("Grand Company", message) };
         window.GrandCompanyRunning = () => expertDelivery.IsActive;
         window.GrandCompanyStatus = () => expertDelivery.Status;
@@ -411,6 +424,9 @@ public sealed class Plugin : IDalamudPlugin
             }
             UpdateSubmarineNotice();
             desynthesis.Update();
+            dutyGear.Update(DateTimeOffset.UtcNow, bridge.IsClientStateUnavailable ? DutyGear.Place.Unavailable
+                : condition[ConditionFlag.BoundByDuty] || condition[ConditionFlag.BoundByDuty56] || condition[ConditionFlag.BoundByDuty95]
+                    ? DutyGear.Place.InDuty : DutyGear.Place.Outside, playerState.ContentId);
             if (desynthesis.WaitingForBuff || desynthesis.WaitingForMateria) window.IsOpen = true;
             statusHistory.Observe("Desynthesis", desynthesis.Status);
             automation.Update();
@@ -805,9 +821,10 @@ public sealed class Plugin : IDalamudPlugin
     private string? inventoryDesynthesisBlock;
     private DateTimeOffset nextInventoryDesynthesisCheck;
 
-    private string? InventoryDesynthesisBlock() =>
-        submarines.IsRunning || expertDelivery.IsActive || automation.IsRunning
-            ? "Wait for other Retainer Pricer operations to finish." : desynthesis.InventoryStartBlock;
+    private string? OtherRunBlock() => submarines.IsRunning || expertDelivery.IsActive || automation.IsRunning
+        ? "Wait for other Retainer Pricer operations to finish." : null;
+    private string? InventoryDesynthesisBlock() => OtherRunBlock() ?? desynthesis.InventoryStartBlock;
+    private string? DutyDesynthesisBlock() => OtherRunBlock() ?? desynthesis.StartBlock;
 
     private void DrawInventoryDesynthesisButton()
     {
@@ -952,6 +969,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Listing button", () => pluginInterface.UiBuilder.Draw -= DrawRetainerListingButton),
             ("Automation toggle", () => pluginInterface.UiBuilder.Draw -= DrawRetainerAutomationToggle),
             ("Inventory desynthesis button", () => pluginInterface.UiBuilder.Draw -= DrawInventoryDesynthesisButton),
+            ("Duty gear question", () => pluginInterface.UiBuilder.Draw -= dutyGear.Draw),
             ("Expert delivery", () => pluginInterface.UiBuilder.Draw -= DrawExpertDelivery),
             ("Tooltip drawing", () => pluginInterface.UiBuilder.Draw -= itemPriceTooltip.Draw),
             ("ROI drawing", () => pluginInterface.UiBuilder.Draw -= marketboardRoi.Draw),

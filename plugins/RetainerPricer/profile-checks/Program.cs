@@ -4,6 +4,44 @@ using RetainerPricer;
 var checks = 0;
 {
     var t = DateTimeOffset.UnixEpoch;
+    List<GearCopy>? owned = [new(10, false, true), new(20, true, false)];
+    var duty = new DutyGear();
+    Dictionary<uint, int>? Step(double at, DutyGear.Place place, ulong who = 1, uint id = 7) => duty.Update(t.AddSeconds(at), place, who, id, () => owned);
+    Check(Step(0, DutyGear.Place.Outside) is null && Step(9, DutyGear.Place.Outside) is null, "no question without a duty");
+    Step(10, DutyGear.Place.InDuty);
+    // Drops: a second 20, a new 30 and an HQ 30. The worn 10 is taken off and a new 40 is put on.
+    owned = [new(10, false, false), new(20, true, false), new(20, true, false), new(30, true, false), new(1_000_030, true, false), new(40, true, true)];
+    Step(20, DutyGear.Place.InDuty); Step(21, DutyGear.Place.Unavailable);
+    Check(Step(22, DutyGear.Place.Outside) is null && Step(24, DutyGear.Place.Outside) is null, "waits for the inventory to settle");
+    var gained = Step(25.1, DutyGear.Place.Outside)!;
+    Check(gained.Count == 3 && gained[20] == 1 && gained[30] == 1 && gained[1_000_030] == 1, "only new, unworn copies are offered");
+    Check(duty.LastDuty == 7, "drops belong to the duty they came from");
+    var seen = new Dictionary<uint, List<uint>>();
+    Check(DutyGear.Remember(seen, 7, gained.Keys) && !DutyGear.Remember(seen, 7, gained.Keys) && !DutyGear.Remember(seen, 0, gained.Keys) &&
+        seen.Count == 1 && seen[7].Order().SequenceEqual(new uint[] { 20, 30 }), "drops are remembered once per duty, HQ and NQ together");
+    Check(Step(30, DutyGear.Place.Outside) is null, "asks once per duty");
+    Step(40, DutyGear.Place.InDuty); owned = [.. owned, new(50, true, false)];
+    Check(Step(50, DutyGear.Place.Outside, 2) is null && Step(60, DutyGear.Place.Outside, 2) is null, "another character is never asked");
+    Step(70, DutyGear.Place.InDuty); owned = null;
+    Check(Step(80, DutyGear.Place.Outside) is null && Step(90, DutyGear.Place.Outside) is null, "waits while the inventory is not loaded");
+    Check(DutyGear.Gained(new Dictionary<uint, int> { [20] = 1 }, [new(20, false, false), new(20, false, false)]).Count == 0, "used copies are never offered");
+    Check(DutyGear.Gained(new Dictionary<uint, int> { [20] = 1 }, [new(20, true, false)]).Count == 0, "an unworn copy owned before is not new");
+
+    GearPiece Piece(uint id, string name, uint level, bool sellable = false) => new(id, name, name, level, 95, sellable);
+    var sets = GearSet.Build([Piece(1, "Skydeep Sword", 666), Piece(2, "Skydeep Ring of Aiming", 666), Piece(3, "Skydeep Ring of Fending", 666),
+        Piece(4, "Skydeep Axe", 700), Piece(5, "Augmented Neo Kingdom Sword", 666), Piece(6, "Augmented Neo Kingdom Axe", 666), Piece(7, "Augmented Neo Kingdom Bow", 666),
+        Piece(8, "Augmented Polaris Point", 666), Piece(9, "Skydeep Bow", 666, true)]);
+    Check(sets.Count == 2 && sets.Any(set => set.Name == "Skydeep" && set.Pieces.Count == 3) &&
+        sets.Any(set => set.Name == "Augmented Neo Kingdom" && set.Pieces.Count == 3), "sets need the same name, item level and sellability");
+    var skydeep = sets.Single(set => set.Name == "Skydeep");
+    Check(skydeep.Matches("The Skydeep Cenote") && skydeep.Matches("skyd") && skydeep.Matches("ring of aiming") && !skydeep.Matches("sk") && !skydeep.Matches("Origenics"), "sets match dungeon, set and item names");
+    owned = []; duty = new(); Step(0, DutyGear.Place.InDuty); Step(1, DutyGear.Place.InDuty, id: 8); owned = [new(60, true, false)];
+    Step(2, DutyGear.Place.Outside);
+    Check(Step(6, DutyGear.Place.Outside)?.Count == 1 && duty.LastDuty == 0, "drops from two duties in a row are not tied to one of them");
+    Check(!new PluginConfig().AskDesynthesisAfterDuty, "the question after a duty is off by default");
+}
+{
+    var t = DateTimeOffset.UnixEpoch;
     var state = new SaleListRecovery(t);
     SaleListRecovery.Decision At(double seconds, bool picker = false, bool menu = false, bool list = false,
         bool selected = true, bool same = true, bool blocked = false, bool dialogue = false) =>
