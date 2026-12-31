@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.5.15",
+  "AssemblyVersion": "0.5.5.16",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.5.15\n\n- Choose the market per item and per character in one place: search an item in Market > Price lookup and pick World, Data Center or Region for all characters or for each character.\n- Items with their own market are listed there with the characters they apply to. Click one to change it.\n- Settings > Pricing has a button that opens it.\n",
+  "Changelog": "## 0.5.5.16\n\n- The low-profit warning for submarine parts now shows the lowest price from other sellers in the scope the part is priced in.\n- It also tells you when the price you entered is above that lowest price, and by how much, because it may not sell until the cheaper ones are gone.\n",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

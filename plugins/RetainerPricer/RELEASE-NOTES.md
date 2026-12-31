@@ -1,5 +1,4 @@
-## 0.5.5.15
+## 0.5.5.16
 
-- Choose the market per item and per character in one place: search an item in Market > Price lookup and pick World, Data Center or Region for all characters or for each character.
-- Items with their own market are listed there with the characters they apply to. Click one to change it.
-- Settings > Pricing has a button that opens it.
+- The low-profit warning for submarine parts now shows the lowest price from other sellers in the scope the part is priced in.
+- It also tells you when the price you entered is above that lowest price, and by how much, because it may not sell until the cheaper ones are gone.

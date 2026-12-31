@@ -403,6 +403,9 @@ Check(!BelowVendorPolicy.RequiresReview(true,700,799,1000), "existing increases 
     Check(PartProfitPolicy.Average(Enumerable.Repeat(Sold(400_000, 2), 100).ToArray(), false, today, 100) is { WholeWeek: false, Price: 400_000 }, "a full page of recent sales may miss older ones");
     Check(PartProfitPolicy.Average(Enumerable.Repeat(Sold(400_000, 2), 100).Append(Sold(400_000, 20)).ToArray(), false, today, 100) is { WholeWeek: false, Sales: 100 }, "a full page is noticed next to another region's older sales");
     Check(PartProfitPolicy.LowestPrice(0, 50_000) == 0, "unknown cost never asks");
+    Check(PartProfitPolicy.AboveLowest(500_000, 400_000, 3)?.Contains($"{100_000:N0} gil (25%)") == true, "a price above the lowest listing is pointed out");
+    Check(PartProfitPolicy.AboveLowest(400_000, 400_000, 3) is null && PartProfitPolicy.AboveLowest(399_999, 400_000, 3) is null, "matching or undercutting the lowest listing does not warn");
+    Check(PartProfitPolicy.AboveLowest(500_000, 400_000, 0) is null, "a sales median is not treated as a listing");
     Check(PartProfitPolicy.CostFor(new Dictionary<uint, int> { [5] = 475_000 }, 5, "Shark-class Bridge") == 475_000, "edited cost wins");
     Check(PartProfitPolicy.CostFor(null, 5, "Shark-class Pressure Hull") == 400_000, "sheet cost is the default");
 }

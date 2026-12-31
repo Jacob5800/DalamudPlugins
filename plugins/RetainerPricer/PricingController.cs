@@ -108,12 +108,26 @@ internal sealed class PricingController : IDisposable
 
     private readonly Dictionary<(uint WorldId, uint ItemId, int Scope), (Task<PriceSnapshot> Task, DateTimeOffset At)> weekSales = [];
 
+    private int PartScope(SellItem item) => string.IsNullOrWhiteSpace(item.Session.DataCenterName) ? 0 : ScopeFor(item.ItemId);
+
+    private string PartPlace(SellItem item) => PartScope(item) switch
+    {
+        2 => "your region",
+        1 => item.Session.DataCenterName!,
+        _ => item.Session.WorldName
+    };
+
+    /// <summary>The cheapest listing from other sellers in the item's price scope, for the low-profit warning.</summary>
+    internal string LowestListingText(SellItem item, PriceProposal proposal) => proposal.MatchingListings <= 0
+        ? $"Nobody else is selling this in {PartPlace(item)} right now."
+        : $"Lowest price from other sellers in {PartPlace(item)}: {proposal.LowestPrice:N0} gil ({proposal.MatchingListings:N0} {(proposal.MatchingListings == 1 ? "listing" : "listings")})";
+
     /// <summary>One line with the last seven days' average in the item's price scope, for the low-profit warning.</summary>
     internal string WeekAverageText(SellItem item, out bool enough)
     {
         enough = false;
-        var scope = string.IsNullOrWhiteSpace(item.Session.DataCenterName) ? 0 : ScopeFor(item.ItemId);
-        var place = scope == 2 ? "your region" : scope == 1 ? item.Session.DataCenterName! : item.Session.WorldName;
+        var scope = PartScope(item);
+        var place = PartPlace(item);
         var key = (item.Session.WorldId, item.ItemId, scope);
         var now = DateTimeOffset.UtcNow;
         // Shared by every listing of the same part; a failed lookup is tried again after a minute.

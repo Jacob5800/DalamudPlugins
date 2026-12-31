@@ -40,6 +40,15 @@ internal static class PartProfitPolicy
         return new((uint)matching.Average(sale => (double)sale.PricePerUnit), matching.Length, !cutOff);
     }
 
+    /// <summary>Warns that a price is above the cheapest other listing; null when it is not, or when nobody else is selling.</summary>
+    internal static string? AboveLowest(int price, uint lowest, int otherListings)
+    {
+        if (otherListings <= 0 || lowest == 0 || price <= lowest) return null;
+        var above = price - (long)lowest;
+        var percent = above * 100d / lowest;
+        return $"{price:N0} is {above:N0} gil ({(percent < 1 ? "under 1" : percent.ToString("N0"))}%) above the lowest listing, so it may not sell until the cheaper ones are gone.";
+    }
+
     internal static long Profit(uint price, int cost) => (long)BelowVendorPolicy.NetAfterTax(price) - cost;
 }
 

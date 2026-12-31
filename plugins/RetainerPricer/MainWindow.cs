@@ -339,6 +339,7 @@ internal sealed partial class MainWindow : Window
                 ImGui.TextWrapped("Enter a price to approve for this stack, or skip it. No price is submitted without your choice.");
                 if (lowProfit is not null)
                 {
+                    if (controller.HistoryReviewProposal is { } market) DrawLowestListing(historyItem, market, historyPrice);
                     DrawWeekAverage(historyItem);
                     var wanted = controller.PartProfitPrice(historyItem.ItemId, historyItem.Name);
                     if (wanted > 0 && ImGui.Button($"Fill in the minimum-profit price ({wanted:N0} gil)")) historyPrice = (int)wanted;
@@ -1294,6 +1295,7 @@ internal sealed partial class MainWindow : Window
             if (ImGui.InputInt("Price per item", ref price)) entry.Price = price;
             if (entry.ProfitPrice > 0)
             {
+                DrawLowestListing(entry.Item, entry.Proposal, entry.Price);
                 DrawWeekAverage(entry.Item);
                 if (ImGui.Button($"Use the minimum-profit price ({entry.ProfitPrice:N0} gil)")) { entry.Price = (int)entry.ProfitPrice; entry.VendorInstead = false; entry.Selected = true; }
                 ImGui.SameLine();
@@ -4700,6 +4702,16 @@ internal sealed partial class MainWindow : Window
             controller.SnapshotAllRetainerListings();
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the retainer picker or a retainer's selling list first. Listing across all retainers does this automatically while Strife is on.");
+        ImGui.PopStyleColor();
+    }
+
+    private void DrawLowestListing(SellItem item, PriceProposal proposal, int price)
+    {
+        ImGui.TextUnformatted(controller.LowestListingText(item, proposal));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The cheapest listing of the same quality when the price was checked, in the scope this part is priced in. Your own retainers are not counted.");
+        if (PartProfitPolicy.AboveLowest(price, proposal.LowestPrice, proposal.MatchingListings) is not { } warning) return;
+        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.25f, 1f));
+        ImGui.TextWrapped(warning);
         ImGui.PopStyleColor();
     }
 
