@@ -28,6 +28,15 @@ internal sealed class PriceReviewEntry(SellItem item, PriceProposal proposal, st
     public bool VendorInstead { get; set; }
     // Lowest price that keeps the wanted profit on a submarine part; 0 when that rule does not apply.
     public uint ProfitPrice { get; init; }
+    // Another listing of the same part that is already being asked about; its answer counts for this one too.
+    public PriceReviewEntry? Lead { get; init; }
+    public void FollowLead()
+    {
+        if (Lead is null) return;
+        Price = Lead.Price;
+        Selected = Lead.Selected && !Lead.VendorInstead;
+        VendorInstead = false;
+    }
     public bool CanVendor { get; set; }
     public bool Decided { get; set; }
     public bool Finished { get; set; }
@@ -131,6 +140,17 @@ internal sealed class PricingController : IDisposable
             $"For {config.PartMinimumProfit:N0} profit, list at {wanted:N0} or more";
     }
 
+    // A low-profit part is asked about once per run: the price chosen then replaces the market price for its other listings.
+    private bool TryUseChosenPartPrice(SellItem item, PriceProposal proposal, out PriceProposal chosen)
+    {
+        chosen = proposal;
+        if (!proposal.CanApply || LowProfitReason(item, proposal.SuggestedPrice) is null ||
+            listingPriceRejections.ApprovedPrice(item.ItemId, item.IsHq) is not { } price) return false;
+        chosen = new PriceProposal(proposal.LowestPrice, price, proposal.MatchingListings, null);
+        bridge.LogAutomationDiagnostic($"Low-profit choice reused item={item.ItemId}, HQ={item.IsHq}, retainer={item.Session.RetainerId}, market={proposal.SuggestedPrice}, price={price}");
+        return true;
+    }
+
     private string PriceReviewReason(SellItem item, PriceProposal proposal)
     {
         List<string> reasons = [];
@@ -159,10 +179,13 @@ internal sealed class PricingController : IDisposable
     private PriceReviewEntry AddPriceReview(SellItem item, PriceProposal proposal, string reason,
         CarriedItemCandidate? candidate = null)
     {
+        var profitPrice = proposal.CanApply && LowProfitReason(item, proposal.SuggestedPrice) is not null
+            ? PartProfitPrice(item.ItemId, item.Name) : 0;
         var entry = new PriceReviewEntry(item, proposal, reason, candidate)
         {
-            ProfitPrice = proposal.CanApply && LowProfitReason(item, proposal.SuggestedPrice) is not null
-                ? PartProfitPrice(item.ItemId, item.Name) : 0
+            ProfitPrice = profitPrice,
+            Lead = profitPrice == 0 ? null : priceReviews.FirstOrDefault(other => !other.Decided && other.Lead is null && other.ProfitPrice > 0 &&
+                other.Item.ItemId == item.ItemId && other.Item.IsHq == item.IsHq)
         };
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
         entry.CanVendor = !config.Active(RuleList.DontVendor).Items.Contains(item.ItemId) &&
@@ -176,6 +199,7 @@ internal sealed class PricingController : IDisposable
     public void ApplyPriceReviewDecisions(bool skipAll)
     {
         if (!WaitingForPriceReviews) return;
+        foreach (var entry in priceReviews.Where(entry => !entry.Decided)) entry.FollowLead();
         if (!skipAll && priceReviews.Any(entry => !entry.Decided && entry.Selected && !entry.VendorInstead &&
             (entry.Price < Math.Max(1, config.MinimumPrice) || entry.Price > PriceCalculator.MaximumPrice)))
         { Status = "Enter a valid price for every selected item before continuing."; return; }
@@ -184,6 +208,8 @@ internal sealed class PricingController : IDisposable
             entry.Decided = true;
             entry.Selected &= !skipAll;
             heldReviews.Release(entry.Item.ItemId, entry.Item.IsHq);
+            if (entry is { Selected: true, VendorInstead: false, ProfitPrice: > 0 })
+                listingPriceRejections.ApprovePrice(entry.Item.ItemId, entry.Item.IsHq, (uint)entry.Price);
             if (!entry.Selected)
             {
                 // Another entry for the same item may have been approved; that one still goes ahead.
@@ -3363,6 +3389,7 @@ internal sealed class PricingController : IDisposable
                     return;
                 }
             }
+            else if (TryUseChosenPartPrice(current, proposal, out var chosenPrice)) proposal = chosenPrice;
             else
             {
                 var reason = PriceReviewReason(current, proposal);
@@ -3622,7 +3649,12 @@ internal sealed class PricingController : IDisposable
             step = Step.Closing;
             return;
         }
-        if (row.Proposal.CanApply && row.Proposal.SuggestedPrice > row.Item.CurrentPrice &&
+        if (TryUseChosenPartPrice(row.Item, row.Proposal, out var chosen))
+        {
+            row.Proposal = chosen;
+            row.Status = chosen.SuggestedPrice == row.Item.CurrentPrice ? "Already priced" : "Your earlier choice for this part";
+        }
+        else if (row.Proposal.CanApply && row.Proposal.SuggestedPrice > row.Item.CurrentPrice &&
             config.AllowListingPriceIncreases is false && row.Proposal.CheaperHqPrice is null)
         {
             row.Proposal = null;

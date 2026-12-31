@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.5.12",
+  "AssemblyVersion": "0.5.5.13",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.5.12\n\n- The low-profit warning for submarine parts now shows the average sale price of the last 7 days, and whether that is enough for your minimum profit. It uses the same scope as the part's price: your server, data center or region.\n",
+  "Changelog": "## 0.5.5.13\n\n- The low-profit warning now asks once per part per run. The price you choose, or skipping, counts for every listing of that part on all your retainers until the run ends. The next run asks again.\n- Several listings of the same part now show as one entry in the warning.\n",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

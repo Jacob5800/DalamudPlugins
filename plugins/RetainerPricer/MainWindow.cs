@@ -1267,13 +1267,17 @@ internal sealed partial class MainWindow : Window
             foreach (var entry in controller.PendingPriceReviews.Where(entry => !entry.Decided)) entry.Selected = false;
         ImGui.BeginChild("PendingPriceRows", new Vector2(0, -65), true);
         int rowIndex = 0;
-        foreach (var entry in controller.PendingPriceReviews.Where(entry => !entry.Decided))
+        foreach (var entry in controller.PendingPriceReviews.Where(entry => !entry.Decided && entry.Lead is null))
         {
             ImGui.PushID(rowIndex++);
             var selected = entry.Selected;
             if (ImGui.Checkbox($"{entry.Item.Name} ({(entry.Item.IsHq ? "HQ" : "NQ")}) x {entry.Item.Quantity}", ref selected)) entry.Selected = selected;
             ImGui.TextWrapped(entry.Reason);
-            ImGui.TextUnformatted(entry.Item.IsExisting ? $"Current asking price: {entry.Item.CurrentPrice:N0} gil each" : "New listing");
+            var copies = controller.PendingPriceReviews.Where(other => ReferenceEquals(other.Lead, entry)).Select(other => other.Item.CurrentPrice).Append(entry.Item.CurrentPrice).ToArray();
+            ImGui.TextUnformatted(!entry.Item.IsExisting ? "New listing"
+                : copies.Length == 1 ? $"Current asking price: {entry.Item.CurrentPrice:N0} gil each"
+                : $"{copies.Length} listings here, current asking price: {(copies.Min() == copies.Max() ? $"{copies.Min():N0}" : $"{copies.Min():N0} to {copies.Max():N0}")} gil each");
+            if (entry.ProfitPrice > 0) ImGui.TextDisabled("Your choice counts for every listing of this part until this run ends. Skipping keeps the current prices.");
             if (entry.Proposal.SaleHistoryMedian is { } median)
             {
                 ImGui.TextUnformatted($"History median: {median:N0} gil · {entry.Proposal.MatchingSales} matching sales");
@@ -2970,7 +2974,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextUnformatted("Top buttons");
         ImGui.BulletText("Auto update: start from the retainer picker to visit retainers top-to-bottom, or start from any retainer's selling list to process that one first. It advances greeting and departure dialogue, retrying while the Talk box remains open, and skips unavailable retainers. An approximate ETA appears after the first retainer finishes and updates as the run progresses. Stop halts the run; already submitted changes remain applied.");
         ImGui.BulletText("Venture cycles can run while Sniper watches. Venture cycle: use the yellow top button or the existing Ventures-tab button. At a summoning bell, enable Run ventures and start the separate cycle from the retainer picker. Each retainer defaults to Quick Exploration, and the Which Venture? dropdown includes the item ventures available for that retainer's job and level. Gathering jobs are filtered using your Gathering Log. Open the retainer picker to load your roster; no venture task list needs to be opened. Use Refresh available ventures after unlocking a gathering item; unlock checks refresh automatically while the tab is open. Jobs are detected automatically and can be overridden per retainer. The cycle uses the game's own menus and does not require AutoRetainer.");
-        ImGui.BulletText("With Strife enabled, submarine parts priced below their cost plus the minimum profit after tax (50,000 gil by default) ask first: continue, change the price or skip. The warning also shows the average sale price of the last 7 days. Set the profit and the cost per part on the Strife tab.");
+        ImGui.BulletText("With Strife enabled, submarine parts priced below their cost plus the minimum profit after tax (50,000 gil by default) ask first: continue, change the price or skip. The warning also shows the average sale price of the last 7 days. It asks once per part per run; your choice counts for all listings of that part. Set the profit and the cost per part on the Strife tab.");
         ImGui.BulletText("With Strife enabled, use List eligible submarine parts on the Strife tab to list parts on the current retainer with your usual exclusions and Strife stock limits. If your bags have no eligible parts, the listing run checks retainer storage. Update submarine part listings reprices eligible parts already listed here.");
         ImGui.BulletText("Start listing items: checks eligible items in your carried inventory and lists them one by one. If Exceptions is empty, a prompt lets you Proceed, Stop, or Proceed and don't show again; only the last choice saves that preference. No sale exceeds 99 items; larger stacks continue in follow-up listings. Exceptions, items in saved gear sets, bound items, untradeable items, and items the market does not support are skipped. The run stops when it finishes or the retainer's 20 listing slots are full.");
         ImGui.BulletText("Update existing listings: reprices eligible listings across all retainers using live home-world marketboard results in World scope, or Universalis in Data Center/Region scope. If a live World comparison has no same-quality competitors, it checks Universalis home-world matching-quality sales from the last 45 days. Insufficient or unavailable history asks you to approve a price or skip. It does not run ventures. Price drops above the configured band, price increases requiring confirmation, below-NPC prices, and sale-history decisions are collected in the current retainer's review panel. Select items to approve, edit prices, or skip them together. Set the four bands in the Existing listings tab.");

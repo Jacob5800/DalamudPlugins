@@ -15,5 +15,10 @@ internal sealed class ListingRunRejections
     private readonly HashSet<(uint ItemId, bool IsHq)> declined = [];
     internal bool Declined(uint itemId, bool isHq) => declined.Contains((itemId, isHq));
     internal void Decline(uint itemId, bool isHq) => declined.Add((itemId, isHq));
-    internal void ForgetDeclined() => declined.Clear();
+    internal void ForgetDeclined() { declined.Clear(); approvedPrices.Clear(); }
+
+    // The price chosen at a low-profit warning also counts for every other listing of that part in the run.
+    private readonly Dictionary<(uint ItemId, bool IsHq), uint> approvedPrices = [];
+    internal void ApprovePrice(uint itemId, bool isHq, uint price) => approvedPrices[(itemId, isHq)] = price;
+    internal uint? ApprovedPrice(uint itemId, bool isHq) => approvedPrices.TryGetValue((itemId, isHq), out var price) ? price : null;
 }
