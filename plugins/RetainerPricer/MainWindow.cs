@@ -332,10 +332,16 @@ internal sealed partial class MainWindow : Window
             if (ImGui.BeginPopupModal("Review sale-history price", ImGuiWindowFlags.AlwaysAutoResize))
             {
                 ImGui.TextUnformatted($"{historyItem.Name} ({(historyItem.IsHq ? "HQ" : "NQ")}) x {historyItem.Quantity}");
-                ImGui.TextUnformatted($"Recent matching-quality sales: {controller.HistoryReviewProposal?.MatchingSales ?? 0} (3 required for automatic pricing)");
-                ImGui.TextWrapped(controller.HistoryReviewProposal?.Error ?? "Review this price.");
+                var lowProfit = controller.ProfitReviewReason;
+                if (lowProfit is null) ImGui.TextUnformatted($"Recent matching-quality sales: {controller.HistoryReviewProposal?.MatchingSales ?? 0} (3 required for automatic pricing)");
+                ImGui.TextWrapped(lowProfit ?? controller.HistoryReviewProposal?.Error ?? "Review this price.");
                 ImGui.TextWrapped("Enter a price to approve for this stack, or skip it. No price is submitted without your choice.");
-                if (controller.HistoryReviewProposal?.SaleHistoryMedian is { } median)
+                if (lowProfit is not null)
+                {
+                    var wanted = controller.PartProfitPrice(historyItem.ItemId, historyItem.Name);
+                    if (wanted > 0 && ImGui.Button($"Fill in the minimum-profit price ({wanted:N0} gil)")) historyPrice = (int)wanted;
+                }
+                else if (controller.HistoryReviewProposal?.SaleHistoryMedian is { } median)
                     ImGui.TextUnformatted($"Recent history median: {median:N0} gil each (reference only)");
                 else ImGui.TextUnformatted("No usable recent sales. Any current asking price is reference only.");
                 ImGui.InputInt("Price per item (gil)", ref historyPrice);
@@ -1280,6 +1286,12 @@ internal sealed partial class MainWindow : Window
             var price = entry.Price;
             ImGui.SetNextItemWidth(160);
             if (ImGui.InputInt("Price per item", ref price)) entry.Price = price;
+            if (entry.ProfitPrice > 0)
+            {
+                if (ImGui.Button($"Use the minimum-profit price ({entry.ProfitPrice:N0} gil)")) { entry.Price = (int)entry.ProfitPrice; entry.VendorInstead = false; entry.Selected = true; }
+                ImGui.SameLine();
+                if (ImGui.Button($"Continue at {entry.Proposal.SuggestedPrice:N0} gil")) { entry.Price = (int)entry.Proposal.SuggestedPrice; entry.VendorInstead = false; entry.Selected = true; }
+            }
             if (entry.Proposal.CheaperHqPrice is { } hqPrice && !entry.Item.IsHq)
             {
                 if (ImGui.Button($"Use the HQ-based price ({hqPrice:N0} gil)")) { entry.Price = (int)hqPrice; entry.VendorInstead = false; entry.Selected = true; }
@@ -2432,18 +2444,6 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    // What each submarine part costs to buy or make, per unit. Editable per item; defaults come from the Strife sheet.
-    private static readonly Dictionary<string, int> DefaultPartCosts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Coelacanth-class Bridge"] = 775000,
-        ["Shark-class Bridge"] = 400000,
-        ["Shark-class Stern"] = 400000,
-        ["Shark-class Pressure Hull"] = 400000,
-        ["Shark-class Bow"] = 400000,
-        ["Whale-class Pressure Hull"] = 675000,
-        ["Unkiu-class Bow"] = 650000,
-    };
-
     private void DrawSalesProfit(IReadOnlyList<RetainerSaleRecord> sales)
     {
         if (!ImGui.CollapsingHeader("Profit")) return;
@@ -2457,7 +2457,7 @@ internal sealed partial class MainWindow : Window
             .Select(group =>
             {
                 var name = ItemName(group.Key);
-                var cost = config.ItemCostPrices.TryGetValue(group.Key, out var set) ? set : DefaultPartCosts.GetValueOrDefault(name);
+                var cost = PartProfitPolicy.CostFor(config.ItemCostPrices, group.Key, name);
                 return (Id: group.Key, Name: name, Units: group.Sum(sale => (long)sale.Quantity), Gil: group.Sum(sale => (long)sale.NetGil),
                     Cost: cost, Retainers: string.Join(", ", group.Select(sale => sale.RetainerName).Distinct()));
             })
@@ -2509,6 +2509,9 @@ internal sealed partial class MainWindow : Window
         config.RetainerOwners.TryGetValue(sale.RetainerId, out var owner) ? owner : "Unknown character";
 
     private ItemChoice[]? stockParts;
+    private ItemChoice[] StrifeParts => stockParts ??= itemChoices
+        .Where(item => PartProfitPolicy.DefaultCosts.ContainsKey(item.Name) && controller.IsPart(item.ItemId))
+        .OrderBy(item => item.Name).ToArray();
     private ulong stockOwner;
     private DateTimeOffset stockRefresh;
     private Dictionary<uint, long>? liveStockBags;
@@ -2570,8 +2573,6 @@ internal sealed partial class MainWindow : Window
             stockRefresh = default;
         }
         ImGui.EndDisabled();
-        stockParts ??= itemChoices.Where(item => DefaultPartCosts.ContainsKey(item.Name) && controller.IsPart(item.ItemId))
-            .OrderBy(item => item.Name).ToArray();
         if (!ImGui.BeginTable("##PartStock", 5, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable)) return;
         ImGui.TableSetupColumn("Submarine part", ImGuiTableColumnFlags.WidthStretch, 3f);
         ImGui.TableSetupColumn("Bags");
@@ -2579,7 +2580,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TableSetupColumn("Listed");
         ImGui.TableSetupColumn(partial ? "Known total" : "Items left");
         ImGui.TableHeadersRow();
-        foreach (var part in stockParts)
+        foreach (var part in StrifeParts)
         {
             var counts = PartStock.Count(part.ItemId, bags, snapshots);
             ImGui.TableNextRow();
@@ -2967,6 +2968,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextUnformatted("Top buttons");
         ImGui.BulletText("Auto update: start from the retainer picker to visit retainers top-to-bottom, or start from any retainer's selling list to process that one first. It advances greeting and departure dialogue, retrying while the Talk box remains open, and skips unavailable retainers. An approximate ETA appears after the first retainer finishes and updates as the run progresses. Stop halts the run; already submitted changes remain applied.");
         ImGui.BulletText("Venture cycles can run while Sniper watches. Venture cycle: use the yellow top button or the existing Ventures-tab button. At a summoning bell, enable Run ventures and start the separate cycle from the retainer picker. Each retainer defaults to Quick Exploration, and the Which Venture? dropdown includes the item ventures available for that retainer's job and level. Gathering jobs are filtered using your Gathering Log. Open the retainer picker to load your roster; no venture task list needs to be opened. Use Refresh available ventures after unlocking a gathering item; unlock checks refresh automatically while the tab is open. Jobs are detected automatically and can be overridden per retainer. The cycle uses the game's own menus and does not require AutoRetainer.");
+        ImGui.BulletText("With Strife enabled, submarine parts priced below their cost plus the minimum profit after tax (50,000 gil by default) ask first: continue, change the price or skip. Set the profit and the cost per part on the Strife tab.");
         ImGui.BulletText("With Strife enabled, use List eligible submarine parts on the Strife tab to list parts on the current retainer with your usual exclusions and Strife stock limits. If your bags have no eligible parts, the listing run checks retainer storage. Update submarine part listings reprices eligible parts already listed here.");
         ImGui.BulletText("Start listing items: checks eligible items in your carried inventory and lists them one by one. If Exceptions is empty, a prompt lets you Proceed, Stop, or Proceed and don't show again; only the last choice saves that preference. No sale exceeds 99 items; larger stacks continue in follow-up listings. Exceptions, items in saved gear sets, bound items, untradeable items, and items the market does not support are skipped. The run stops when it finishes or the retainer's 20 listing slots are full.");
         ImGui.BulletText("Update existing listings: reprices eligible listings across all retainers using live home-world marketboard results in World scope, or Universalis in Data Center/Region scope. If a live World comparison has no same-quality competitors, it checks Universalis home-world matching-quality sales from the last 45 days. Insufficient or unavailable history asks you to approve a price or skip. It does not run ventures. Price drops above the configured band, price increases requiring confirmation, below-NPC prices, and sale-history decisions are collected in the current retainer's review panel. Select items to approve, edit prices, or skip them together. Set the four bands in the Existing listings tab.");
@@ -4608,6 +4610,7 @@ internal sealed partial class MainWindow : Window
                 { config.Edit(RuleList.Strife).Names.Remove(name); save(); }
             }
         }
+        DrawPartProfitRule();
         ImGui.Separator();
         var oldestSnapshot = controller.OldestListingSnapshotAt;
         ImGui.TextUnformatted(oldestSnapshot is { } oldest
@@ -4619,6 +4622,36 @@ internal sealed partial class MainWindow : Window
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the retainer picker or a retainer's selling list first. Listing across all retainers does this automatically while Strife is on.");
         ImGui.PopStyleColor();
+    }
+
+    private void DrawPartProfitRule()
+    {
+        ImGui.Separator();
+        var warn = config.PartProfitWarning;
+        if (ImGui.Checkbox("Ask before listing a submarine part with too little profit", ref warn)) { config.PartProfitWarning = warn; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("New listings and price updates below the lowest price wait for you: continue, change the price or skip. The current price stays until you choose.");
+        if (!warn) return;
+        ImGui.SetNextItemWidth(160);
+        var profit = config.PartMinimumProfit;
+        if (ImGui.InputInt("Minimum profit per part after tax (gil)", ref profit, 5000, 50000))
+        { config.PartMinimumProfit = Math.Clamp(profit, 0, 100_000_000); save(); }
+        if (!ImGui.BeginTable("##PartProfitRule", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg)) return;
+        ImGui.TableSetupColumn("Submarine part"); ImGui.TableSetupColumn("Cost per unit"); ImGui.TableSetupColumn("Lowest price without asking");
+        ImGui.TableHeadersRow();
+        foreach (var part in StrifeParts)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(part.Name);
+            ImGui.TableNextColumn();
+            var cost = controller.PartCost(part.ItemId, part.Name);
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.InputInt($"##partCost{part.ItemId}", ref cost, 0, 0)) { config.ItemCostPrices[part.ItemId] = Math.Max(0, cost); save(); }
+            ImGui.TableNextColumn();
+            var lowest = controller.PartProfitPrice(part.ItemId, part.Name);
+            ImGui.TextUnformatted(lowest == 0 ? "No cost set" : $"{lowest:N0}");
+        }
+        ImGui.EndTable();
+        ImGui.TextWrapped("Costs are shared with Sales > Profit. Market tax is counted as 5%.");
     }
 
     private void DrawNoReprice()

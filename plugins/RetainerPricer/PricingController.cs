@@ -26,6 +26,8 @@ internal sealed class PriceReviewEntry(SellItem item, PriceProposal proposal, st
     public string Reason { get; } = reason;
     public bool Selected { get; set; }
     public bool VendorInstead { get; set; }
+    // Lowest price that keeps the wanted profit on a submarine part; 0 when that rule does not apply.
+    public uint ProfitPrice { get; init; }
     public bool CanVendor { get; set; }
     public bool Decided { get; set; }
     public bool Finished { get; set; }
@@ -89,9 +91,27 @@ internal sealed class PricingController : IDisposable
     }
 
 
+    internal int PartCost(uint itemId, string name) => PartProfitPolicy.CostFor(config.ItemCostPrices, itemId, name);
+
+    /// <summary>Lowest asking price for a submarine part that keeps the minimum profit; 0 when the rule does not apply.</summary>
+    internal uint PartProfitPrice(uint itemId, string name) => config.PartProfitWarning && IsStrifePart(itemId)
+        ? PartProfitPolicy.LowestPrice(PartCost(itemId, name), config.PartMinimumProfit) : 0;
+
+    private string? LowProfitReason(SellItem item, uint price)
+    {
+        var wanted = PartProfitPrice(item.ItemId, item.Name);
+        if (price >= wanted) return null;
+        var cost = PartCost(item.ItemId, item.Name);
+        var profit = PartProfitPolicy.Profit(price, cost);
+        return $"Low profit: {price:N0} gil makes {(profit < 0 ? "a loss of " : "")}{Math.Abs(profit):N0} gil after tax (cost {cost:N0}). " +
+            $"For {config.PartMinimumProfit:N0} profit, list at {wanted:N0} or more";
+    }
+
     private string PriceReviewReason(SellItem item, PriceProposal proposal)
     {
         List<string> reasons = [];
+        // Also asks when the listing already has this price: an unprofitable listing should not pass unnoticed.
+        if (proposal.CanApply && LowProfitReason(item, proposal.SuggestedPrice) is { } lowProfit) reasons.Add(lowProfit);
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
         if (!config.Active(RuleList.DontVendor).Items.Contains(item.ItemId) && BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue))
             reasons.Add($"Lowest market offer is 1 gil. Selling to an NPC pays {vendorValue:N0} gil each");
@@ -115,7 +135,11 @@ internal sealed class PricingController : IDisposable
     private PriceReviewEntry AddPriceReview(SellItem item, PriceProposal proposal, string reason,
         CarriedItemCandidate? candidate = null)
     {
-        var entry = new PriceReviewEntry(item, proposal, reason, candidate);
+        var entry = new PriceReviewEntry(item, proposal, reason, candidate)
+        {
+            ProfitPrice = proposal.CanApply && LowProfitReason(item, proposal.SuggestedPrice) is not null
+                ? PartProfitPrice(item.ItemId, item.Name) : 0
+        };
         var vendorValue = bridge.VendorUnitPrice(item.ItemId, item.IsHq);
         entry.CanVendor = !config.Active(RuleList.DontVendor).Items.Contains(item.ItemId) &&
             (BelowVendorPolicy.OfferAtOneGilFloor(proposal.Rejection, vendorValue) || (proposal.CanApply &&
@@ -1174,17 +1198,33 @@ internal sealed class PricingController : IDisposable
 
     public SellItem? HistoryReviewItem { get; private set; }
     public PriceProposal? HistoryReviewProposal { get; private set; }
+    // Set when the review is about profit instead of sale history.
+    public string? ProfitReviewReason { get; private set; }
     private Action? historyProceed, historySkip;
     private (SellItem Item, uint Price)? approvedHistoryPrice;
 
     private bool AwaitHistoryReview(SellItem item, PriceProposal proposal, Action proceed, Action skip)
     {
         if (proposal.Rejection is not (PriceRejection.InsufficientHistory or PriceRejection.UnusualHistoryPrice or PriceRejection.FarAboveSales)) return false;
+        ProfitReviewReason = null;
         HistoryReviewItem = item;
         HistoryReviewProposal = proposal;
         historyProceed = proceed;
         historySkip = skip;
         Status = $"{item.Name}: {proposal.Error}";
+        return true;
+    }
+
+    private bool AwaitProfitReview(SellItem item, PriceProposal proposal, Action proceed, Action skip)
+    {
+        if (!proposal.CanApply || LowProfitReason(item, proposal.SuggestedPrice) is not { } reason ||
+            (approvedHistoryPrice is { } approved && approved.Price == proposal.SuggestedPrice && SameDialog(item, approved.Item))) return false;
+        ProfitReviewReason = reason;
+        HistoryReviewItem = item;
+        HistoryReviewProposal = proposal;
+        historyProceed = proceed;
+        historySkip = skip;
+        Status = $"{item.Name}: {reason}.";
         return true;
     }
 
@@ -1199,7 +1239,7 @@ internal sealed class PricingController : IDisposable
         if (!bridge.TryReadSellItem(out var current, out _) || !SameDialog(item, current))
         { Cancel("The item changed during history review. No price was submitted."); return; }
         if (price is { } approved) approvedHistoryPrice = (item, approved);
-        bridge.LogAutomationDiagnostic($"History price review item={item.ItemId}, HQ={item.IsHq}, retainer={item.Session.RetainerId}, decision={(price.HasValue ? "price approved" : "skip")}, price={price}");
+        bridge.LogAutomationDiagnostic($"{(ProfitReviewReason is null ? "History" : "Profit")} price review item={item.ItemId}, HQ={item.IsHq}, retainer={item.Session.RetainerId}, decision={(price.HasValue ? "price approved" : "skip")}, price={price}");
         deadline = DateTimeOffset.UtcNow.AddSeconds(25);
         nextTick = DateTimeOffset.UtcNow;
         continuation?.Invoke();
@@ -1246,6 +1286,8 @@ internal sealed class PricingController : IDisposable
         { Status = $"{workingItem.Name} is protected by Don't reprice. The plugin will not change its existing price."; return; }
         CurrentProposal = Calculate(CurrentSnapshot, workingItem);
         if (!CurrentProposal.CanApply) { Status = CurrentProposal.Error!; return; }
+        if (AwaitProfitReview(workingItem, CurrentProposal, FillCurrent,
+            () => Status = "Skipped low-profit price; listing unchanged.")) return;
         if (AwaitBelowVendor(workingItem, CurrentProposal.SuggestedPrice, FillCurrent,
             () => Status = "Skipped below-vendor price; listing unchanged.")) return;
         if (AwaitPriceIncrease(workingItem, CurrentProposal.SuggestedPrice, FillCurrent,
@@ -2559,6 +2601,8 @@ internal sealed class PricingController : IDisposable
         CurrentProposal = Calculate(snapshot, workingItem);
         if (AwaitHistoryReview(workingItem, CurrentProposal,
             () => quoteTask = Task.FromResult(snapshot), () => Cancel("Skipped item at sale-history price review."))) return;
+        if (autoApply && AwaitProfitReview(workingItem, CurrentProposal,
+            () => quoteTask = Task.FromResult(snapshot), () => Cancel("Skipped low-profit new listing; no market sale submitted."))) return;
         if (workSource == PriceSource.Local && !bridge.TryCloseCompare(workingItem, out var closeError))
         { Cancel(closeError); return; }
         if (!CurrentProposal.CanApply)
@@ -3815,6 +3859,9 @@ internal sealed class PricingController : IDisposable
         if (proposal.Rejection is (PriceRejection.InsufficientHistory or PriceRejection.UnusualHistoryPrice or PriceRejection.FarAboveSales) && approvedHistoryPrice is { } review &&
             SameListing(item, review.Item) && workingItem is { } active && SameDialog(active, review.Item))
             return proposal with { SuggestedPrice = review.Price, Error = null, Rejection = PriceRejection.None };
+        if (proposal.CanApply && approvedHistoryPrice is { } chosen && LowProfitReason(item, proposal.SuggestedPrice) is not null &&
+            SameListing(item, chosen.Item) && workingItem is { } open && SameDialog(open, chosen.Item))
+            return proposal with { SuggestedPrice = chosen.Price };
         // Only a raise needs checking on an existing listing; lowering towards a high lone competitor is harmless.
         if (item.IsExisting && proposal.Rejection == PriceRejection.FarAboveSales && proposal.SuggestedPrice <= item.CurrentPrice)
             return proposal with { Error = null, Rejection = PriceRejection.None };

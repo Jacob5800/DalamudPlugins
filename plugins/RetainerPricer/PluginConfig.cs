@@ -173,6 +173,9 @@ public sealed partial class PluginConfig : IPluginConfiguration
     public int AutoVendorPriceThreshold { get; set; } = 1;
     public List<uint> DontVendorItemIds { get; set; } = [];
     public Dictionary<uint, int> ItemCostPrices { get; set; } = [];
+    // Strife: ask before pricing a submarine part below its cost plus this much profit after tax.
+    public bool PartProfitWarning { get; set; } = true;
+    public int PartMinimumProfit { get; set; } = 50_000;
     public List<uint> RetainerSaleWhitelistItemIds { get; set; } = [];
     public bool DontShowEmptyExceptionsWarningAgain { get; set; }
     public int PriceDropUnder10KPercent { get; set; } = 50;
@@ -254,6 +257,8 @@ public sealed partial class PluginConfig : IPluginConfiguration
             .Where(pair => pair.Key != 0)
             .ToDictionary(pair => pair.Key, pair => Math.Clamp(pair.Value, 0, 999_999));
         MinimumPrice = Math.Clamp(MinimumPrice, 1, 999_999_999);
+        ItemCostPrices ??= [];
+        PartMinimumProfit = Math.Clamp(PartMinimumProfit, 0, 100_000_000);
         AutoVendorPriceThreshold = Math.Clamp(AutoVendorPriceThreshold, 1, 999_999_999);
         DontVendorItemIds = (DontVendorItemIds ?? []).Where(id => id != 0).Distinct().ToList();
         StaleIgnoredItemIds = (StaleIgnoredItemIds ?? []).Where(id => id != 0).Distinct().ToList();

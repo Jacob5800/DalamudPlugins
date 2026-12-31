@@ -21,6 +21,7 @@
     <Compile Include="../PriceHistoryFallback.cs" Link="PriceHistoryFallback.cs" />
     <Compile Include="../PriceCalculator.cs" Link="PriceCalculator.cs" />
     <Compile Include="../BelowVendorPolicy.cs" Link="BelowVendorPolicy.cs" />
+    <Compile Include="../PartProfitPolicy.cs" Link="PartProfitPolicy.cs" />
     <Compile Include="../ListingRefresh.cs" Link="ListingRefresh.cs" />
     <Compile Include="../MultiCharacterRun.cs" Link="MultiCharacterRun.cs" />
     <Compile Include="../GameSaleHistory.cs" Link="GameSaleHistory.cs" />

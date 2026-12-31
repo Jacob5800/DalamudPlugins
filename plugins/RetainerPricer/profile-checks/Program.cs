@@ -360,6 +360,19 @@ Check(!BelowVendorPolicy.RequiresReview(false,0,1100,1000), "above vendor price 
 Check(!BelowVendorPolicy.RequiresReview(false,0,1,0), "no NPC sale value does not warn");
 Check(BelowVendorPolicy.RequiresReview(true,1200,799,1000), "existing reduction still warns");
 Check(!BelowVendorPolicy.RequiresReview(true,700,799,1000), "existing increases keep established behavior");
+{
+    Check(PartProfitPolicy.LowestPrice(400_000, 50_000) == 473_685, "400k part needs 473,685 for 50k profit after tax");
+    Check(PartProfitPolicy.Profit(473_685, 400_000) >= 50_000 && PartProfitPolicy.Profit(473_684, 400_000) < 50_000, "lowest price is exact");
+    Check(PartProfitPolicy.Profit(424_888, 400_000) == 3_643, "real 403,643 gil sale made 3,643 profit");
+    foreach (var cost in PartProfitPolicy.DefaultCosts.Values.Concat([1, 7, 425_000, 475_000, 999_999_999]))
+    {
+        var lowest = PartProfitPolicy.LowestPrice(cost, 50_000);
+        Check(lowest == PriceCalculator.MaximumPrice || (PartProfitPolicy.Profit(lowest, cost) >= 50_000 && PartProfitPolicy.Profit(lowest - 1, cost) < 50_000), $"lowest price for cost {cost}");
+    }
+    Check(PartProfitPolicy.LowestPrice(0, 50_000) == 0, "unknown cost never asks");
+    Check(PartProfitPolicy.CostFor(new Dictionary<uint, int> { [5] = 475_000 }, 5, "Shark-class Bridge") == 475_000, "edited cost wins");
+    Check(PartProfitPolicy.CostFor(null, 5, "Shark-class Pressure Hull") == 400_000, "sheet cost is the default");
+}
 var pendingSlots = new[] { (Item: 42, Slot: 3), (Item: 43, Slot: 4), (Item: 42, Slot: 5) };
 var refreshedSlots = new[] { (Item: 42, Slot: 0), (Item: 42, Slot: 1), (Item: 43, Slot: 2) };
 Check(ListingRefresh.TryRemap(pendingSlots, refreshedSlots, x => x.Item, out var mapped) &&

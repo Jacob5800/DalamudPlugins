@@ -1,5 +1,11 @@
 # TODO
 
+## 0.5.5.11 — Minimum profit on submarine parts
+
+Pending in-game observation:
+
+- Confirm a low-profit part is held for review when listing and when repricing, and that Continue, the minimum-profit price, an own price and Skip each do what they say.
+
 ## 0.4.36.0 — Retainer sale whitelist for bound items
 
 Implemented:
