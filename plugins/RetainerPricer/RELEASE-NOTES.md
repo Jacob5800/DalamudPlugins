@@ -1,4 +1,4 @@
-## 0.5.5.16
+## 0.5.5.17
 
-- The low-profit warning for submarine parts now shows the lowest price from other sellers in the scope the part is priced in.
-- It also tells you when the price you entered is above that lowest price, and by how much, because it may not sell until the cheaper ones are gone.
+- The character and retainer filters in Market > Sales, and the character under Items left, are now remembered separately for each character you log in on. Before, one choice applied to all your characters.
+- The period and custom dates are still shared by all characters.

@@ -139,13 +139,38 @@ public sealed class SalesPeriodPreference
     public int Period { get; set; } = 1;
     public string From { get; set; } = "";
     public string To { get; set; } = "";
+    // The account-wide choice from before 0.5.5.17; only used for characters without a choice of their own.
+    public string Character { get; set; } = "";
+    public string Retainer { get; set; } = "";
+    public ulong StockCharacter { get; set; }
+    // Per logged-in character; 0 is the choice made while logged out.
+    public Dictionary<ulong, SalesOwnerFilter> OwnerFilters { get; set; } = [];
+
+    internal int Selected(int optionCount) => Period >= 0 && Period < optionCount ? Period : 1;
+
+    // A character without its own choice takes over the old one only when that pointed at itself, not at an alt.
+    internal SalesOwnerFilter FilterFor(ulong loggedIn, string? name)
+    {
+        if (OwnerFilters?.GetValueOrDefault(loggedIn) is { } own) return own;
+        var keep = loggedIn == 0 || (!string.IsNullOrEmpty(Character) && Character == name);
+        return new()
+        {
+            Character = keep ? Character : "",
+            Retainer = keep ? Retainer : "",
+            StockCharacter = loggedIn == 0 || StockCharacter == loggedIn || StockCharacter == ulong.MaxValue ? StockCharacter : 0
+        };
+    }
+
+    internal void Remember(ulong loggedIn, SalesOwnerFilter filter) => (OwnerFilters ??= [])[loggedIn] = filter;
+}
+
+public sealed class SalesOwnerFilter
+{
     // Empty means all characters or all retainers.
     public string Character { get; set; } = "";
     public string Retainer { get; set; } = "";
     // Items left: 0 follows login, ulong.MaxValue combines saved characters.
     public ulong StockCharacter { get; set; }
-
-    internal int Selected(int optionCount) => Period >= 0 && Period < optionCount ? Period : 1;
 }
 
 internal static class SalesFilters

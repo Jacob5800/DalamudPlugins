@@ -2535,7 +2535,8 @@ internal sealed partial class MainWindow : Window
             stockRefresh = now.AddSeconds(1);
         }
         var records = config.StrifeStock;
-        var choice = config.SalesRange ??= new();
+        var range = config.SalesRange ??= new();
+        var choice = range.FilterFor(owner, config.ListCharacters.GetValueOrDefault(owner));
         var stockFilter = choice.StockCharacter; // 0 follows login, MaxValue combines saved characters.
         if (stockFilter != ulong.MaxValue && !records.ContainsKey(stockFilter)) stockFilter = 0;
         string Label(ulong id) => id switch
@@ -2547,7 +2548,7 @@ internal sealed partial class MainWindow : Window
         if (BeginCharacterCombo("Character##stock", Label(stockFilter)))
         {
             foreach (var id in records.Keys.Where(k => records[k].Name.Length > 0).OrderBy(Label).Prepend(ulong.MaxValue).Prepend(0UL))
-                if (ImGui.Selectable(Label(id), stockFilter == id)) { choice.StockCharacter = stockFilter = id; save(); }
+                if (ImGui.Selectable(Label(id), stockFilter == id)) { choice.StockCharacter = stockFilter = id; range.Remember(owner, choice); save(); }
             EndCharacterCombo();
         }
         var selected = stockFilter == 0 ? owner : stockFilter;
@@ -2620,13 +2621,16 @@ internal sealed partial class MainWindow : Window
         // Only offered once retainers of more than one character are known.
         var characters = all.Select(OwnerOf).Distinct().Order().ToList();
         // The saved choice is kept even when it cannot be shown right now, so it comes back once its sales are there again.
-        var salesCharacter = range.Character ?? "";
-        var salesRetainer = range.Retainer ?? "";
+        var loggedIn = CurrentContentId?.Invoke() ?? 0;
+        var filter = range.FilterFor(loggedIn, config.ListCharacters.GetValueOrDefault(loggedIn));
+        var salesCharacter = filter.Character ?? "";
+        var salesRetainer = filter.Retainer ?? "";
         SalesFilters.ValidateOwner(characters, ref salesCharacter, ref salesRetainer);
         void ChooseSales(string character, string retainer)
         {
-            range.Character = salesCharacter = character;
-            range.Retainer = salesRetainer = retainer;
+            filter.Character = salesCharacter = character;
+            filter.Retainer = salesRetainer = retainer;
+            range.Remember(loggedIn, filter);
             save();
         }
         if (characters.Count > 1)
@@ -2965,7 +2969,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
         ImGui.TextWrapped("Each list starts on All characters. Choose Current character to follow login or a name to edit that character. Automation uses the logged-in character. Portable backups include shared lists only.");
-        ImGui.TextWrapped("Sales remembers your selected period, custom dates, character and retainer across character switches and plugin restarts.");
+        ImGui.TextWrapped("Sales remembers your period and custom dates for all characters. The character and retainer filters, and the character under Items left, are remembered separately for each character you log in on.");
         ImGui.TextWrapped("With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero stock stay listed with 0. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");

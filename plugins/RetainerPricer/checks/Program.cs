@@ -50,6 +50,16 @@ foreach (var index in Enumerable.Range(0, 6))
     Assert(loadedChoice.Selected(6) == index && loadedChoice.From == periodChoice.From && loadedChoice.To == periodChoice.To, "Sales period and custom dates survive reload");
     Assert(loadedChoice.Character == "Alice" && loadedChoice.Retainer == "Shop" && loadedChoice.StockCharacter == ulong.MaxValue, "Sales character, retainer and Items left character survive reload");
 }
+var perCharacter = new SalesPeriodPreference { Character = "Alice @ Raiden", Retainer = "Shop", StockCharacter = 1 };
+Assert(perCharacter.FilterFor(1, "Alice @ Raiden") is { Character: "Alice @ Raiden", Retainer: "Shop", StockCharacter: 1 }, "a character keeps the old shared filter that pointed at itself");
+Assert(perCharacter.FilterFor(2, "Bob @ Raiden") is { Character: "", Retainer: "", StockCharacter: 0 }, "an alt does not inherit another character's filter");
+Assert(perCharacter.FilterFor(3, null).Character == "" && perCharacter.FilterFor(0, null).Character == "Alice @ Raiden", "unknown names start clean and logged out keeps the old filter");
+Assert(perCharacter.OwnerFilters.Count == 0, "viewing does not store a choice");
+var bobFilter = perCharacter.FilterFor(2, "Bob @ Raiden");
+bobFilter.Character = "Bob @ Raiden";
+perCharacter.Remember(2, bobFilter);
+perCharacter = System.Text.Json.JsonSerializer.Deserialize<SalesPeriodPreference>(System.Text.Json.JsonSerializer.Serialize(perCharacter))!;
+Assert(perCharacter.FilterFor(2, "Bob @ Raiden").Character == "Bob @ Raiden" && perCharacter.FilterFor(1, "Alice @ Raiden").Character == "Alice @ Raiden", "each character's filter survives reload separately");
 Assert(new SalesPeriodPreference { Period = 99 }.Selected(6) == 1, "unknown Sales period falls back safely");
 var shutdown = new ShutdownSequence();
 var cleanupOrder = new List<string>();

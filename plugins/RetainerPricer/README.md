@@ -227,7 +227,7 @@ Every list starts on **All characters**. Existing entries stay shared. Select **
 
 ### Sales period
 
-Sales remembers your selected period and custom dates across character switches and plugin restarts.
+Sales remembers your selected period and custom dates across character switches and plugin restarts. The character and retainer filters, and the character under Items left, are remembered separately for each character you log in on.
 
 ### Submarine parts in Sales
 
