@@ -139,6 +139,11 @@ public sealed class SalesPeriodPreference
     public int Period { get; set; } = 1;
     public string From { get; set; } = "";
     public string To { get; set; } = "";
+    // Empty means all characters or all retainers.
+    public string Character { get; set; } = "";
+    public string Retainer { get; set; } = "";
+    // Items left: 0 follows login, ulong.MaxValue combines saved characters.
+    public ulong StockCharacter { get; set; }
 
     internal int Selected(int optionCount) => Period >= 0 && Period < optionCount ? Period : 1;
 }

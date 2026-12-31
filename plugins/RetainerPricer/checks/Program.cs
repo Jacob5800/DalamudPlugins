@@ -45,9 +45,10 @@ Assert(filterOwner == "Alice" && filterRetainer == "Retainer", "valid sales filt
 Assert(new SalesPeriodPreference().Selected(6) == 1, "initial Sales period is seven days");
 foreach (var index in Enumerable.Range(0, 6))
 {
-    var periodChoice = new SalesPeriodPreference { Period = index, From = "2026-12-01", To = "2026-12-12" };
+    var periodChoice = new SalesPeriodPreference { Period = index, From = "2026-12-01", To = "2026-12-12", Character = "Alice", Retainer = "Shop", StockCharacter = ulong.MaxValue };
     var loadedChoice = System.Text.Json.JsonSerializer.Deserialize<SalesPeriodPreference>(System.Text.Json.JsonSerializer.Serialize(periodChoice))!;
     Assert(loadedChoice.Selected(6) == index && loadedChoice.From == periodChoice.From && loadedChoice.To == periodChoice.To, "Sales period and custom dates survive reload");
+    Assert(loadedChoice.Character == "Alice" && loadedChoice.Retainer == "Shop" && loadedChoice.StockCharacter == ulong.MaxValue, "Sales character, retainer and Items left character survive reload");
 }
 Assert(new SalesPeriodPreference { Period = 99 }.Selected(6) == 1, "unknown Sales period falls back safely");
 var shutdown = new ShutdownSequence();

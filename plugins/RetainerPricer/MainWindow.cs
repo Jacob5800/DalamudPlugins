@@ -2376,7 +2376,6 @@ internal sealed partial class MainWindow : Window
 
     internal string ItemName(uint id) => itemChoices.FirstOrDefault(item => item.ItemId == id)?.Name ?? $"Item #{id}";
 
-    private string salesRetainer = string.Empty; // empty = all retainers
     // Last login, or when the plugin loaded if you were already logged in.
     public DateTimeOffset SessionStartedAt { get; set; } = DateTimeOffset.Now;
     private string salesFilter = string.Empty;
@@ -2509,8 +2508,6 @@ internal sealed partial class MainWindow : Window
         ImGui.EndTable();
     }
 
-    private string salesCharacter = string.Empty;
-
     private string OwnerOf(RetainerSaleRecord sale) =>
         config.RetainerOwners.TryGetValue(sale.RetainerId, out var owner) ? owner : "Unknown character";
 
@@ -2521,7 +2518,6 @@ internal sealed partial class MainWindow : Window
     private ulong stockOwner;
     private DateTimeOffset stockRefresh;
     private Dictionary<uint, long>? liveStockBags;
-    private ulong stockFilter; // 0 follows login, MaxValue combines saved characters.
     private void DrawPartStock()
     {
         if (!ImGui.CollapsingHeader("Items left##StrifeSales")) return;
@@ -2534,6 +2530,8 @@ internal sealed partial class MainWindow : Window
             stockRefresh = now.AddSeconds(1);
         }
         var records = config.StrifeStock;
+        var choice = config.SalesRange ??= new();
+        var stockFilter = choice.StockCharacter; // 0 follows login, MaxValue combines saved characters.
         if (stockFilter != ulong.MaxValue && !records.ContainsKey(stockFilter)) stockFilter = 0;
         string Label(ulong id) => id switch
         {
@@ -2544,7 +2542,7 @@ internal sealed partial class MainWindow : Window
         if (BeginCharacterCombo("Character##stock", Label(stockFilter)))
         {
             foreach (var id in records.Keys.Where(k => records[k].Name.Length > 0).OrderBy(Label).Prepend(ulong.MaxValue).Prepend(0UL))
-                if (ImGui.Selectable(Label(id), stockFilter == id)) stockFilter = id;
+                if (ImGui.Selectable(Label(id), stockFilter == id)) { choice.StockCharacter = stockFilter = id; save(); }
             EndCharacterCombo();
         }
         var selected = stockFilter == 0 ? owner : stockFilter;
@@ -2616,27 +2614,38 @@ internal sealed partial class MainWindow : Window
         }
         // Only offered once retainers of more than one character are known.
         var characters = all.Select(OwnerOf).Distinct().Order().ToList();
+        // The saved choice is kept even when it cannot be shown right now, so it comes back once its sales are there again.
+        var salesCharacter = range.Character ?? "";
+        var salesRetainer = range.Retainer ?? "";
         SalesFilters.ValidateOwner(characters, ref salesCharacter, ref salesRetainer);
+        void ChooseSales(string character, string retainer)
+        {
+            range.Character = salesCharacter = character;
+            range.Retainer = salesRetainer = retainer;
+            save();
+        }
         if (characters.Count > 1)
         {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(220);
             if (BeginCharacterCombo("Character##salesCharacter", salesCharacter.Length == 0 ? "All characters" : salesCharacter))
             {
-                if (ImGui.Selectable("All characters", salesCharacter.Length == 0)) { salesCharacter = string.Empty; salesRetainer = string.Empty; }
+                if (ImGui.Selectable("All characters", salesCharacter.Length == 0)) { ChooseSales("", ""); }
                 foreach (var name in characters)
-                    if (ImGui.Selectable(name, name == salesCharacter)) { salesCharacter = name; salesRetainer = string.Empty; }
+                    if (ImGui.Selectable(name, name == salesCharacter)) { ChooseSales(name, ""); }
                 EndCharacterCombo();
             }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("A retainer is linked to its character when that character is logged in. Sales of retainers not seen since then show as 'Unknown character'.");
         }
         ImGui.SameLine();
         ImGui.SetNextItemWidth(180);
+        var retainerNames = all.Where(sale => salesCharacter.Length == 0 || OwnerOf(sale) == salesCharacter).Select(sale => sale.RetainerName).Distinct().Order().ToList();
+        if (!retainerNames.Contains(salesRetainer)) salesRetainer = "";
         if (ImGui.BeginCombo("Retainer##salesRetainer", salesRetainer.Length == 0 ? "All retainers" : salesRetainer))
         {
-            if (ImGui.Selectable("All retainers", salesRetainer.Length == 0)) salesRetainer = string.Empty;
-            foreach (var name in all.Where(sale => salesCharacter.Length == 0 || OwnerOf(sale) == salesCharacter).Select(sale => sale.RetainerName).Distinct().Order())
-                if (ImGui.Selectable(name, name == salesRetainer)) salesRetainer = name;
+            if (ImGui.Selectable("All retainers", salesRetainer.Length == 0)) ChooseSales(salesCharacter, "");
+            foreach (var name in retainerNames)
+                if (ImGui.Selectable(name, name == salesRetainer)) ChooseSales(salesCharacter, name);
             ImGui.EndCombo();
         }
         var now = DateTimeOffset.Now;
@@ -2951,7 +2960,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextDisabled($"Retainer Pricer {VersionLabel()}");
         ImGui.Separator();
         ImGui.TextWrapped("Each list starts on All characters. Choose Current character to follow login or a name to edit that character. Automation uses the logged-in character. Portable backups include shared lists only.");
-        ImGui.TextWrapped("Sales remembers your selected period and custom dates across character switches and plugin restarts.");
+        ImGui.TextWrapped("Sales remembers your selected period, custom dates, character and retainer across character switches and plugin restarts.");
         ImGui.TextWrapped("With Strife enabled, expand Items left just above Profit in Sales to see which of the seven Strife sheet parts you have in bags, retainer storage or market listings. Parts with zero stock stay listed with 0. Choose the current character, all characters or one saved character. Bags are sampled automatically every five seconds. Refresh at a summoning bell on each character to update retainer counts.");
         ImGui.TextWrapped("Auto list stacks over 50 ask for a listing size and total to sell. The chosen total applies across retainers for the current run and leaves excess inventory carried. No, don’t split and don’t ask again keeps full stacks; restore the prompt in Settings. Batch selling uses its own rules.");
         ImGui.TextWrapped("New-item listing remembers 1-gil undercut and below-minimum price rejections for the current run across all retainers, with HQ/NQ tracked separately. Start a new run to check those items again.");
