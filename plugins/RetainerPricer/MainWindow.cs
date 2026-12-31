@@ -69,6 +69,7 @@ internal sealed partial class MainWindow : Window
     private string lookupSearchCache = "";
     private List<ItemChoice> lookupMatches = [];
     private bool openPriceLookupTab;
+    private bool openPriceSearchTab;
     internal Action? OpenRemoteBoard { get; set; }
     private bool openRetrievedPriceTab;
     private ItemChoice? lookupSelection;
@@ -1646,6 +1647,8 @@ internal sealed partial class MainWindow : Window
             1 => "Include all worlds on your home-world Data Center. Local marketboard checks stay on your home world.",
             _ => "Include all Data Centers in your home-world region plus Materia (Oceania) for automatic pricing and manual lookups.",
         });
+        if (ImGui.Button("Set the market per item or character")) { openPriceLookupTab = true; openPriceSearchTab = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Opens Market > Price lookup. Search an item there and choose World, Data Center or Region for each character.");
         ImGui.Separator();
         var open = config.OpenWithRetainer;
         if (ImGui.Checkbox("Open this window with the retainer selling list", ref open)) { config.OpenWithRetainer = open; save(); }
@@ -3984,8 +3987,9 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("Search any item and retrieve its Universalis price from your selected market scope without opening a retainer sale window. This lookup is read-only; it never changes a listing.");
         if (ImGui.BeginTabBar("##manualLookupTabs"))
         {
-            if (ImGui.BeginTabItem("Search"))
+            if (ImGui.BeginTabItem("Search", openPriceSearchTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
+                openPriceSearchTab = false;
                 DrawManualLookupSearch();
                 ImGui.EndTabItem();
             }
@@ -4042,6 +4046,8 @@ internal sealed partial class MainWindow : Window
                 dispatch(() => controller.CheckManualItem(selected, lookupHq, world));
             ImGui.EndDisabled();
         }
+
+        DrawItemScopeOverview();
 
         if (controller.ManualResultItem is not null)
         {
@@ -4134,37 +4140,95 @@ internal sealed partial class MainWindow : Window
         ImGui.EndChild();
     }
 
-    // Lets one item use its own price scope instead of the global Pricing setting, plus a scrollable list of all such items.
+    // One row for all characters and one per character, so an item can use a different market on each.
     private void DrawItemScopeOverride(uint itemId, string itemName)
     {
-        DrawListScope(RuleList.Prices);
-        var global = config.GlobalPriceScope;
-        var current = config.Edit(RuleList.Prices).Prices.TryGetValue(itemId, out var set) ? set : -1;
-        ImGui.TextUnformatted($"Price scope for this item (default: {ScopeNames[global]}):");
-        ImGui.BeginDisabled(UiBusy || ventures.IsRunning);
-        for (var scope = -1; scope <= 2; scope++)
+        var loggedIn = config.LoggedIn();
+        ImGui.TextUnformatted($"Which market should {itemName} be priced against?");
+        ImGui.BeginDisabled(UiBusy || automation.IsRunning || ventures.IsRunning);
+        if (ImGui.BeginTable("##itemScopeRows", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
         {
-            if (scope >= 0) ImGui.SameLine();
-            var label = scope < 0 ? "Default" : ScopeNames[scope];
-            if (ImGui.RadioButton($"{label}##itemScope{itemId}", current == scope))
+            ImGui.TableSetupColumn("Character"); ImGui.TableSetupColumn("Market");
+            ImGui.TableHeadersRow();
+            foreach (var id in config.ListCharacters.Keys.OrderBy(id => id != loggedIn).ThenBy(id => config.ListCharacters[id]).Prepend(0UL))
             {
-                if (scope < 0) config.Edit(RuleList.Prices).Prices.Remove(itemId);
-                else config.Edit(RuleList.Prices).Prices[itemId] = scope;
-                save();
+                ImGui.PushID(id.ToString());
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.AlignTextToFramePadding();
+                if (id == 0) ImGui.TextUnformatted("All characters");
+                else ImGui.TextColored(CharacterText, config.ListCharacters[id] + (id == loggedIn ? " (logged in)" : ""));
+                ImGui.TableNextColumn();
+                ImGui.SetNextItemWidth(300);
+                DrawItemScopeCombo(id, itemId);
+                ImGui.PopID();
             }
+            ImGui.EndTable();
         }
         ImGui.EndDisabled();
-        ImGui.TextDisabled("Locks this item to the chosen scope for pricing, price checks and undercut alerts. Items on Data Center or Region use Universalis; retrieve the price again after changing it.");
-        if (config.Edit(RuleList.Prices).Prices.Count == 0) return;
-        ImGui.TextUnformatted($"Items with their own scope · {config.Edit(RuleList.Prices).Prices.Count}");
-        if (ImGui.BeginChild("##itemScopeList", new Vector2(0, Math.Min(150, config.Edit(RuleList.Prices).Prices.Count * 24 + 8)), true))
+        ImGui.TextDisabled("Used for pricing, price checks and undercut alerts. Data Center and Region prices come from Universalis. Retrieve the price again after changing it.");
+        if (ImGui.TreeNode("More options: separate lists and copying between characters"))
         {
-            foreach (var pair in config.Edit(RuleList.Prices).Prices.OrderBy(pair => ItemName(pair.Key)).ToArray())
+            DrawListScope(RuleList.Prices);
+            ImGui.TreePop();
+        }
+    }
+
+    private void DrawItemScopeCombo(ulong id, uint itemId)
+    {
+        var choice = config.ItemScopeChoice(id, itemId);
+        var independent = id != 0 && config.Changes(RuleList.Prices, id)?.Independent == true;
+        var normal = $"Pricing setting ({ScopeNames[config.GlobalPriceScope]})";
+        var inherit = id == 0 || independent ? normal : $"Same as all characters ({ScopeNames[config.ItemScopeFor(0, itemId)]})";
+        if (ImGui.BeginCombo("##market", choice switch { null => inherit, -1 => normal, { } own => ScopeNames[own] }))
+        {
+            void Option(string label, int? value)
             {
-                ImGui.PushID("scopeOverride" + pair.Key);
-                if (ImGui.SmallButton("Remove")) { config.Edit(RuleList.Prices).Prices.Remove(pair.Key); save(); }
-                ImGui.SameLine();
-                ImGui.TextUnformatted($"{ItemName(pair.Key)} · {ScopeNames[pair.Value]}");
+                if (!ImGui.Selectable(label, choice == value) || choice == value) return;
+                config.SetItemScope(id, itemId, value);
+                save();
+            }
+            Option(inherit, null);
+            // Only differs from the first option while all characters have their own choice for this item.
+            if (id != 0 && !independent && (choice == -1 || config.ItemScopeChoice(0, itemId) is not null)) Option(normal, -1);
+            for (var scope = 0; scope <= 2; scope++) Option(ScopeNames[scope], scope);
+            ImGui.EndCombo();
+        }
+        if (independent && ImGui.IsItemHovered())
+            ImGui.SetTooltip("This character has a separate list, so choices for all characters do not apply here. Change that under More options.");
+    }
+
+    private readonly Dictionary<uint, string> scopeItemNames = [];
+
+    // Every item with its own market, for all characters and per character. Click one to change it.
+    private void DrawItemScopeOverview()
+    {
+        var own = config.CharacterLists.GetValueOrDefault(RuleList.Prices);
+        var ids = config.Shared(RuleList.Prices).Prices.Keys.ToHashSet();
+        foreach (var changes in own?.Values.AsEnumerable() ?? [])
+            foreach (var key in changes.Entries.Keys)
+                if (uint.TryParse(key, out var id)) ids.Add(id);
+        if (ids.Count == 0) return;
+        string Name(uint id) => scopeItemNames.TryGetValue(id, out var name) ? name : scopeItemNames[id] = ItemName(id);
+        static string Market(int scope) => scope < 0 ? "Pricing setting" : ScopeNames[scope];
+        if (!ImGui.CollapsingHeader($"Items with their own market ({ids.Count})###itemScopeOverview", ImGuiTreeNodeFlags.DefaultOpen)) return;
+        ImGui.TextDisabled("Click an item to change it.");
+        if (ImGui.BeginChild("##itemScopeList", new Vector2(0, Math.Min(220, ids.Count * 24 + 8)), true))
+        {
+            foreach (var id in ids.OrderBy(Name))
+            {
+                var parts = new List<string>();
+                if (config.ItemScopeChoice(0, id) is { } shared) parts.Add($"All characters: {Market(shared)}");
+                foreach (var character in own?.Keys.AsEnumerable() ?? [])
+                    if (config.ItemScopeChoice(character, id) is { } choice)
+                        parts.Add($"{config.ListCharacters.GetValueOrDefault(character) ?? "Saved character"}: {Market(choice)}");
+                ImGui.PushID((int)id);
+                if (ImGui.Selectable($"{Name(id)}  ·  {string.Join("  ·  ", parts)}", lookupSelection?.ItemId == id))
+                {
+                    lookupSelection = new ItemChoice(id, Name(id));
+                    lookupSearch = lookupSearchCache = Name(id);
+                    lookupMatches = [];
+                }
                 ImGui.PopID();
             }
         }

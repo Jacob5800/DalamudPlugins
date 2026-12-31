@@ -73,6 +73,35 @@ public sealed partial class PluginConfig
         return view;
     }
 
+    // What was chosen for this item: null follows the shared entry, -1 uses the Pricing setting, 0-2 is a scope.
+    // id 0 is the shared entry for all characters.
+    internal int? ItemScopeChoice(ulong id, uint item)
+    {
+        if (id == 0) return Shared(RuleList.Prices).Prices.TryGetValue(item, out var shared) ? shared : null;
+        return Changes(RuleList.Prices, id)?.Entries.TryGetValue(item.ToString(), out var own) == true ? own?.Value ?? -1 : null;
+    }
+
+    internal int ItemScopeFor(ulong id, uint item) =>
+        ForOwner(RuleList.Prices, id).Prices.TryGetValue(item, out var scope) && scope is >= 0 and <= 2 ? scope : GlobalPriceScope;
+
+    internal void SetItemScope(ulong id, uint item, int? choice)
+    {
+        CommitLists();
+        if (id == 0)
+        {
+            if (choice is >= 0 and <= 2) ItemPriceScopeOverrides[item] = choice.Value;
+            else ItemPriceScopeOverrides.Remove(item);
+        }
+        else
+        {
+            var changes = EnsureChanges(RuleList.Prices, id);
+            if (choice is null) changes.Entries.Remove(item.ToString());
+            else changes.Entries[item.ToString()] = choice is >= 0 and <= 2 ? new(choice.Value) : null;
+            if (!changes.Independent && changes.Entries.Count == 0) CharacterLists[RuleList.Prices].Remove(id);
+        }
+        ResetListViews();
+    }
+
     internal void CommitLists()
     {
         foreach (var ((kind,id), (view,before)) in views)
