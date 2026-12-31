@@ -369,6 +369,13 @@ Check(!BelowVendorPolicy.RequiresReview(true,700,799,1000), "existing increases 
         var lowest = PartProfitPolicy.LowestPrice(cost, 50_000);
         Check(lowest == PriceCalculator.MaximumPrice || (PartProfitPolicy.Profit(lowest, cost) >= 50_000 && PartProfitPolicy.Profit(lowest - 1, cost) < 50_000), $"lowest price for cost {cost}");
     }
+    var today = DateTimeOffset.UtcNow;
+    MarketSale Sold(uint price, double daysAgo, bool hq = false) => new(hq, price, 74, null, today.AddDays(-daysAgo));
+    Check(PartProfitPolicy.Average([Sold(400_000, 1), Sold(500_000, 6.9), Sold(900_000, 7.1), Sold(900_000, 1, true)], false, today, 100) ==
+        new RecentSalesAverage(450_000, 2, true), "week average ignores older and other-quality sales");
+    Check(PartProfitPolicy.Average([Sold(900_000, 8)], false, today, 100) is null && PartProfitPolicy.Average(null, false, today, 100) is null, "no recent sales has no average");
+    Check(PartProfitPolicy.Average(Enumerable.Repeat(Sold(400_000, 2), 100).ToArray(), false, today, 100) is { WholeWeek: false, Price: 400_000 }, "a full page of recent sales may miss older ones");
+    Check(PartProfitPolicy.Average(Enumerable.Repeat(Sold(400_000, 2), 100).Append(Sold(400_000, 20)).ToArray(), false, today, 100) is { WholeWeek: false, Sales: 100 }, "a full page is noticed next to another region's older sales");
     Check(PartProfitPolicy.LowestPrice(0, 50_000) == 0, "unknown cost never asks");
     Check(PartProfitPolicy.CostFor(new Dictionary<uint, int> { [5] = 475_000 }, 5, "Shark-class Bridge") == 475_000, "edited cost wins");
     Check(PartProfitPolicy.CostFor(null, 5, "Shark-class Pressure Hull") == 400_000, "sheet cost is the default");

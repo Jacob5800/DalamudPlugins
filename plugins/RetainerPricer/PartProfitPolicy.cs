@@ -28,5 +28,20 @@ internal static class PartProfitPolicy
         return (uint)price;
     }
 
+    /// <summary>Average price of same-quality sales in the last seven days; null without sales.</summary>
+    internal static RecentSalesAverage? Average(IReadOnlyList<MarketSale>? sales, bool isHq, DateTimeOffset now, int pageLimit)
+    {
+        if (sales is null) return null;
+        var recent = sales.Where(sale => sale.SoldAt <= now && now - sale.SoldAt <= TimeSpan.FromDays(7)).ToArray();
+        var matching = recent.Where(sale => sale.IsHq == isHq).ToArray();
+        if (matching.Length == 0) return null;
+        // Universalis returns a limited number of sales per page; a full page of recent ones may miss older sales this week.
+        var cutOff = recent.Length >= pageLimit;
+        return new((uint)matching.Average(sale => (double)sale.PricePerUnit), matching.Length, !cutOff);
+    }
+
     internal static long Profit(uint price, int cost) => (long)BelowVendorPolicy.NetAfterTax(price) - cost;
 }
+
+/// <summary>WholeWeek is false when only the latest sales were available.</summary>
+internal sealed record RecentSalesAverage(uint Price, int Sales, bool WholeWeek);

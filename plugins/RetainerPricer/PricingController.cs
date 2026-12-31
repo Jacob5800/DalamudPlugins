@@ -97,6 +97,30 @@ internal sealed class PricingController : IDisposable
     internal uint PartProfitPrice(uint itemId, string name) => config.PartProfitWarning && IsStrifePart(itemId)
         ? PartProfitPolicy.LowestPrice(PartCost(itemId, name), config.PartMinimumProfit) : 0;
 
+    private readonly Dictionary<(uint WorldId, uint ItemId, int Scope), (Task<PriceSnapshot> Task, DateTimeOffset At)> weekSales = [];
+
+    /// <summary>One line with the last seven days' average in the item's price scope, for the low-profit warning.</summary>
+    internal string WeekAverageText(SellItem item, out bool enough)
+    {
+        enough = false;
+        var scope = string.IsNullOrWhiteSpace(item.Session.DataCenterName) ? 0 : ScopeFor(item.ItemId);
+        var place = scope == 2 ? "your region" : scope == 1 ? item.Session.DataCenterName! : item.Session.WorldName;
+        var key = (item.Session.WorldId, item.ItemId, scope);
+        var now = DateTimeOffset.UtcNow;
+        // Shared by every listing of the same part; a failed lookup is tried again after a minute.
+        if (!weekSales.TryGetValue(key, out var lookup) ||
+            (lookup.Task.IsCompleted && now - lookup.At > TimeSpan.FromMinutes(lookup.Task.IsCompletedSuccessfully ? 30 : 1)))
+            weekSales[key] = lookup = (universalis.FetchAsync(item.Session.WorldId, item.ItemId, default, 30,
+                scope == 0 ? null : item.Session.DataCenterName, scope == 2), now);
+        if (!lookup.Task.IsCompleted) return $"7-day average in {place}: loading...";
+        if (lookup.Task.Exception is not null || !lookup.Task.IsCompletedSuccessfully) return $"7-day average in {place}: not available right now.";
+        if (PartProfitPolicy.Average(lookup.Task.Result.Sales, item.IsHq, now, UniversalisClient.HistoryEntryLimit) is not { } average) return $"No sales in {place} in the last 7 days.";
+        var wanted = PartProfitPrice(item.ItemId, item.Name);
+        enough = average.Price >= wanted;
+        return $"{(average.WholeWeek ? "7-day average" : "Average of the latest sales")} in {place}: {average.Price:N0} gil ({average.Sales:N0} {(average.Sales == 1 ? "sale" : "sales")}), " +
+            (enough ? "enough for your minimum profit" : $"{wanted - average.Price:N0} short of your minimum profit");
+    }
+
     private string? LowProfitReason(SellItem item, uint price)
     {
         var wanted = PartProfitPrice(item.ItemId, item.Name);

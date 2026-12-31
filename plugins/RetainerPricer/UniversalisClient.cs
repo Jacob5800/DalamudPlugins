@@ -29,7 +29,7 @@ public sealed class UniversalisClient : IDisposable
         while (sniperRequestDebug.Count > 100) sniperRequestDebug.TryDequeue(out _);
         DiagnosticLog?.Invoke(message);
     }
-    private const int HistoryEntryLimit = 100;
+    internal const int HistoryEntryLimit = 100;
     private const int HistoryWindowSeconds = PriceCalculator.SaleHistoryDays * 24 * 60 * 60;
     public const int SniperHistoryEntryLimit = 750;
     private const int MaximumSniperHistoryAttempts = 2;
