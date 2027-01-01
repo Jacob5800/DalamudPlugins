@@ -84,6 +84,8 @@ public sealed partial class PluginConfig : IPluginConfiguration
     public bool AskDesynthesisAfterDuty { get; set; }
     // Gear gained per duty (ContentFinderCondition), so its sets can be found by the duty's name. A local record, not a setting.
     public Dictionary<uint, List<uint>> DutyGearSeen { get; set; } = [];
+    // Changes game code while on, so it is off unless chosen.
+    public bool SkipMsqCutscenes { get; set; }
     public bool ShowMarketboardRoi { get; set; } = false;
     public bool ShowItemTooltipPrices { get; set; } = false;
     public bool ShowInventoryContextMenu { get; set; } = true;

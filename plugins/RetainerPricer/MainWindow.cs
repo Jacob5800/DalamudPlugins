@@ -43,6 +43,7 @@ internal sealed partial class MainWindow : Window
     private string desynthesisSnapshotStatus = "";
     internal MultiCharacterRun? MultiCharacters { get; set; }
     internal Func<bool>? LifestreamLoaded { get; set; }
+    internal Func<string>? CutsceneSkipStatus { get; set; }
     /// <summary>The logged-in character is in the Amber free company; its options are only shown then.</summary>
     internal Func<bool>? AmberMember { get; set; }
     internal Func<ulong>? CurrentContentId { get; set; }
@@ -1673,6 +1674,11 @@ internal sealed partial class MainWindow : Window
         ImGui.TextDisabled("Click the RP entry to open Retainer Pricer. You can also hide or reorder it in /xlsettings → Server Info Bar.");
         ImGui.EndDisabled();
         ImGui.Separator();
+        var skipCutscenes = config.SkipMsqCutscenes;
+        if (ImGui.Checkbox("Skip Main Scenario roulette cutscenes", ref skipCutscenes)) { config.SkipMsqCutscenes = skipCutscenes; save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Skips the cutscenes you normally cannot skip in Duty Roulette: Main Scenario. This changes the game's code in memory while it is on, and puts it back when you turn it off or the plugin unloads. Use this or the SkipCutscene plugin, not both.");
+        if (config.SkipMsqCutscenes && CutsceneSkipStatus?.Invoke() is { Length: > 0 } cutsceneStatus) ImGui.TextDisabled(cutsceneStatus);
+        ImGui.Separator();
         ImGui.TextWrapped("Prices are per item, before tax. If the selected pricing rule would go below your minimum, or no matching competitor is available, that item is left unchanged.");
         ImGui.TextWrapped("Changing character, world, or active retainer stops a batch. Each price submission rechecks the exact item window first. Stop prevents further submissions; completed price changes stay applied.");
     }
@@ -2987,6 +2993,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("Existing listing price increases ask for confirmation by default. Remember Yes or No to allow or skip future increases; restore prompts in Settings. Optional listing-selector debugging records opening attempts in the Dalamud log.");
         ImGui.TextWrapped("Optional blue desynthesis-list fill is available in Settings and Desynthesis. It marks list membership in bags, saddlebags and armoury chest; item protections still apply.");
         ImGui.TextWrapped("Desynthesis: add items through the inventory right-click menu or Desynthesis tab, then use the blue Run Desynthesis button or Desynth now on the game's Inventory window (hide it in the Desynthesis tab). Matching copies in carried bags and armoury chest are processed. Eligible armoury items move into a free carried slot first; Exceptions, saved gear sets and collectables stay protected. Melded items ask before automatically retrieving materia; choose Yes, Skip or Stop. Stop Desynthesis cancels further requests.");
+        ImGui.TextWrapped("Skip Main Scenario roulette cutscenes (Settings, off by default) skips the cutscenes you normally cannot skip there. Use it or the SkipCutscene plugin, not both.");
         ImGui.TextWrapped("Ask after a duty (Desynthesis tab, off by default) shows the gear you just got and asks which pieces to desynthesize. Only ticked pieces are used and your list does not change. Add a dungeon or gear set puts a whole set on your list at once.");
         ImGui.TextWrapped("Optional Use Bacon Broth and Use Tinker's Calm in Desynthesis apply each buff once per run, HQ before NQ, and reuse an active one. Tinker's Calm lasts 10 minutes; enable Renew Tinker's Calm when it runs out to use another during long runs. If a buff is unavailable, choose Continue without it or Stop. With another food active, Replace food eats Bacon Broth over it. Stand still while buffs are used: the plugin waits for you to stop, tries up to three times, and does not use them while mounted.");
         ImGui.TextWrapped("Quick guide: choose a pricing rule in Settings (match lowest, 1 gil, custom gil, or percentage with up to two decimal places), set your exclusions and optional batch sizes once, open a retainer's selling list, then choose the action you need.");

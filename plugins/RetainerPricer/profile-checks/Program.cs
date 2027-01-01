@@ -2,6 +2,11 @@ using System.Text.Json;
 using RetainerPricer;
 
 var checks = 0;
+Check(BitConverter.GetBytes(CutsceneSkipState.FirstOriginal).SequenceEqual(new byte[] { 0x75, 0x39 }) &&
+    BitConverter.GetBytes(CutsceneSkipState.SecondOriginal).SequenceEqual(new byte[] { 0x74, 0x18 }), "cutscene skip restores the game's own bytes");
+Check(CutsceneSkipState.From(0x3975, 0x1874) == CutsceneSkipState.Kind.Original && CutsceneSkipState.From(0x9090, 0x9090) == CutsceneSkipState.Kind.Skipping &&
+    CutsceneSkipState.From(0x9090, 0x1874) == CutsceneSkipState.Kind.Unknown && CutsceneSkipState.From(0, 0) == CutsceneSkipState.Kind.Unknown, "cutscene skip only changes code it recognizes");
+Check(!new PluginConfig().SkipMsqCutscenes, "cutscene skip is off by default");
 {
     var t = DateTimeOffset.UnixEpoch;
     List<GearCopy>? owned = [new(10, false, true), new(20, true, false)];

@@ -307,6 +307,10 @@ The Desynthesis tab also offers **Grab carried inventory** and **Grab chocobo sa
 
 **Use Tinker's Calm** is a separate option, also off by default, and can be combined with Bacon Broth. It uses the medicine in the same way: an active Tinker's Calm is reused, otherwise HQ then NQ from carried bags, with the same Continue/Stop choice if it is missing, cannot be confirmed, or another medicine buff is active. It is applied once per run unless **Renew Tinker's Calm when it runs out** (off by default) is enabled; then another is used before the next item once its 10 minutes expire. Choosing Continue without it stops renewal for that run. For both Bacon Broth and Tinker's Calm, stand still: the plugin waits until you stop moving and tries up to three times if the item was not consumed. Neither is used while mounted. It also waits up to about 10 seconds for the game to allow item use before trying.
 
+### Main Scenario roulette cutscenes
+
+**Skip Main Scenario roulette cutscenes** in Settings is off by default. While on, it changes two instructions of the game in memory so the cutscenes that normally cannot be skipped in Duty Roulette: Main Scenario are skipped. They are put back when you turn it off or the plugin unloads. If a game update changes that code, the setting reports that it is not available and changes nothing. Use it or the SkipCutscene plugin, not both. The method comes from [SkipCutscene](https://github.com/a08381/Dalamud.SkipCutscene) by a08381 (MIT).
+
 ### Selected-item Sniper scans
 
 When specific items are selected, Sniper loads their price references and configured sales history, checks up to 100 current listings per selected item in the chosen world/data-center/region, then continues live monitoring for those items only. Existing offers use the same HQ/NQ baselines, minimum-sales requirement and deal filters as incoming offers. The all-items discovery mode keeps its existing cache-and-live-candidate behaviour. Failed current-listing requests are reported rather than counted as empty successful results.

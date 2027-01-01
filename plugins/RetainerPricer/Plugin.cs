@@ -35,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow window;
     private readonly DesynthesisController desynthesis;
     private readonly DutyGearPopup dutyGear;
+    private readonly CutsceneSkip cutsceneSkip;
     private readonly TtCardSaleController ttCards;
     private readonly GrandCompanyTravel companyTravel;
     private readonly RetainerJobPurchaseController jobPurchase;
@@ -242,6 +243,9 @@ public sealed class Plugin : IDalamudPlugin
         {
             CurrentDuty = () => { unsafe { var main = FFXIVClientStructs.FFXIV.Client.Game.GameMain.Instance(); return main == null ? 0u : main->CurrentContentFinderConditionId; } }
         };
+        cutsceneSkip = new CutsceneSkip(sigScanner, log, () => config.SkipMsqCutscenes,
+            () => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded && plugin.InternalName == "SkipCutscene"));
+        window.CutsceneSkipStatus = () => cutsceneSkip.Status;
         var dutyNames = data.GetExcelSheet<Lumina.Excel.Sheets.ContentFinderCondition>();
         window.DutyName = id => dutyNames.GetRowOrDefault(id)?.Name.ExtractText() ?? "";
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
@@ -414,6 +418,7 @@ public sealed class Plugin : IDalamudPlugin
             else if (config.ShiftStopsAutomation && !automation.IsRunning && controller.IsUpdatingListings &&
                 (keyState[VirtualKey.SHIFT] || keyState[VirtualKey.LSHIFT] || keyState[VirtualKey.RSHIFT]))
                 controller.Cancel("Update existing listings stopped: Shift held. Already submitted price changes remain applied.");
+            cutsceneSkip.Update(DateTimeOffset.UtcNow);
             UpdateVentureNotice();
             UpdateRetainerOwners();
             if (config.StrifeMatchPricing && playerState.IsLoaded && playerState.ContentId != 0 &&
@@ -955,6 +960,7 @@ public sealed class Plugin : IDalamudPlugin
         if (saveRetryAt is not null) Save();
         var failures = shutdown.Run(
             ("Board test", () => boardProbe.Stop()), ("Framework update", () => framework.Update -= Update),
+            ("Cutscene skip", cutsceneSkip.Restore),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("Login listener", () => clientState.Login -= OnLogin),
             ("Board input diagnostics", () => pluginInterface.UiBuilder.Draw -= boardProbe.ObserveMouse),
