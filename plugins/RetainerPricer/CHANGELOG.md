@@ -1,3 +1,8 @@
+## 0.5.5.22
+
+- The Settings tab is tidier: all options now sit in sections you can open and close, and they start closed. The Pricing section shows your current rule and market in its title.
+- Every option is still there and keeps its current value.
+
 ## 0.5.5.21
 
 - New **Add travel links to house addresses in chat** in Settings, off by default. When someone posts an address such as "Dynamis, Kraken, Mist, Ward 10, Plot 2", a green **[Go: Kraken Mist W10 P2]** link appears behind it. Click it to travel there with Lifestream.

@@ -1492,18 +1492,177 @@ internal sealed partial class MainWindow : Window
     }
     private void DrawSettings()
     {
-        ImGui.TextUnformatted("Existing listing increases: " + (config.AllowListingPriceIncreases is true ? "Always allow" : config.AllowListingPriceIncreases is false ? "Always skip" : "Ask each time"));
-        if (ImGui.Button("Ask before price increases again")) { config.AllowListingPriceIncreases = null; save(); }
-        ImGui.Separator();
         void Feature(string name, bool value, Action<bool> update)
         { if (ImGui.Checkbox(name, ref value)) { update(value); save(); } }
-        Feature("Debug automatic listing selector", config.DebugListingSelector, v => config.DebugListingSelector = v);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Log each initial attempt, retry and opened selling form to the Dalamud log. No listing behavior changes. Disable after reproducing the issue.");
-        Feature("Ask before splitting Auto list stacks over 50", config.AskBeforeSplittingLargeStacks, v => config.AskBeforeSplittingLargeStacks = v);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Restore the large-stack prompt after choosing Do not ask again. When disabled, Auto list keeps full carried stacks; Batch selling retains its own rules.");
-        DrawCrystalListingSettings();
-        ImGui.Separator();
-        if (ImGui.CollapsingHeader("Visible tabs", ImGuiTreeNodeFlags.DefaultOpen))
+        if (ImGui.CollapsingHeader($"Pricing · {PricingRuleName} · {(config.UseRegionPrices ? "region" : config.UseDataCenterPrices ? "data center" : "world")} prices###settingsPricing"))
+        {
+            ImGui.BeginDisabled(UiBusy || ventures.IsRunning || sniper.IsRunning || vendor.IsRunning);
+            var strategy = (int)config.PriceStrategy;
+            ImGui.SetNextItemWidth(260);
+            if (ImGui.Combo("Pricing rule", ref strategy, "Match lowest listing\0Undercut by 1 gil\0Custom gil amount\0Percentage\0"))
+            {
+                config.PriceStrategy = (PriceStrategy)strategy;
+                save();
+            }
+            if (config.PriceStrategy is PriceStrategy.UndercutByAmount or PriceStrategy.UndercutByPercentage)
+            {
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(130);
+                if (config.PriceStrategy == PriceStrategy.UndercutByAmount)
+                {
+                    var amount = config.UndercutGilAmount;
+                    if (ImGui.InputInt("gil##undercutAmount", ref amount))
+                    { config.UndercutGilAmount = amount; config.Normalize(); save(); }
+                }
+                else
+                {
+                    var percentage = config.UndercutPercentage;
+                    if (ImGui.InputDouble("%##undercutAmount", ref percentage, 0.1, 1, "%.2f"))
+                    { config.UndercutPercentage = percentage; config.Normalize(); save(); }
+                }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Gil: 1–10,000. Percentage: 1–100%, up to two decimal places (for example 5.2%). Resulting prices round down to whole gil. Your minimum and price-drop review still apply.");
+            }
+            ImGui.TextDisabled($"Pricing rule: {PricingRuleName} · same-quality competing listings.");
+            var strifePricing = config.StrifeMatchPricing;
+            ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
+            if (ImGui.Checkbox("Strife: match lowest for listed retainers", ref strifePricing))
+            { config.StrifeMatchPricing = strifePricing; save(); }
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retainers on the Strife tab always match the lowest competing listing instead of undercutting, whatever the pricing rule above is. Turning this on shows the Strife tab.");
+            var minimum = config.MinimumPrice;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.InputInt("Minimum price per item (gil)", ref minimum))
+            { config.MinimumPrice = minimum; config.Normalize(); save(); }
+            var age = config.MaximumAgeMinutes;
+            var filterAge = config.UseMaximumPriceAge;
+            if (ImGui.Checkbox("Filter out prices older than", ref filterAge))
+            { config.UseMaximumPriceAge = filterAge; save(); }
+            if (config.UseMaximumPriceAge)
+            {
+                ImGui.SetNextItemWidth(160);
+                if (ImGui.InputInt("Maximum age (minutes)", ref age))
+                { config.MaximumAgeMinutes = age; config.Normalize(); save(); }
+            }
+            var cacheMinutes = config.UniversalisCacheMinutes;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.InputInt("Reuse Universalis cache (minutes; 0 = off)", ref cacheMinutes))
+            { config.UniversalisCacheMinutes = cacheMinutes; config.Normalize(); save(); }
+            ImGui.TextDisabled(config.UniversalisCacheMinutes == 0
+                ? "Always fetch fresh Universalis data."
+                : $"Reuse successful Universalis responses for up to {config.UniversalisCacheMinutes} minutes in this session, for the same item and market scope.");
+            ImGui.Separator();
+            var pricingScope = config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0;
+            if (ImGui.RadioButton("World", pricingScope == 0))
+            {
+                config.UseDataCenterPrices = false;
+                config.UseRegionPrices = false;
+                pricingScope = 0;
+                save();
+            }
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Data Center", pricingScope == 1))
+            {
+                config.UseDataCenterPrices = true;
+                config.UseRegionPrices = false;
+                pricingScope = 1;
+                save();
+            }
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Region", pricingScope == 2))
+            {
+                config.UseDataCenterPrices = false;
+                config.UseRegionPrices = true;
+                pricingScope = 2;
+                save();
+            }
+            ImGui.TextDisabled(pricingScope switch
+            {
+                0 => "Use listings on your home world for automatic pricing and manual lookups.",
+                1 => "Include all worlds on your home-world Data Center. Local marketboard checks stay on your home world.",
+                _ => "Include all Data Centers in your home-world region plus Materia (Oceania) for automatic pricing and manual lookups.",
+            });
+            if (ImGui.Button("Set the market per item or character")) { openPriceLookupTab = true; openPriceSearchTab = true; }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Opens Market > Price lookup. Search an item there and choose World, Data Center or Region for each character.");
+            ImGui.EndDisabled();
+            ImGui.Separator();
+            ImGui.TextWrapped("Prices are per item, before tax. If the selected pricing rule would go below your minimum, or no matching competitor is available, that item is left unchanged.");
+            ImGui.TextWrapped("Changing character, world, or active retainer stops a batch. Each price submission rechecks the exact item window first. Stop prevents further submissions; completed price changes stay applied.");
+        }
+        if (ImGui.CollapsingHeader("Listing items"))
+        {
+            ImGui.TextUnformatted("Existing listing increases: " + (config.AllowListingPriceIncreases is true ? "Always allow" : config.AllowListingPriceIncreases is false ? "Always skip" : "Ask each time"));
+            if (ImGui.Button("Ask before price increases again")) { config.AllowListingPriceIncreases = null; save(); }
+            Feature("Ask before splitting Auto list stacks over 50", config.AskBeforeSplittingLargeStacks, v => config.AskBeforeSplittingLargeStacks = v);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Restore the large-stack prompt after choosing Do not ask again. When disabled, Auto list keeps full carried stacks; Batch selling retains its own rules.");
+            DrawCrystalListingSettings();
+        }
+        if (ImGui.CollapsingHeader("Reminders and notifications"))
+        {
+            var staleAlerts = config.StaleListingAlerts;
+            if (ImGui.Checkbox("Remind me about listings that have not sold", ref staleAlerts)) { config.StaleListingAlerts = staleAlerts; save(); }
+            if (config.StaleListingAlerts)
+            {
+                ImGui.SetNextItemWidth(100);
+                var staleDays = config.StaleListingDays;
+                if (ImGui.InputInt("Days unsold before reminding", ref staleDays)) { config.StaleListingDays = Math.Clamp(staleDays, 1, 60); save(); }
+                if (config.StaleIgnoredItemIds.Count > 0)
+                {
+                    ImGui.TextDisabled($"{config.StaleIgnoredItemIds.Count} item(s) are skipped.");
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("Ask about all items again")) { config.StaleIgnoredItemIds.Clear(); save(); }
+                }
+            }
+            Feature("Notify when retainer ventures are ready outside duties", config.NotifyCompletedVentures, v => config.NotifyCompletedVentures = v);
+            Feature("Notify when submarines are back outside duties", config.NotifySubmarinesReady, v => config.NotifySubmarinesReady = v);
+        }
+        if (ImGui.CollapsingHeader("Item tooltips and markers"))
+        {
+            Feature("Show saved gearsets in item tooltips", config.ShowGearsetTooltip, v => config.ShowGearsetTooltip = v);
+            var tooltipPrices = config.ShowItemTooltipPrices;
+            if (ImGui.Checkbox("Show home prices in item tooltips", ref tooltipPrices)) { config.ShowItemTooltipPrices = tooltipPrices; save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Show home-world NQ/HQ listings, recent purchases and cached four-day sales velocity inside item tooltips. Marketable inventory items are prefetched in batches of up to 50; results are cached for 90 minutes.");
+            if (PriceInsightLoaded)
+                ImGui.TextWrapped("Price Insight is loaded. Both plugins can show item-tooltip prices; enabling this option may display duplicate price panels. Disable one plugin's tooltip prices if desired.");
+            var marketRoi = config.ShowMarketboardRoi;
+            if (ImGui.Checkbox("Show ROI beside marketboard search results", ref marketRoi)) { config.ShowMarketboardRoi = marketRoi; save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Show estimated per-offer ROI using matching home-world HQ/NQ listings minus 1 gil and your Sniper fee assumptions.");
+            var showInventoryMenu = config.ShowInventoryContextMenu;
+            if (ImGui.Checkbox("Show inventory right-click list options", ref showInventoryMenu))
+            {
+                config.ShowInventoryContextMenu = showInventoryMenu;
+                save();
+            }
+            Feature("Mark saved gearset items red in armoury chest", config.MarkArmouryGearsetItems, v => config.MarkArmouryGearsetItems = v);
+            Feature("Blue fill on items in the desynthesis list", config.MarkDesynthesisItems, v => config.MarkDesynthesisItems = v);
+            Feature("Mark marketable unbound items green in armoury chest", config.MarkMarketableArmouryItems, v => config.MarkMarketableArmouryItems = v);
+            ImGui.TextDisabled("Bound, untradeable and collectable items are excluded. Enabled red gearset markers take priority.");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("A translucent red fill identifies items referenced by saved gearsets, matching HQ quality too. Identical copies share the marker.");
+        }
+        if (ImGui.CollapsingHeader("Window and shortcut buttons"))
+        {
+            ImGui.BeginDisabled(UiBusy || ventures.IsRunning || sniper.IsRunning || vendor.IsRunning);
+            var open = config.OpenWithRetainer;
+            if (ImGui.Checkbox("Open this window with the retainer selling list", ref open)) { config.OpenWithRetainer = open; save(); }
+            var showServerInfoBarButton = config.ShowServerInfoBarButton;
+            if (ImGui.Checkbox("Show button in the server info bar", ref showServerInfoBarButton))
+            {
+                config.ShowServerInfoBarButton = showServerInfoBarButton;
+                setServerInfoBarShown(showServerInfoBarButton);
+                save();
+            }
+            ImGui.TextDisabled("Click the RP entry to open Retainer Pricer. You can also hide or reorder it in /xlsettings → Server Info Bar.");
+            ImGui.EndDisabled();
+            ImGui.Separator();
+            var showUpdate = config.ShowRetainerUpdateButton;
+            if (ImGui.Checkbox("Show Update existing listings on retainer and Markets menus", ref showUpdate)) { config.ShowRetainerUpdateButton = showUpdate; save(); }
+            var showVenture = config.ShowRetainerVentureButton;
+            if (ImGui.Checkbox("Show Start venture cycle on retainer menu", ref showVenture)) { config.ShowRetainerVentureButton = showVenture; save(); }
+            var showListing = config.ShowRetainerListingButton;
+            if (ImGui.Checkbox("Show Start listing items on Markets menu", ref showListing)) { config.ShowRetainerListingButton = showListing; save(); }
+            var showVendor = config.ShowRetainerVendorButton;
+            if (ImGui.Checkbox("Show Retainer vendor items on Markets menu", ref showVendor)) { config.ShowRetainerVendorButton = showVendor; save(); }
+        }
+        if (ImGui.CollapsingHeader("Visible tabs"))
         {
             Feature("Show Sales", config.ShowSales, v => config.ShowSales = v);
             Feature("Show undercuts", config.ShowUndercuts, v => config.ShowUndercuts = v);
@@ -1524,169 +1683,23 @@ internal sealed partial class MainWindow : Window
             });
             ImGui.TextWrapped("Show sniper controls Sniper, Sniper results and Buy list together. Hidden lists retain saved rules. Dashboard auto-refresh continues while hidden when enabled.");
         }
-        ImGui.Separator();
-        Feature("Show saved gearsets in item tooltips", config.ShowGearsetTooltip, v => config.ShowGearsetTooltip = v);
-        Feature("Mark saved gearset items red in armoury chest", config.MarkArmouryGearsetItems, v => config.MarkArmouryGearsetItems = v);
-        Feature("Blue fill on items in the desynthesis list", config.MarkDesynthesisItems, v => config.MarkDesynthesisItems = v);
-        Feature("Mark marketable unbound items green in armoury chest", config.MarkMarketableArmouryItems, v => config.MarkMarketableArmouryItems = v);
-        ImGui.TextDisabled("Bound, untradeable and collectable items are excluded. Enabled red gearset markers take priority.");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("A translucent red fill identifies items referenced by saved gearsets, matching HQ quality too. Identical copies share the marker.");
-
-        if (ImGui.CollapsingHeader("Retainer menu shortcut buttons"))
+        if (ImGui.CollapsingHeader("House links and cutscenes"))
         {
-            var showUpdate = config.ShowRetainerUpdateButton;
-            if (ImGui.Checkbox("Show Update existing listings on retainer and Markets menus", ref showUpdate)) { config.ShowRetainerUpdateButton = showUpdate; save(); }
-            var showVenture = config.ShowRetainerVentureButton;
-            if (ImGui.Checkbox("Show Start venture cycle on retainer menu", ref showVenture)) { config.ShowRetainerVentureButton = showVenture; save(); }
-            var showListing = config.ShowRetainerListingButton;
-            if (ImGui.Checkbox("Show Start listing items on Markets menu", ref showListing)) { config.ShowRetainerListingButton = showListing; save(); }
-            var showVendor = config.ShowRetainerVendorButton;
-            if (ImGui.Checkbox("Show Retainer vendor items on Markets menu", ref showVendor)) { config.ShowRetainerVendorButton = showVendor; save(); }
+            var linkAddresses = config.LinkHouseAddresses;
+            if (ImGui.Checkbox("Add travel links to house addresses in chat", ref linkAddresses)) { config.LinkHouseAddresses = linkAddresses; save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Adds a green [Go: Kraken Mist W10 P2] link behind chat messages with a housing area and ward. Click it to travel there with Lifestream. Nothing happens without a click.\nFor an address from somewhere else, type /echo and paste it. Without a world name, the world you are on is used.");
+            if (config.LinkHouseAddresses && LifestreamLoaded?.Invoke() == false) ImGui.TextDisabled("Install and enable Lifestream to use the links.");
+            var skipCutscenes = config.SkipMsqCutscenes;
+            if (ImGui.Checkbox("Skip Main Scenario roulette cutscenes", ref skipCutscenes)) { config.SkipMsqCutscenes = skipCutscenes; save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Skips the cutscenes you normally cannot skip in Duty Roulette: Main Scenario. This changes the game's code in memory while it is on, and puts it back when you turn it off or the plugin unloads. Use this or the SkipCutscene plugin, not both.");
+            if (config.SkipMsqCutscenes && CutsceneSkipStatus?.Invoke() is { Length: > 0 } cutsceneStatus) ImGui.TextDisabled(cutsceneStatus);
         }
-        var staleAlerts = config.StaleListingAlerts;
-        if (ImGui.Checkbox("Remind me about listings that have not sold", ref staleAlerts)) { config.StaleListingAlerts = staleAlerts; save(); }
-        if (config.StaleListingAlerts)
+        if (ImGui.CollapsingHeader("Troubleshooting"))
         {
-            ImGui.SetNextItemWidth(100);
-            var staleDays = config.StaleListingDays;
-            if (ImGui.InputInt("Days unsold before reminding", ref staleDays)) { config.StaleListingDays = Math.Clamp(staleDays, 1, 60); save(); }
-            if (config.StaleIgnoredItemIds.Count > 0)
-            {
-                ImGui.TextDisabled($"{config.StaleIgnoredItemIds.Count} item(s) are skipped.");
-                ImGui.SameLine();
-                if (ImGui.SmallButton("Ask about all items again")) { config.StaleIgnoredItemIds.Clear(); save(); }
-            }
+            Feature("Debug automatic listing selector", config.DebugListingSelector, v => config.DebugListingSelector = v);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Log each initial attempt, retry and opened selling form to the Dalamud log. No listing behavior changes. Disable after reproducing the issue.");
+            if (config.ShowMarketboardRoi && MarketboardRoiDiagnostics is not null) ImGui.TextWrapped(MarketboardRoiDiagnostics());
         }
-        var marketRoi = config.ShowMarketboardRoi;
-        if (ImGui.Checkbox("Show ROI beside marketboard search results", ref marketRoi)) { config.ShowMarketboardRoi = marketRoi; save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Show estimated per-offer ROI using matching home-world HQ/NQ listings minus 1 gil and your Sniper fee assumptions.");
-        if (PriceInsightLoaded)
-            ImGui.TextWrapped("Price Insight is loaded. Both plugins can show item-tooltip prices; enabling this option may display duplicate price panels. Disable one plugin's tooltip prices if desired.");
-        if (marketRoi && MarketboardRoiDiagnostics is not null) ImGui.TextWrapped(MarketboardRoiDiagnostics());
-        var tooltipPrices = config.ShowItemTooltipPrices;
-        if (ImGui.Checkbox("Show home prices in item tooltips", ref tooltipPrices)) { config.ShowItemTooltipPrices = tooltipPrices; save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Show home-world NQ/HQ listings, recent purchases and cached four-day sales velocity inside item tooltips. Marketable inventory items are prefetched in batches of up to 50; results are cached for 90 minutes.");
-        var showInventoryMenu = config.ShowInventoryContextMenu;
-        if (ImGui.Checkbox("Show inventory right-click list options", ref showInventoryMenu))
-        {
-            config.ShowInventoryContextMenu = showInventoryMenu;
-            save();
-        }
-        Feature("Notify when retainer ventures are ready outside duties", config.NotifyCompletedVentures, v => config.NotifyCompletedVentures = v);
-        Feature("Notify when submarines are back outside duties", config.NotifySubmarinesReady, v => config.NotifySubmarinesReady = v);
-        ImGui.BeginDisabled(UiBusy || ventures.IsRunning || sniper.IsRunning || vendor.IsRunning);
-        var strategy = (int)config.PriceStrategy;
-        ImGui.SetNextItemWidth(260);
-        if (ImGui.Combo("Pricing rule", ref strategy, "Match lowest listing\0Undercut by 1 gil\0Custom gil amount\0Percentage\0"))
-        {
-            config.PriceStrategy = (PriceStrategy)strategy;
-            save();
-        }
-        if (config.PriceStrategy is PriceStrategy.UndercutByAmount or PriceStrategy.UndercutByPercentage)
-        {
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(130);
-            if (config.PriceStrategy == PriceStrategy.UndercutByAmount)
-            {
-                var amount = config.UndercutGilAmount;
-                if (ImGui.InputInt("gil##undercutAmount", ref amount))
-                { config.UndercutGilAmount = amount; config.Normalize(); save(); }
-            }
-            else
-            {
-                var percentage = config.UndercutPercentage;
-                if (ImGui.InputDouble("%##undercutAmount", ref percentage, 0.1, 1, "%.2f"))
-                { config.UndercutPercentage = percentage; config.Normalize(); save(); }
-            }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Gil: 1–10,000. Percentage: 1–100%, up to two decimal places (for example 5.2%). Resulting prices round down to whole gil. Your minimum and price-drop review still apply.");
-        }
-        ImGui.TextDisabled($"Pricing rule: {PricingRuleName} · same-quality competing listings.");
-        var strifePricing = config.StrifeMatchPricing;
-        ImGui.PushStyleColor(ImGuiCol.Text, StrifeCyan);
-        if (ImGui.Checkbox("Strife: match lowest for listed retainers", ref strifePricing))
-        { config.StrifeMatchPricing = strifePricing; save(); }
-        ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retainers on the Strife tab always match the lowest competing listing instead of undercutting, whatever the pricing rule above is. Turning this on shows the Strife tab.");
-        ImGui.Separator();
-        var minimum = config.MinimumPrice;
-        ImGui.SetNextItemWidth(160);
-        if (ImGui.InputInt("Minimum price per item (gil)", ref minimum))
-        { config.MinimumPrice = minimum; config.Normalize(); save(); }
-        var age = config.MaximumAgeMinutes;
-        var filterAge = config.UseMaximumPriceAge;
-        if (ImGui.Checkbox("Filter out prices older than", ref filterAge))
-        { config.UseMaximumPriceAge = filterAge; save(); }
-        if (config.UseMaximumPriceAge)
-        {
-            ImGui.SetNextItemWidth(160);
-            if (ImGui.InputInt("Maximum age (minutes)", ref age))
-            { config.MaximumAgeMinutes = age; config.Normalize(); save(); }
-        }
-        var cacheMinutes = config.UniversalisCacheMinutes;
-        ImGui.SetNextItemWidth(160);
-        if (ImGui.InputInt("Reuse Universalis cache (minutes; 0 = off)", ref cacheMinutes))
-        { config.UniversalisCacheMinutes = cacheMinutes; config.Normalize(); save(); }
-        ImGui.TextDisabled(config.UniversalisCacheMinutes == 0
-            ? "Always fetch fresh Universalis data."
-            : $"Reuse successful Universalis responses for up to {config.UniversalisCacheMinutes} minutes in this session, for the same item and market scope.");
-        ImGui.Separator();
-        ImGui.TextDisabled("PRICING");
-        var pricingScope = config.UseRegionPrices ? 2 : config.UseDataCenterPrices ? 1 : 0;
-        if (ImGui.RadioButton("World", pricingScope == 0))
-        {
-            config.UseDataCenterPrices = false;
-            config.UseRegionPrices = false;
-            pricingScope = 0;
-            save();
-        }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Data Center", pricingScope == 1))
-        {
-            config.UseDataCenterPrices = true;
-            config.UseRegionPrices = false;
-            pricingScope = 1;
-            save();
-        }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Region", pricingScope == 2))
-        {
-            config.UseDataCenterPrices = false;
-            config.UseRegionPrices = true;
-            pricingScope = 2;
-            save();
-        }
-        ImGui.TextDisabled(pricingScope switch
-        {
-            0 => "Use listings on your home world for automatic pricing and manual lookups.",
-            1 => "Include all worlds on your home-world Data Center. Local marketboard checks stay on your home world.",
-            _ => "Include all Data Centers in your home-world region plus Materia (Oceania) for automatic pricing and manual lookups.",
-        });
-        if (ImGui.Button("Set the market per item or character")) { openPriceLookupTab = true; openPriceSearchTab = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Opens Market > Price lookup. Search an item there and choose World, Data Center or Region for each character.");
-        ImGui.Separator();
-        var open = config.OpenWithRetainer;
-        if (ImGui.Checkbox("Open this window with the retainer selling list", ref open)) { config.OpenWithRetainer = open; save(); }
-        var showServerInfoBarButton = config.ShowServerInfoBarButton;
-        if (ImGui.Checkbox("Show button in the server info bar", ref showServerInfoBarButton))
-        {
-            config.ShowServerInfoBarButton = showServerInfoBarButton;
-            setServerInfoBarShown(showServerInfoBarButton);
-            save();
-        }
-        ImGui.TextDisabled("Click the RP entry to open Retainer Pricer. You can also hide or reorder it in /xlsettings → Server Info Bar.");
-        ImGui.EndDisabled();
-        ImGui.Separator();
-        var linkAddresses = config.LinkHouseAddresses;
-        if (ImGui.Checkbox("Add travel links to house addresses in chat", ref linkAddresses)) { config.LinkHouseAddresses = linkAddresses; save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Adds a green [Go: Kraken Mist W10 P2] link behind chat messages with a housing area and ward. Click it to travel there with Lifestream. Nothing happens without a click.\nFor an address from somewhere else, type /echo and paste it. Without a world name, the world you are on is used.");
-        if (config.LinkHouseAddresses && LifestreamLoaded?.Invoke() == false) ImGui.TextDisabled("Install and enable Lifestream to use the links.");
-        var skipCutscenes = config.SkipMsqCutscenes;
-        if (ImGui.Checkbox("Skip Main Scenario roulette cutscenes", ref skipCutscenes)) { config.SkipMsqCutscenes = skipCutscenes; save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Skips the cutscenes you normally cannot skip in Duty Roulette: Main Scenario. This changes the game's code in memory while it is on, and puts it back when you turn it off or the plugin unloads. Use this or the SkipCutscene plugin, not both.");
-        if (config.SkipMsqCutscenes && CutsceneSkipStatus?.Invoke() is { Length: > 0 } cutsceneStatus) ImGui.TextDisabled(cutsceneStatus);
-        ImGui.Separator();
-        ImGui.TextWrapped("Prices are per item, before tax. If the selected pricing rule would go below your minimum, or no matching competitor is available, that item is left unchanged.");
-        ImGui.TextWrapped("Changing character, world, or active retainer stops a batch. Each price submission rechecks the exact item window first. Stop prevents further submissions; completed price changes stay applied.");
     }
 
     private static readonly string[] PartSlots = ["Hull", "Stern", "Bow", "Bridge"];
