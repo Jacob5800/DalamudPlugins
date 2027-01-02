@@ -68,7 +68,7 @@ internal sealed class HouseAddressLinks : IDisposable
             ImGui.SameLine();
             if (ImGui.Button("Cancel")) open = false;
             var ask = config.ConfirmHouseTravel;
-            if (ImGui.Checkbox("Ask every time", ref ask)) { config.ConfirmHouseTravel = ask; save(); }
+            if (ImGui.Checkbox("Ask every time (Kira protection)", ref ask)) { config.ConfirmHouseTravel = ask; save(); }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off: a click on a link travels right away. Change it later in Settings, under House links and cutscenes.");
         }
         ImGui.End();

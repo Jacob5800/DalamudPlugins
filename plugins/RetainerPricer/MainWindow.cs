@@ -1691,7 +1691,7 @@ internal sealed partial class MainWindow : Window
             if (config.LinkHouseAddresses)
             {
                 ImGui.Indent();
-                Feature("Ask before travelling", config.ConfirmHouseTravel, v => config.ConfirmHouseTravel = v);
+                Feature("Ask before travelling (Kira protection)", config.ConfirmHouseTravel, v => config.ConfirmHouseTravel = v);
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("A click on a link first asks whether to travel there. Off: it travels right away.");
                 ImGui.Unindent();
             }
