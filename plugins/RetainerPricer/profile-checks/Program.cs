@@ -7,7 +7,7 @@ Check(BitConverter.GetBytes(CutsceneSkipState.FirstOriginal).SequenceEqual(new b
 Check(CutsceneSkipState.From(0x3975, 0x1874) == CutsceneSkipState.Kind.Original && CutsceneSkipState.From(0x9090, 0x9090) == CutsceneSkipState.Kind.Skipping &&
     CutsceneSkipState.From(0x9090, 0x1874) == CutsceneSkipState.Kind.Unknown && CutsceneSkipState.From(0, 0) == CutsceneSkipState.Kind.Unknown, "cutscene skip only changes code it recognizes");
 {
-    var worlds = new[] { "Kraken", "Omega", "Raiden" }.ToDictionary(name => name, StringComparer.OrdinalIgnoreCase);
+    var worlds = new[] { "Kraken", "Omega", "Raiden", "Alpha" }.ToDictionary(name => name, StringComparer.OrdinalIgnoreCase);
     foreach (var (text, expected) in new (string, string?)[]
     {
         ("Dynamis, Kraken, Mist, Ward 10, Plot 2", "Kraken Mist W10 P2"),
@@ -20,6 +20,13 @@ Check(CutsceneSkipState.From(0x3975, 0x1874) == CutsceneSkipState.Kind.Original 
         ("Omega mist w4 apt 12", "Omega Mist W4 A12"),
         ("Omega Mist Ward 4", "Omega Mist W4"),
         ("\uFF2Fmega Mist \uFF37\uFF11\uFF10 P2", "Omega Mist W10 P2"),
+        ("Alpha - Lav'Beds - W7 - P33", "Alpha Lavender Beds W7 P33"),
+        ("Alpha - Lav\u2019Beds - W7 - P33", "Alpha Lavender Beds W7 P33"),
+        ("alpha lavbeds w7 p33", "Alpha Lavender Beds W7 P33"), ("Alpha Lav W7 P33", "Alpha Lavender Beds W7 P33"),
+        ("Alpha | Lavender Bed | Ward: 7 | Plot: 33", "Alpha Lavender Beds W7 P33"),
+        ("Omega gob w1 p1", "Omega Goblet W1 P1"), ("Omega Emp W2 P3", "Omega Empyreum W2 P3"),
+        ("Alpha W7 P33 The Lavender Beds", "Alpha Lavender Beds W7 P33"), ("Ward 4 Apartment 12 Mist (Omega)", "Omega Mist W4 A12"),
+        ("w7 p33 mister", null), ("lava w7 p33", null), ("goblin w7 p33", null), ("i was 7 emp", null), ("emp w7p333", null),
         ("Mist W31 P2", null), ("Mist W10 P61", null), ("Mist W0 P1", null), ("the mist was 10 yalms wide", null),
         ("lets go mist", null), ("Ward 10 Plot 2", null), ("optimist w10 p2", null), ("", null)
     })

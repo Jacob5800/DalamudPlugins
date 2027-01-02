@@ -1,3 +1,8 @@
+## 0.5.5.23
+
+- Fixed the chat travel links not appearing for addresses written like "Alpha - Lav'Beds - W7 - P33".
+- Travel links also understand more short names (Lav, LavBeds, Gob, Emp) and addresses with the housing area written last.
+
 ## 0.5.5.22
 
 - The Settings tab is tidier: all options now sit in sections you can open and close, and they start closed. The Pricing section shows your current rule and market in its title.

@@ -8,12 +8,19 @@ internal static partial class HouseAddress
 {
     private const string LinkStart = "[Go: ";
 
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?<area>mist|goblet|lavender\s*beds|lav\s*beds|lavender|lb|shirogane|shiro|empyreum|empy)[^\p{L}\p{N}]{1,10}" +
-        @"(?:ward|w)[^\p{L}\p{N}]{0,3}(?<ward>\d{1,2})(?!\d)" +
-        @"(?:[^\p{L}\p{N}]{0,10}(?:plot|p)[^\p{L}\p{N}]{0,3}(?<plot>\d{1,2})(?![\p{L}\p{N}])" +
-        @"|[^\p{L}\p{N}]{0,10}(?<sub>subdivision|sub|s)?[^\p{L}\p{N}]{0,10}(?:apartment|apt|a)[^\p{L}\p{N}]{0,3}(?<apartment>\d{1,2})(?![\p{L}\p{N}])(?:[^\p{L}\p{N}]{0,5}(?<sub>subdivision|sub)(?!\p{L}))?)?",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private const string Gap = @"[^\p{L}\p{N}]";
+    // Also "Lav'Beds", "LavBeds" and the usual short names.
+    private const string AreaName = @"(?<area>mist|goblet|gob|lav(?:ender)?" + Gap + @"{0,3}beds?|lavender|lav|lb|shirogane|shiro|empyreum|empy|emp)";
+    private const string WardNumber = @"(?:ward|w)" + Gap + @"{0,3}(?<ward>\d{1,2})(?!\d)";
+    private const string PlaceNumber = @"(?:" + Gap + @"{0,10}(?:plot|p)" + Gap + @"{0,3}(?<plot>\d{1,2})(?![\p{L}\p{N}])" +
+        @"|" + Gap + @"{0,10}(?<sub>subdivision|sub|s)?" + Gap + @"{0,10}(?:apartment|apt|a)" + Gap + @"{0,3}(?<apartment>\d{1,2})(?![\p{L}\p{N}])(?:" + Gap + @"{0,5}(?<sub>subdivision|sub)(?!\p{L}))?)";
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])" + AreaName + Gap + @"{1,10}" + WardNumber + PlaceNumber + "?(?!" + Gap + @"{0,10}(?:plot|p)" + Gap + @"{0,3}\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Address();
+
+    // The area written last: "W7 P33 Lavender Beds". Needs the plot or apartment as well.
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])" + WardNumber + PlaceNumber + Gap + @"{1,10}(?:the" + Gap + @"{1,3})?" + AreaName + @"(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AreaLast();
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();
@@ -24,7 +31,9 @@ internal static partial class HouseAddress
     internal static string? Find(string text, IReadOnlyDictionary<string, string> worlds, string currentWorld)
     {
         text = text.Normalize(NormalizationForm.FormKC);
-        if (Address().Match(text) is not { Success: true } match) return null;
+        var match = Address().Match(text);
+        if (!match.Success) match = AreaLast().Match(text);
+        if (!match.Success) return null;
         if (!InRange(match.Groups["ward"], 30, out var ward)) return null;
         var place = "";
         if (match.Groups["plot"].Success)
