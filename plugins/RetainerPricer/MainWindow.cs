@@ -35,8 +35,10 @@ internal sealed partial class MainWindow : Window
     private IReadOnlyList<GearSet> gearSetResults = [];
     // Built on first use: it reads every piece of gear in the game.
     internal Lazy<IReadOnlyList<GearSet>>? GearSets { get; set; }
-    internal Func<uint, string> DutyName { get; set; } = _ => "";
-    private int gearSetSeen;
+    /// <summary>The dungeons with their gear, including what the player got there.</summary>
+    internal Func<IReadOnlyList<GearSet>, IReadOnlyList<Dungeon>> Dungeons { get; set; } = _ => [];
+    private IReadOnlyList<Dungeon> dungeons = [], dungeonResults = [];
+    private int gearSetSeen = -1;
     private string strifeNewName = "";
     private static readonly System.Numerics.Vector4 StrifeCyan = new(0.25f, 0.9f, 1f, 1f);
     private IReadOnlyList<uint> desynthesisSnapshot = [];
@@ -2994,7 +2996,7 @@ internal sealed partial class MainWindow : Window
         ImGui.TextWrapped("Optional blue desynthesis-list fill is available in Settings and Desynthesis. It marks list membership in bags, saddlebags and armoury chest; item protections still apply.");
         ImGui.TextWrapped("Desynthesis: add items through the inventory right-click menu or Desynthesis tab, then use the blue Run Desynthesis button or Desynth now on the game's Inventory window (hide it in the Desynthesis tab). Matching copies in carried bags and armoury chest are processed. Eligible armoury items move into a free carried slot first; Exceptions, saved gear sets and collectables stay protected. Melded items ask before automatically retrieving materia; choose Yes, Skip or Stop. Stop Desynthesis cancels further requests.");
         ImGui.TextWrapped("Skip Main Scenario roulette cutscenes (Settings, off by default) skips the cutscenes you normally cannot skip there. Use it or the SkipCutscene plugin, not both.");
-        ImGui.TextWrapped("Ask after a duty (Desynthesis tab, off by default) shows the gear you just got and asks which pieces to desynthesize. Only ticked pieces are used and your list does not change. Add a dungeon or gear set puts a whole set on your list at once.");
+        ImGui.TextWrapped("Ask after a duty (Desynthesis tab, off by default) shows the gear you just got and asks which pieces to desynthesize. Only ticked pieces are used and your list does not change. Dungeons and gear sets puts all gear of a dungeon on your list with one tick.");
         ImGui.TextWrapped("Optional Use Bacon Broth and Use Tinker's Calm in Desynthesis apply each buff once per run, HQ before NQ, and reuse an active one. Tinker's Calm lasts 10 minutes; enable Renew Tinker's Calm when it runs out to use another during long runs. If a buff is unavailable, choose Continue without it or Stop. With another food active, Replace food eats Bacon Broth over it. Stand still while buffs are used: the plugin waits for you to stop, tries up to three times, and does not use them while mounted.");
         ImGui.TextWrapped("Quick guide: choose a pricing rule in Settings (match lowest, 1 gil, custom gil, or percentage with up to two decimal places), set your exclusions and optional batch sizes once, open a retainer's selling list, then choose the action you need.");
         ImGui.TextDisabled("Open this window with /retainerpricer, /retainer, or /rp.");
@@ -3740,51 +3742,74 @@ internal sealed partial class MainWindow : Window
     private void DrawGearSets()
     {
         if (openGearSets) { openGearSets = false; ImGui.SetNextItemOpen(true); }
-        if (GearSets is null || !ImGui.CollapsingHeader("Add a dungeon or gear set")) return;
-        ImGui.TextWrapped("Type a dungeon, gear set or item name. Dungeons you got gear from are found by name; the plugin remembers what dropped. Otherwise search the name of any piece that drops there.");
-        ImGui.InputText("Search gear sets", ref gearSetSearch, 128);
+        if (GearSets is null || !ImGui.CollapsingHeader("Dungeons and gear sets")) return;
+        ImGui.TextWrapped("Tick a dungeon to put all its gear on the list. Every run then desynthesizes all copies you carry, now and later. Saved gear sets and Exceptions stay protected, and gear you can sell is not added by a tick.");
+        ImGui.InputText("Search dungeons and gear", ref gearSetSearch, 128);
         var seenCount = config.DutyGearSeen.Sum(duty => duty.Value.Count);
         if (gearSetSearch != gearSetSearched || seenCount != gearSetSeen)
         {
+            if (seenCount != gearSetSeen) dungeons = Dungeons(GearSets.Value);
             gearSetSearched = gearSetSearch;
             gearSetSeen = seenCount;
             var search = gearSetSearch.Trim();
-            var dropped = search.Length < 3 ? [] : config.DutyGearSeen
-                .Where(duty => DutyName(duty.Key).Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .SelectMany(duty => duty.Value).ToHashSet();
-            // Sets with a piece that really dropped there come first; the rest only match by name.
-            bool Dropped(GearSet set) => set.Pieces.Any(piece => dropped.Contains(piece.ItemId));
-            gearSetResults = GearSets.Value.Where(set => Dropped(set) || set.Matches(search))
-                .OrderByDescending(Dropped).Take(20).ToList();
+            dungeonResults = search.Length < 3 ? [] : dungeons.Where(dungeon => dungeon.Matches(search)).Take(20).ToList();
+            var dropped = dungeonResults.SelectMany(dungeon => dungeon.Pieces).Select(piece => piece.ItemId).ToHashSet();
+            // Sets that only come from the dungeons above would be listed twice.
+            gearSetResults = search.Length < 3 ? [] : GearSets.Value.Where(set => set.Matches(search) && !set.Pieces.All(piece => dropped.Contains(piece.ItemId))).Take(20).ToList();
         }
-        if (gearSetResults.Count == 0) { if (gearSetSearch.Trim().Length >= 3) ImGui.TextDisabled("No gear set found."); return; }
-        if (gearSetResults.Count == 20) ImGui.TextDisabled("Showing the first 20 sets. Type more of the name to narrow it down.");
         var list = config.Edit(RuleList.Desynthesis).Items;
-        foreach (var set in gearSetResults)
+        var listed = list.ToHashSet();
+        if (gearSetSearch.Trim().Length < 3)
         {
-            var listed = set.Pieces.Count(piece => list.Contains(piece.ItemId));
-            ImGui.PushID("gearSet" + set.Pieces[0].ItemId);
-            if (ImGui.TreeNode($"{set.Name} - item level {set.ItemLevel} - {listed}/{set.Pieces.Count} on the list{(set.Sellable ? " - can be sold" : "")}###set"))
+            foreach (var group in dungeons.GroupBy(dungeon => dungeon.Group))
             {
-                ImGui.TextWrapped("Every run desynthesizes all copies you carry of what is on the list, now and later. Saved gear sets and Exceptions stay protected.");
-                ImGui.BeginDisabled(listed == set.Pieces.Count);
-                if (ImGui.Button($"Add all {set.Pieces.Count}")) { list.AddRange(set.Pieces.Select(piece => piece.ItemId).Where(id => !list.Contains(id)).ToArray()); save(); }
-                ImGui.EndDisabled();
-                ImGui.SameLine();
-                ImGui.BeginDisabled(listed == 0);
-                if (ImGui.Button("Remove all")) { var ids = set.Pieces.Select(piece => piece.ItemId).ToHashSet(); list.RemoveAll(ids.Contains); save(); }
-                ImGui.EndDisabled();
-                foreach (var piece in set.Pieces)
-                {
-                    ImGui.PushID((int)piece.ItemId);
-                    var on = list.Contains(piece.ItemId);
-                    if (ImGui.SmallButton(on ? "Remove" : "Add")) { if (on) list.Remove(piece.ItemId); else list.Add(piece.ItemId); save(); }
-                    ImGui.SameLine(); ImGui.TextUnformatted(piece.Name); ImGui.PopID();
-                }
+                var all = group.Count(dungeon => dungeon.Ticked.Count > 0 && dungeon.Ticked.All(piece => listed.Contains(piece.ItemId)));
+                if (!ImGui.TreeNode($"{group.Key} - {all}/{group.Count()} ticked###dungeons{group.Key}")) continue;
+                foreach (var dungeon in group) DrawDungeon(dungeon, list, listed);
                 ImGui.TreePop();
             }
-            ImGui.PopID();
+            return;
         }
+        if (dungeonResults.Count + gearSetResults.Count == 0) { ImGui.TextDisabled("Nothing found."); return; }
+        foreach (var dungeon in dungeonResults) DrawDungeon(dungeon, list, listed);
+        if (gearSetResults.Count > 0) ImGui.TextDisabled("Other gear sets");
+        foreach (var set in gearSetResults)
+            DrawGearGroup("gearSet" + set.Pieces[0].ItemId, $"{set.Name} - item level {set.ItemLevel}{(set.Sellable ? " - can be sold" : "")}", set.Pieces, set.Pieces, list, listed);
+        if (dungeonResults.Count == 20 || gearSetResults.Count == 20) ImGui.TextDisabled("Only the first 20 are shown. Type more of the name to narrow it down.");
+    }
+
+    private void DrawDungeon(Dungeon dungeon, List<uint> list, HashSet<uint> listed) =>
+        DrawGearGroup("dungeon" + dungeon.Id, $"{dungeon.Name} ({dungeon.Level})", dungeon.Pieces, dungeon.Ticked, list, listed);
+
+    /// <param name="ticked">The pieces the checkbox adds or removes.</param>
+    private void DrawGearGroup(string id, string label, IReadOnlyList<GearPiece> pieces, IReadOnlyList<GearPiece> ticked, List<uint> list, HashSet<uint> listed)
+    {
+        ImGui.PushID(id);
+        var on = ticked.Count > 0 && ticked.All(piece => listed.Contains(piece.ItemId));
+        ImGui.BeginDisabled(ticked.Count == 0);
+        if (ImGui.Checkbox("##all", ref on))
+        {
+            var ids = ticked.Select(piece => piece.ItemId).ToHashSet();
+            if (on) list.AddRange(ids.Where(item => !listed.Contains(item))); else list.RemoveAll(ids.Contains);
+            save();
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(ticked.Count == 0 ? "All of this gear can be sold. Open it to add single pieces."
+            : on ? $"Takes these {ticked.Count} pieces off the list. Dungeons that share this gear change too." : $"Adds {ticked.Count} pieces to the list.");
+        ImGui.SameLine();
+        if (ImGui.TreeNode($"{label} - {pieces.Count(piece => listed.Contains(piece.ItemId))}/{pieces.Count} on the list###pieces"))
+        {
+            foreach (var piece in pieces)
+            {
+                ImGui.PushID((int)piece.ItemId);
+                var has = listed.Contains(piece.ItemId);
+                if (ImGui.Checkbox(piece.Name, ref has)) { if (has) list.Add(piece.ItemId); else list.Remove(piece.ItemId); save(); }
+                if (piece.Sellable) { ImGui.SameLine(); ImGui.TextDisabled("can be sold"); }
+                ImGui.PopID();
+            }
+            ImGui.TreePop();
+        }
+        ImGui.PopID();
     }
 
     private void DrawAutoVendor()

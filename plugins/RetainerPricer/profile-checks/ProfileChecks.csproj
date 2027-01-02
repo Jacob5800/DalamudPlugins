@@ -4,6 +4,8 @@
     <Compile Include="../PurchaseTrace.cs" />
     <Compile Include="../BoardInputGate.cs" />
     <Compile Include="../DutyGear.cs" />
+    <Compile Include="../DungeonGear.cs" />
+    <Compile Include="../DungeonGearData.cs" />
     <Compile Include="../CutsceneSkipState.cs" />
     <Compile Include="../BoardRefresh.cs" />
     <Compile Include="../PluginConfig.cs" Link="PluginConfig.cs" />

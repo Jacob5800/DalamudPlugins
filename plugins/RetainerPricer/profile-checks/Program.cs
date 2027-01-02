@@ -40,6 +40,18 @@ Check(!new PluginConfig().SkipMsqCutscenes, "cutscene skip is off by default");
         sets.Any(set => set.Name == "Augmented Neo Kingdom" && set.Pieces.Count == 3), "sets need the same name, item level and sellability");
     var skydeep = sets.Single(set => set.Name == "Skydeep");
     Check(skydeep.Matches("The Skydeep Cenote") && skydeep.Matches("skyd") && skydeep.Matches("ring of aiming") && !skydeep.Matches("sk") && !skydeep.Matches("Origenics"), "sets match dungeon, set and item names");
+    var parsed = DungeonGear.Parse("7,8:1-3,9\r\n9:5\n");
+    Check(parsed.Count == 3 && parsed[8].SequenceEqual(new uint[] { 1, 2, 3, 9 }) && parsed[9].SequenceEqual(new uint[] { 5 }), "dungeon gear ranges");
+    Check(DungeonGear.BuiltIn.Count == 100 && DungeonGear.BuiltIn.Values.All(items => items.Length >= 20 && items.Distinct().Count() == items.Length), "built-in dungeon gear is complete");
+    var pieces = new[] { Piece(1, "Skydeep Sword", 666), Piece(2, "Skydeep Axe", 666), Piece(3, "Skydeep Bow", 666), Piece(4, "Skydeep Bow", 666, true), Piece(5, "Odd Ring", 1) };
+    var built = DungeonGear.BuiltIn.First();
+    var found = DungeonGear.Build([(9000, "the New Place", 100), (9001, "Nothing Known", 95), (built.Key, "Old Place", 20)], GearSet.Build(pieces),
+        pieces.Append(Piece(built.Value[0], "Built Sword", 15)).ToDictionary(piece => piece.ItemId), new Dictionary<uint, List<uint>> { [9000] = [2, 4], [built.Key] = [1] });
+    Check(found.Count == 2 && found[0].Name == "The New Place" && found[0].Pieces.Select(piece => piece.ItemId).SequenceEqual(new uint[] { 1, 2, 3, 4 }) &&
+        found[0].Ticked.Count == 3, "one drop completes a new dungeon, and a tick never adds gear that can be sold");
+    Check(found[1].Pieces.Select(piece => piece.ItemId).Order().SequenceEqual(new[] { 1u, built.Value[0] }.Order()), "own drops only add to a built-in dungeon");
+    Check(found[0].Matches("new pl") && found[0].Matches("skydeep axe") && !found[0].Matches("odd") && found[0].Group == "Level 100" &&
+        found[1].Group == "Level 15-49" && new Dungeon(1, "x", 97, []).Group == "Level 91-99", "dungeon search and groups");
     owned = []; duty = new(); Step(0, DutyGear.Place.InDuty); Step(1, DutyGear.Place.InDuty, id: 8); owned = [new(60, true, false)];
     Step(2, DutyGear.Place.Outside);
     Check(Step(6, DutyGear.Place.Outside)?.Count == 1 && duty.LastDuty == 0, "drops from two duties in a row are not tied to one of them");

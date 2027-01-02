@@ -235,10 +235,11 @@ public sealed class Plugin : IDalamudPlugin
                 string.Equals(plugin.InternalName, name, StringComparison.OrdinalIgnoreCase)),
         };
         var english = data.GetExcelSheet<Item>(Dalamud.Game.ClientLanguage.English);
-        window.GearSets = new(() => GearSet.Build(itemSheet.Where(item => item.Desynth > 0 && item.EquipSlotCategory.RowId != 0)
+        var gearPieces = new Lazy<Dictionary<uint, GearPiece>>(() => itemSheet.Where(item => item.Desynth > 0 && item.EquipSlotCategory.RowId != 0)
             .Select(item => new GearPiece(item.RowId, item.Name.ExtractText(), english.GetRow(item.RowId).Name.ExtractText(),
                 item.LevelItem.RowId, item.LevelEquip, !item.IsUntradable))
-            .Where(piece => piece.Name.Length > 0 && piece.EnglishName.Length > 0)));
+            .Where(piece => piece.Name.Length > 0 && piece.EnglishName.Length > 0).ToDictionary(piece => piece.ItemId));
+        window.GearSets = new(() => GearSet.Build(gearPieces.Value.Values));
         dutyGear = new DutyGearPopup(config, desynthesis, Save, Dispatch, DutyDesynthesisBlock, window.ShowGearSet)
         {
             CurrentDuty = () => { unsafe { var main = FFXIVClientStructs.FFXIV.Client.Game.GameMain.Instance(); return main == null ? 0u : main->CurrentContentFinderConditionId; } }
@@ -246,8 +247,11 @@ public sealed class Plugin : IDalamudPlugin
         cutsceneSkip = new CutsceneSkip(sigScanner, log, () => config.SkipMsqCutscenes,
             () => pluginInterface.InstalledPlugins.Any(plugin => plugin.IsLoaded && plugin.InternalName == "SkipCutscene"));
         window.CutsceneSkipStatus = () => cutsceneSkip.Status;
-        var dutyNames = data.GetExcelSheet<Lumina.Excel.Sheets.ContentFinderCondition>();
-        window.DutyName = id => dutyNames.GetRowOrDefault(id)?.Name.ExtractText() ?? "";
+        var duties = data.GetExcelSheet<Lumina.Excel.Sheets.ContentFinderCondition>();
+        window.Dungeons = sets => DungeonGear.Build(
+            duties.Where(duty => (duty.ContentType.RowId == 2 || config.DutyGearSeen.ContainsKey(duty.RowId)) && !duty.Name.IsEmpty)
+                .Select(duty => (duty.RowId, duty.Name.ExtractText(), (uint)duty.ClassJobLevelRequired)),
+            sets, gearPieces.Value, config.DutyGearSeen);
         inventoryMenus.SearchUniversalis = window.SearchMarketboardItem;
         windows.AddWindow(window);
         if (offerSetup) window.IsOpen = true;
