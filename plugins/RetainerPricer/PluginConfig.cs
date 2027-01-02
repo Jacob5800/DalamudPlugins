@@ -87,6 +87,7 @@ public sealed partial class PluginConfig : IPluginConfiguration
     // Changes game code while on, so it is off unless chosen.
     public bool SkipMsqCutscenes { get; set; }
     public bool LinkHouseAddresses { get; set; }
+    public bool ConfirmHouseTravel { get; set; } = true;
     public bool ShowMarketboardRoi { get; set; } = false;
     public bool ShowItemTooltipPrices { get; set; } = false;
     public bool ShowInventoryContextMenu { get; set; } = true;

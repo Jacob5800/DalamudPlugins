@@ -2,7 +2,7 @@
   "Author": "Jacob5800",
   "Name": "Retainer Pricer",
   "InternalName": "RetainerPricer",
-  "AssemblyVersion": "0.5.5.23",
+  "AssemblyVersion": "0.5.5.24",
   "Description": "Price eligible retainer listings with live marketboard or Universalis data and a configurable match or one-gil-undercut rule. Manage retainer ventures using the game's own retainer UI.",
   "RepoUrl": "https://github.com/Jacob5800/DalamudPlugins",
   "ApplicableVersion": "any",
@@ -17,6 +17,6 @@
   "LoadSync": false,
   "CanUnloadAsync": true,
   "Punchline": "Price listings and manage retainer ventures.",
-  "Changelog": "## 0.5.5.23\n\n- Fixed the chat travel links not appearing for addresses written like \"Alpha - Lav'Beds - W7 - P33\".\n- Travel links also understand more short names (Lav, LavBeds, Gob, Emp) and addresses with the housing area written last.\n",
+  "Changelog": "## 0.5.5.24\n\n- Clicking a house travel link in chat now asks whether you want to travel there first. Turn off **Ask every time** in that window, or **Ask before travelling** in Settings under House links and cutscenes, to travel right away.\n",
   "IconUrl": "https://raw.githubusercontent.com/Jacob5800/DalamudPlugins/main/plugins/RetainerPricer/images/icon.png"
 }

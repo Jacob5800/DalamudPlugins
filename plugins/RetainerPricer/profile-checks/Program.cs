@@ -37,7 +37,7 @@ Check(CutsceneSkipState.From(0x3975, 0x1874) == CutsceneSkipState.Kind.Original 
             HouseAddress.FromLink(HouseAddress.Link(found), worlds) == found, $"link for {found} reads back the same");
     }
     Check(HouseAddress.Find("Mist W10 P2", worlds, "") is null && HouseAddress.FromLink("Omega Mist W1 P1", worlds) is null &&
-        !new PluginConfig().LinkHouseAddresses, "no guess without a world, no travel without a link, off by default");
+        !new PluginConfig().LinkHouseAddresses && new PluginConfig().ConfirmHouseTravel, "no guess without a world, no travel without a link, off by default, asks by default");
 }
 Check(!new PluginConfig().SkipMsqCutscenes, "cutscene skip is off by default");
 {

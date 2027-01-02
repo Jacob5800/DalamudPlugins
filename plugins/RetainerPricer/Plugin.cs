@@ -304,7 +304,8 @@ public sealed class Plugin : IDalamudPlugin
             data.GetExcelSheet<World>().Where(world => world.IsPublic && !world.Name.IsEmpty).Select(world => world.Name.ExtractText())
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(name => name, StringComparer.OrdinalIgnoreCase),
             () => playerState.IsLoaded ? playerState.CurrentWorld.ValueNullable?.Name.ExtractText() ?? "" : "",
-            () => config.LinkHouseAddresses, AutomationBusy);
+            config, Save, Dispatch, AutomationBusy);
+        pluginInterface.UiBuilder.Draw += houseLinks.Draw;
         chat.ChatMessage += OnChatMessage;
         this.clientState = clientState;
         clientState.Login += OnLogin;
@@ -975,6 +976,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Cutscene skip", cutsceneSkip.Restore),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
             ("House address links", houseLinks.Dispose),
+            ("House travel question", () => pluginInterface.UiBuilder.Draw -= houseLinks.Draw),
             ("Login listener", () => clientState.Login -= OnLogin),
             ("Board input diagnostics", () => pluginInterface.UiBuilder.Draw -= boardProbe.ObserveMouse),
             ("Board header", () => bridge.ListingHeader -= boardProbe.OnListingHeader),

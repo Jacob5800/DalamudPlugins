@@ -309,7 +309,7 @@ The Desynthesis tab also offers **Grab carried inventory** and **Grab chocobo sa
 
 ### House addresses in chat
 
-**Add travel links to house addresses in chat** in Settings is off by default and needs Lifestream. A message such as `Dynamis, Kraken, Mist, Ward 10, Plot 2` gets a `[Go: Kraken Mist W10 P2]` link behind it; clicking it sends that address to Lifestream. Nothing travels without a click. A housing area and ward are required; a plot or apartment is optional. Without a world name, the world you are on is used. For an address from outside the game, type `/echo` and paste it.
+**Add travel links to house addresses in chat** in Settings is off by default and needs Lifestream. A message such as `Dynamis, Kraken, Mist, Ward 10, Plot 2` gets a `[Go: Kraken Mist W10 P2]` link behind it; clicking it asks whether to travel there with Lifestream. Turn off **Ask before travelling** to go right away on a click. Nothing travels without a click. A housing area and ward are required; a plot or apartment is optional. Without a world name, the world you are on is used. For an address from outside the game, type `/echo` and paste it.
 
 ### Main Scenario roulette cutscenes
 

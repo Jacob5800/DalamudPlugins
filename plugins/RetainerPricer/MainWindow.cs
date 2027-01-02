@@ -1687,7 +1687,14 @@ internal sealed partial class MainWindow : Window
         {
             var linkAddresses = config.LinkHouseAddresses;
             if (ImGui.Checkbox("Add travel links to house addresses in chat", ref linkAddresses)) { config.LinkHouseAddresses = linkAddresses; save(); }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Adds a green [Go: Kraken Mist W10 P2] link behind chat messages with a housing area and ward. Click it to travel there with Lifestream. Nothing happens without a click.\nFor an address from somewhere else, type /echo and paste it. Without a world name, the world you are on is used.");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Adds a green [Go: Kraken Mist W10 P2] link behind chat messages with a housing area and ward. Click it to travel there with Lifestream.\nFor an address from somewhere else, type /echo and paste it. Without a world name, the world you are on is used.");
+            if (config.LinkHouseAddresses)
+            {
+                ImGui.Indent();
+                Feature("Ask before travelling", config.ConfirmHouseTravel, v => config.ConfirmHouseTravel = v);
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("A click on a link first asks whether to travel there. Off: it travels right away.");
+                ImGui.Unindent();
+            }
             if (config.LinkHouseAddresses && LifestreamLoaded?.Invoke() == false) ImGui.TextDisabled("Install and enable Lifestream to use the links.");
             var skipCutscenes = config.SkipMsqCutscenes;
             if (ImGui.Checkbox("Skip Main Scenario roulette cutscenes", ref skipCutscenes)) { config.SkipMsqCutscenes = skipCutscenes; save(); }

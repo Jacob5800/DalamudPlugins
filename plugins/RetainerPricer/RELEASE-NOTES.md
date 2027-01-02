@@ -1,4 +1,3 @@
-## 0.5.5.23
+## 0.5.5.24
 
-- Fixed the chat travel links not appearing for addresses written like "Alpha - Lav'Beds - W7 - P33".
-- Travel links also understand more short names (Lav, LavBeds, Gob, Emp) and addresses with the housing area written last.
+- Clicking a house travel link in chat now asks whether you want to travel there first. Turn off **Ask every time** in that window, or **Ask before travelling** in Settings under House links and cutscenes, to travel right away.
