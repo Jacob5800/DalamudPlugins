@@ -6,6 +6,32 @@ Check(BitConverter.GetBytes(CutsceneSkipState.FirstOriginal).SequenceEqual(new b
     BitConverter.GetBytes(CutsceneSkipState.SecondOriginal).SequenceEqual(new byte[] { 0x74, 0x18 }), "cutscene skip restores the game's own bytes");
 Check(CutsceneSkipState.From(0x3975, 0x1874) == CutsceneSkipState.Kind.Original && CutsceneSkipState.From(0x9090, 0x9090) == CutsceneSkipState.Kind.Skipping &&
     CutsceneSkipState.From(0x9090, 0x1874) == CutsceneSkipState.Kind.Unknown && CutsceneSkipState.From(0, 0) == CutsceneSkipState.Kind.Unknown, "cutscene skip only changes code it recognizes");
+{
+    var worlds = new[] { "Kraken", "Omega", "Raiden" }.ToDictionary(name => name, StringComparer.OrdinalIgnoreCase);
+    foreach (var (text, expected) in new (string, string?)[]
+    {
+        ("Dynamis, Kraken, Mist, Ward 10, Plot 2", "Kraken Mist W10 P2"),
+        ("Come party! Light | Raiden | The Goblet | W3 P45 open now", "Raiden Goblet W3 P45"),
+        ("kraken lb w10p2", "Kraken Lavender Beds W10 P2"),
+        ("Lavender Beds ward 5 plot 60, Omega", "Omega Lavender Beds W5 P60"),
+        ("Shirogane W12 P7", "Raiden Shirogane W12 P7"),
+        ("Omega Empyreum Ward 4 Subdivision Apartment 12", "Omega Empyreum W4 Sub A12"),
+        ("Omega Empyreum Ward 4 Apartment 12 sub", "Omega Empyreum W4 Sub A12"),
+        ("Omega mist w4 apt 12", "Omega Mist W4 A12"),
+        ("Omega Mist Ward 4", "Omega Mist W4"),
+        ("\uFF2Fmega Mist \uFF37\uFF11\uFF10 P2", "Omega Mist W10 P2"),
+        ("Mist W31 P2", null), ("Mist W10 P61", null), ("Mist W0 P1", null), ("the mist was 10 yalms wide", null),
+        ("lets go mist", null), ("Ward 10 Plot 2", null), ("optimist w10 p2", null), ("", null)
+    })
+    {
+        var found = HouseAddress.Find(text, worlds, "Raiden");
+        Check(found == expected, $"house address in \"{text}\": {found}");
+        if (found is not null) Check(HouseAddress.FromLink($"{text} {HouseAddress.Link(found)}", worlds) == found &&
+            HouseAddress.FromLink(HouseAddress.Link(found), worlds) == found, $"link for {found} reads back the same");
+    }
+    Check(HouseAddress.Find("Mist W10 P2", worlds, "") is null && HouseAddress.FromLink("Omega Mist W1 P1", worlds) is null &&
+        !new PluginConfig().LinkHouseAddresses, "no guess without a world, no travel without a link, off by default");
+}
 Check(!new PluginConfig().SkipMsqCutscenes, "cutscene skip is off by default");
 {
     var t = DateTimeOffset.UnixEpoch;

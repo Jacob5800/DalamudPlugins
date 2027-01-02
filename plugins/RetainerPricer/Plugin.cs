@@ -36,6 +36,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly DesynthesisController desynthesis;
     private readonly DutyGearPopup dutyGear;
     private readonly CutsceneSkip cutsceneSkip;
+    private readonly HouseAddressLinks houseLinks;
     private readonly TtCardSaleController ttCards;
     private readonly GrandCompanyTravel companyTravel;
     private readonly RetainerJobPurchaseController jobPurchase;
@@ -299,6 +300,11 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.OpenMainUi += Toggle;
         pluginInterface.UiBuilder.OpenConfigUi += Toggle;
         framework.Update += Update;
+        houseLinks = new HouseAddressLinks(pluginInterface, chat, condition,
+            data.GetExcelSheet<World>().Where(world => world.IsPublic && !world.Name.IsEmpty).Select(world => world.Name.ExtractText())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(name => name, StringComparer.OrdinalIgnoreCase),
+            () => playerState.IsLoaded ? playerState.CurrentWorld.ValueNullable?.Name.ExtractText() ?? "" : "",
+            () => config.LinkHouseAddresses, AutomationBusy);
         chat.ChatMessage += OnChatMessage;
         this.clientState = clientState;
         clientState.Login += OnLogin;
@@ -931,6 +937,8 @@ public sealed class Plugin : IDalamudPlugin
         submarines.NoteChat(message.Message.TextValue);
         try { controller.NoteSaleMessage(message.Message); }
         catch (Exception ex) { log.Warning(ex, "Could not record a retainer sale from chat."); }
+        try { houseLinks.Add(message); }
+        catch (Exception ex) { log.Warning(ex, "Could not add a house address link."); }
     }
     // Background undercut checks wait while any automation or pricing run is active, so they never compete with it for Universalis requests.
     private bool AutomationBusy() => controller.Busy || automation.IsRunning || vendor.IsRunning || ventures.IsRunning ||
@@ -966,6 +974,7 @@ public sealed class Plugin : IDalamudPlugin
             ("Board test", () => boardProbe.Stop()), ("Framework update", () => framework.Update -= Update),
             ("Cutscene skip", cutsceneSkip.Restore),
             ("Chat listener", () => chat.ChatMessage -= OnChatMessage),
+            ("House address links", houseLinks.Dispose),
             ("Login listener", () => clientState.Login -= OnLogin),
             ("Board input diagnostics", () => pluginInterface.UiBuilder.Draw -= boardProbe.ObserveMouse),
             ("Board header", () => bridge.ListingHeader -= boardProbe.OnListingHeader),

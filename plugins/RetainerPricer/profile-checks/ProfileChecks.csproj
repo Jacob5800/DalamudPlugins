@@ -7,6 +7,7 @@
     <Compile Include="../DungeonGear.cs" />
     <Compile Include="../DungeonGearData.cs" />
     <Compile Include="../CutsceneSkipState.cs" />
+    <Compile Include="../HouseAddress.cs" />
     <Compile Include="../BoardRefresh.cs" />
     <Compile Include="../PluginConfig.cs" Link="PluginConfig.cs" />
     <Compile Include="../CharacterLists.cs" Link="CharacterLists.cs" />
